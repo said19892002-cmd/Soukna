@@ -168,6 +168,25 @@ api.patch('/listings/:id', requireUser, wrap(async (req, res) => {
   res.json({ ok: true });
 }));
 
+// Remonter son annonce en tête du fil, gratuitement une fois tous les 7 jours.
+api.post('/listings/:id/bump', requireUser, wrap(async (req, res) => {
+  const l = await one(`UPDATE listings SET bumped_at=now() WHERE id=$1 AND user_id=$2 AND status='active'
+    AND bumped_at < now() - interval '7 days' RETURNING id`, [Number(req.params.id), req.user.id]);
+  if (!l) return res.status(429).json({ error: 'too_soon' });
+  res.json({ ok: true });
+}));
+
+api.get('/listings/:id/similar', wrap(async (req, res) => {
+  const base = await one('SELECT id, category, governorate, price FROM listings WHERE id=$1', [Number(req.params.id)]);
+  if (!base) return res.json({ listings: [] });
+  const rows = await many(`SELECT ${LISTING_COLS} ${favCol(req.user?.id)} FROM listings l JOIN users u ON u.id=l.user_id
+    WHERE l.status='active' AND l.category=$1 AND l.id<>$2
+    ORDER BY (l.governorate=$3) DESC, abs(COALESCE(l.price,0) - COALESCE($4::int,0)) ASC, l.bumped_at DESC LIMIT 6`,
+    [base.category, base.id, base.governorate, base.price]);
+  rows.forEach((r) => delete r.user_id);
+  res.json({ listings: rows });
+}));
+
 api.delete('/listings/:id', requireUser, wrap(async (req, res) => {
   await q(`UPDATE listings SET status='deleted' WHERE id=$1 AND user_id=$2`, [Number(req.params.id), req.user.id]);
   res.json({ ok: true });
@@ -184,6 +203,7 @@ api.get('/listings/:id', wrap(async (req, res) => {
     if (req.user?.personalize) track(req.user.id, 'view', l);
   }
   l.is_mine = req.user?.id === l.user_id;
+  if (l.is_mine) { const x = await one('SELECT views, bumped_at FROM listings WHERE id=$1', [id]); l.views = x.views; l.can_bump = Date.now() - new Date(x.bumped_at) > 7 * 864e5; }
   delete l.user_id;
   res.json({ listing: l });
 }));

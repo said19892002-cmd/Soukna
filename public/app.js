@@ -239,7 +239,12 @@ route(/^\/annonce\/(\d+)/, async (app, m) => {
     <p class="desc">${l.description}</p>
     <div class="seller"><div class="avatar">${(l.seller_name || '?')[0].toUpperCase()}</div>
       <div><b>${l.seller_name || t('seller')}</b> <span class="verified">✓ ${t('verified')}</span><div class="mut">${t('memberSince')} ${fmtDate(l.seller_since)}${l.seller_count > 1 ? ` · ${l.seller_count} ${t('listingsWord')}` : ''}</div></div></div>
-    ${l.is_mine ? html`<a class="btn ghost" href="/sell?edit=${l.id}">${t('edit')}</a>` : html`
+    ${l.is_mine ? html`
+      <div class="safety">${l.views || 0} ${t('views')} · ${t('shareTip')}</div>
+      <button class="btn" data-act="share">${icon('share')} ${t('shareMine')}</button>
+      <div class="row"><a class="btn ghost" href="/sell?edit=${l.id}">${t('edit')}</a>
+      <button class="btn ghost" id="bump" ${raw(l.can_bump && l.status === 'active' ? '' : 'disabled')}>${t('bump')}</button></div>
+      ${!l.can_bump ? html`<p class="mut">${t('bumpLater')}</p>` : ''}` : html`
       <button class="btn" data-act="chat">${icon('chat')} ${t('contact')}</button>
       <div class="row"><button class="btn ghost ${l.is_fav ? 'on' : ''}" data-act="fav">${icon('heart')} ${t('fav')}</button>
       <button class="btn ghost" data-act="share">${icon('share')} ${t('share')}</button></div>
@@ -249,6 +254,10 @@ route(/^\/annonce\/(\d+)/, async (app, m) => {
   app.querySelectorAll('[data-act]').forEach((b) => b.onclick = () => actions[b.dataset.act](l, b).then(() => {
     if (b.dataset.act === 'fav') toast(l.is_fav ? '♥' : '♡');
   }));
+  const bump = $('#bump');
+  if (bump) bump.onclick = async () => { try { await api(`/listings/${l.id}/bump`, { method: 'POST' }); toast(t('bumped')); bump.disabled = true; } catch { toast(t('bumpLater')); } };
+  const { listings: sim } = await api(`/listings/${l.id}/similar`);
+  if (sim.length) app.querySelector('.detail').insertAdjacentHTML('beforeend', html`<h2>${t('similar')}</h2><div class="grid">${sim.map((x) => cardTpl(x))}</div>`.s);
 });
 
 // ---------- Connexion ----------

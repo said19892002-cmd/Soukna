@@ -63,6 +63,11 @@ test('publication : photo obligatoire, validation, puis annonce visible', async 
   assert.equal(JSON.stringify(l.data).includes('22000002'), false);
 });
 
+test('remonter son annonce : refusé avant 7 jours', async () => {
+  assert.equal((await seller(`/listings/${listingId}/bump`, { method: 'POST' })).status, 429);
+  assert.equal((await buyer(`/listings/${listingId}/bump`, { method: 'POST' })).status, 429);
+});
+
 test('recherche en darija et en arabe', async () => {
   for (const q of ['voiture', 'كرهبة', 'golf']) {
     const r = await anon('/listings?q=' + encodeURIComponent(q));
