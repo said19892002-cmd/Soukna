@@ -66,9 +66,8 @@ const route = (re, fn) => routes.push([re, fn]);
 let cleanup = null;
 async function render() {
   if (cleanup) { cleanup(); cleanup = null; }
-  const hash = location.hash.slice(1) || '/';
-  const [path, qs] = hash.split('?');
-  const params = new URLSearchParams(qs || '');
+  const path = location.pathname;
+  const params = new URLSearchParams(location.search);
   const app = $('#app');
   renderTabs(path);
   for (const [re, fn] of routes) {
@@ -79,24 +78,32 @@ async function render() {
       return;
     }
   }
-  location.hash = '#/';
+  history.replaceState(null, '', '/'); render();
 }
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-back]'); if (!b) return;
-  if (b.dataset.back) go(b.dataset.back); else if (history.length > 1) history.back(); else go('#/');
+  if (b.dataset.back) go(b.dataset.back); else if (history.length > 1) history.back(); else go('/');
 });
-window.addEventListener('hashchange', () => { window.scrollTo(0, 0); render(); });
-const go = (h) => { location.hash = h; };
+window.addEventListener('popstate', () => render());
+const go = (h) => { history.pushState(null, '', h); window.scrollTo(0, 0); render(); };
+// Liens internes : navigation sans recharger la page.
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('a[href^="/"]');
+  if (!a || a.hasAttribute('download') || a.target || e.metaKey || e.ctrlKey || a.getAttribute('href').startsWith('/api/')) return;
+  e.preventDefault(); go(a.getAttribute('href'));
+});
+// Anciens liens en #/… (déjà partagés) : on les convertit.
+if (location.hash.startsWith('/')) history.replaceState(null, '', location.hash.slice(1).replace(/^\/l\//, '/annonce/'));
 
 function renderTabs(path) {
   const tabs = [['/', 'home', t('forYou')], ['/search', 'search', t('search')], ['/sell', 'plus', t('sell')], ['/messages', 'chat', t('messages')], ['/me', 'user', t('me')]];
-  mount($('#tabbar'), html`${tabs.map(([p, ic, label]) => html`<a href="#${p}" class="${p === '/sell' ? 'sell ' : ''}${(p === '/' ? path === '/' : path.startsWith(p)) ? 'on' : ''}">
+  mount($('#tabbar'), html`${tabs.map(([p, ic, label]) => html`<a href="${p}" class="${p === '/sell' ? 'sell ' : ''}${(p === '/' ? path === '/' : path.startsWith(p)) ? 'on' : ''}">
     ${p === '/sell' ? html`<span class="plus">${icon(ic)}</span>` : icon(ic)}<span>${label}</span>
     ${p === '/messages' && state.unread ? html`<span class="badge">${state.unread}</span>` : ''}</a>`)}`);
 }
 
 function needLogin(app, back) {
-  mount(app, html`<div class="page center"><h1>${t('loginToContinue')}</h1><a class="btn" href="#/login?next=${encodeURIComponent(back)}">${t('loginBtn')}</a></div>`);
+  mount(app, html`<div class="page center"><h1>${t('loginToContinue')}</h1><a class="btn" href="/login?next=${encodeURIComponent(back)}">${t('loginBtn')}</a></div>`);
 }
 
 // ---------- Feed « Pour toi » ----------
@@ -106,7 +113,7 @@ function reelTpl(l) {
     <div class="shots">${photos.map((p, i) => html`<img src="${photo(p)}" alt="${l.title}" ${i ? raw('loading="lazy"') : ''}>`)}</div>
     ${photos.length > 1 ? html`<div class="dots">${photos.map(() => html`<i></i>`)}</div>` : ''}
     <div class="shade"></div>
-    <div class="info"><a href="#/l/${l.id}">
+    <div class="info"><a href="/annonce/${l.id}">
       <span class="pill">${fmtPrice(l.price)}</span>
       <h3>${l.title}</h3>
       <div class="where">${[l.city, govName(l.governorate)].filter(Boolean).join(', ')} · ${catName(l.category)}</div></a>
@@ -124,11 +131,11 @@ route(/^\/$/, async (app, _m, params) => {
   let mode = params.get('mode') || (state.user && personal ? 'personal' : 'recent');
   if (!state.user) mode = 'recent';
   mount(app, html`<div class="feed-top">
-      <a class="logo" href="#/">Souk<b>na</b></a>
+      <a class="logo" href="/">Souk<b>na</b></a>
       ${state.user?.personalize ? html`<button data-mode="personal" class="${mode === 'personal' ? 'on' : ''}">${t('forYou')}</button>` : ''}
       <button data-mode="recent" class="${mode === 'recent' ? 'on' : ''}">${t('recent')}</button>
     </div><div class="feed" id="feed"><div class="loader"></div></div>`);
-  app.querySelectorAll('[data-mode]').forEach((b) => b.onclick = () => go('#/?mode=' + b.dataset.mode));
+  app.querySelectorAll('[data-mode]').forEach((b) => b.onclick = () => go('/?mode=' + b.dataset.mode));
   const feed = $('#feed');
   let offset = 0, done = false, loading = false;
   const items = new Map();
@@ -136,7 +143,7 @@ route(/^\/$/, async (app, _m, params) => {
     if (loading || done) return; loading = true;
     const { listings } = await api(`/feed?offset=${offset}&mode=${mode}`);
     if (offset === 0) feed.innerHTML = '';
-    if (!listings.length) { done = true; if (offset === 0) mount(feed, html`<div class="feed-empty"><div><p>${t('feedEmpty')}</p><a class="btn" href="#/sell">${t('sell')}</a></div></div>`); }
+    if (!listings.length) { done = true; if (offset === 0) mount(feed, html`<div class="feed-empty"><div><p>${t('feedEmpty')}</p><a class="btn" href="/sell">${t('sell')}</a></div></div>`); }
     for (const l of listings) { items.set(String(l.id), l); feed.insertAdjacentHTML('beforeend', reelTpl(l).s); }
     offset += listings.length; loading = false;
   }
@@ -151,18 +158,18 @@ route(/^\/$/, async (app, _m, params) => {
 
 const actions = {
   async fav(l, btn) {
-    if (!state.user) return go('#/login?next=' + encodeURIComponent('#/l/' + l.id));
+    if (!state.user) return go('/login?next=' + encodeURIComponent('/annonce/' + l.id));
     l.is_fav = !l.is_fav; btn.classList.toggle('on', l.is_fav);
     await api('/favorites/' + l.id, { method: l.is_fav ? 'PUT' : 'DELETE' });
   },
   async chat(l) {
-    if (!state.user) return go('#/login?next=' + encodeURIComponent('#/l/' + l.id));
-    if (!state.user.displayName) return go('#/me?next=' + encodeURIComponent('#/l/' + l.id));
+    if (!state.user) return go('/login?next=' + encodeURIComponent('/annonce/' + l.id));
+    if (!state.user.displayName) return go('/me?next=' + encodeURIComponent('/annonce/' + l.id));
     const { id } = await api('/conversations', { method: 'POST', body: { listingId: l.id } });
-    go('#/c/' + id);
+    go('/c/' + id);
   },
   async share(l) {
-    const url = location.origin + '/#/l/' + l.id;
+    const url = location.origin + '/annonce/' + l.id;
     const text = `${l.title} – ${fmtPrice(l.price)} sur Soukna`;
     if (navigator.share) { try { await navigator.share({ title: l.title, text, url }); } catch {} return; }
     window.open('https://wa.me/?text=' + encodeURIComponent(text + ' ' + url), '_blank', 'noopener');
@@ -177,7 +184,7 @@ const actions = {
 
 // ---------- Recherche ----------
 function cardTpl(l, extra = '') {
-  return html`<a class="card" href="#/l/${l.id}">
+  return html`<a class="card" href="/annonce/${l.id}">
     <img src="${l.photos[0] ? photo(l.photos[0], 'thumb') : ''}" alt="" loading="lazy">
     ${l.status === 'sold' ? html`<span class="tag">${t('sold')}</span>` : l.status === 'hidden' ? html`<span class="tag">${t('hidden')}</span>` : ''}
     <div class="ct"><b>${fmtPrice(l.price)}</b><span>${l.title}</span><span>${govName(l.governorate)}</span></div>${raw(extra)}</a>`;
@@ -209,7 +216,7 @@ route(/^\/search$/, async (app, _m, params) => {
   const form = $('#sf');
   const submit = () => {
     const p = new URLSearchParams([...new FormData(form)].filter(([, v]) => v));
-    go('#/search' + (p.toString() ? '?' + p : ''));
+    go('/search' + (p.toString() ? '?' + p : ''));
   };
   form.onsubmit = (e) => { e.preventDefault(); submit(); };
   form.querySelectorAll('select').forEach((s) => s.onchange = submit);
@@ -220,7 +227,7 @@ route(/^\/search$/, async (app, _m, params) => {
 });
 
 // ---------- Détail d'une annonce ----------
-route(/^\/l\/(\d+)$/, async (app, m) => {
+route(/^\/annonce\/(\d+)/, async (app, m) => {
   const { listing: l } = await api('/listings/' + m[1]);
   mount(app, html`<div class="page detail">
     <div class="topbar"><button data-back aria-label="${t('back')}">${icon('back', 'flip')}</button></div>
@@ -230,8 +237,8 @@ route(/^\/l\/(\d+)$/, async (app, m) => {
     <p class="mut">${[l.city, govName(l.governorate)].filter(Boolean).join(', ')} · ${catName(l.category)} · ${new Date(l.created_at).toLocaleDateString()}</p>
     <p class="desc">${l.description}</p>
     <div class="seller"><div class="avatar">${(l.seller_name || '?')[0].toUpperCase()}</div>
-      <div><b>${l.seller_name || t('seller')}</b><div class="mut">${t('memberSince')} ${fmtDate(l.seller_since)}</div></div></div>
-    ${l.is_mine ? html`<a class="btn ghost" href="#/sell?edit=${l.id}">${t('edit')}</a>` : html`
+      <div><b>${l.seller_name || t('seller')}</b> <span class="verified">✓ ${t('verified')}</span><div class="mut">${t('memberSince')} ${fmtDate(l.seller_since)}${l.seller_count > 1 ? ` · ${l.seller_count} ${t('listingsWord')}` : ''}</div></div></div>
+    ${l.is_mine ? html`<a class="btn ghost" href="/sell?edit=${l.id}">${t('edit')}</a>` : html`
       <button class="btn" data-act="chat">${icon('chat')} ${t('contact')}</button>
       <div class="row"><button class="btn ghost ${l.is_fav ? 'on' : ''}" data-act="fav">${icon('heart')} ${t('fav')}</button>
       <button class="btn ghost" data-act="share">${icon('share')} ${t('share')}</button></div>
@@ -245,7 +252,7 @@ route(/^\/l\/(\d+)$/, async (app, m) => {
 
 // ---------- Connexion ----------
 route(/^\/login$/, async (app, _m, params) => {
-  const next = params.get('next') || '#/';
+  const next = params.get('next') || '/';
   let phone = '', country = localStorage.cc || '216';
   const step1 = () => {
     mount(app, html`<div class="page"><h1>${t('loginTitle')}</h1><p class="mut">${t('loginIntro')}</p>
@@ -276,7 +283,7 @@ route(/^\/login$/, async (app, _m, params) => {
       try {
         const r = await api('/auth/verify', { method: 'POST', body: { phone, country, code: $('#code').value } });
         state.user = r.user; startUnreadPolling();
-        go(r.user.displayName ? next : '#/me?next=' + encodeURIComponent(next));
+        go(r.user.displayName ? next : '/me?next=' + encodeURIComponent(next));
       } catch (err) { $('#e2').textContent = err.status === 429 ? t('tooMany') : t('badCode'); }
     };
   };
@@ -285,7 +292,7 @@ route(/^\/login$/, async (app, _m, params) => {
 
 // ---------- Profil et réglages ----------
 route(/^\/me$/, async (app, _m, params) => {
-  if (!state.user) return needLogin(app, '#/me');
+  if (!state.user) return needLogin(app, '/me');
   const u = state.user;
   const firstTime = !u.displayName;
   mount(app, html`<div class="page">
@@ -296,17 +303,17 @@ route(/^\/me$/, async (app, _m, params) => {
       <div class="err" id="pe"></div><button class="btn">${t('save')}</button></form>
     ${firstTime ? '' : html`
     <h2>${t('myListings')}</h2><div id="mine"><div class="loader"></div></div>
-    <h2><a href="#/favorites" style="text-decoration:none">${t('favorites')} ›</a></h2>
+    <h2><a href="/favorites" style="text-decoration:none">${t('favorites')} ›</a></h2>
     <h2>${t('settings')}</h2>
     <div class="toggle"><span>${t('language')}</span><div class="chips">
       <button data-lang="fr" class="${state.lang === 'fr' ? 'on' : ''}">Français</button><button data-lang="ar" class="${state.lang === 'ar' ? 'on' : ''}">العربية</button></div></div>
     <div class="toggle"><div><b>${t('personalize')}</b><p class="mut" style="margin:6px 0 0">${t('personalizeHint')}</p></div>
       <input type="checkbox" id="pers" ${raw(u.personalize ? 'checked' : '')} aria-label="${t('personalize')}"></div>
-    ${u.role === 'admin' ? html`<a class="btn blue" href="#/admin">${t('moderation')}</a>` : ''}
+    ${u.role === 'admin' ? html`<a class="btn blue" href="/admin">${t('moderation')}</a>` : ''}
     <a class="btn ghost" href="/api/me/export" download>${t('exportData')}</a>
     <button class="btn ghost" id="lo">${t('logout')}</button>
     <button class="btn ghost" id="del" style="color:#FF6B6B">${t('deleteAccount')}</button>
-    <div class="footer-links"><a href="#/legal/cgu">${t('terms')}</a><a href="#/legal/privacy">${t('privacy')}</a></div>`}
+    <div class="footer-links"><a href="/legal/cgu">${t('terms')}</a><a href="/legal/privacy">${t('privacy')}</a></div>`}
   </div>`);
   $('#pf').onsubmit = async (e) => {
     e.preventDefault();
@@ -322,8 +329,8 @@ route(/^\/me$/, async (app, _m, params) => {
     state.user = (await api('/me', { method: 'PATCH', body: { lang: state.lang } })).user; render();
   });
   $('#pers').onchange = async (e) => { state.user = (await api('/me', { method: 'PATCH', body: { personalize: e.target.checked } })).user; toast(t('saved')); };
-  $('#lo').onclick = async () => { await api('/auth/logout', { method: 'POST' }); state.user = null; state.unread = 0; go('#/'); };
-  $('#del').onclick = async () => { if (!confirm(t('confirmDeleteAccount'))) return; await api('/me', { method: 'DELETE' }); state.user = null; go('#/'); };
+  $('#lo').onclick = async () => { await api('/auth/logout', { method: 'POST' }); state.user = null; state.unread = 0; go('/'); };
+  $('#del').onclick = async () => { if (!confirm(t('confirmDeleteAccount'))) return; await api('/me', { method: 'DELETE' }); state.user = null; go('/'); };
   const { listings } = await api('/listings?mine=1');
   const mine = $('#mine');
   mount(mine, listings.length ? html`<div class="grid">${listings.map((l) => html`<div>${cardTpl(l)}
@@ -334,16 +341,29 @@ route(/^\/me$/, async (app, _m, params) => {
 });
 
 route(/^\/favorites$/, async (app) => {
-  if (!state.user) return needLogin(app, '#/favorites');
+  if (!state.user) return needLogin(app, '/favorites');
   const { listings } = await api('/favorites');
   mount(app, html`<div class="page"><h1>${t('favorites')}</h1>
     ${listings.length ? html`<div class="grid">${listings.map((l) => cardTpl(l))}</div>` : html`<p class="mut center">${t('noFavs')}</p>`}</div>`);
 });
 
+// Réduit la photo sur le téléphone avant l'envoi : ~300 Ko au lieu de 4 Mo, idéal en 3G.
+async function shrinkPhoto(file) {
+  try {
+    const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+    const scale = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas');
+    c.width = Math.round(bmp.width * scale); c.height = Math.round(bmp.height * scale);
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.85));
+    return blob && blob.size < file.size ? blob : file;
+  } catch { return file; }
+}
+
 // ---------- Publier une annonce (3 étapes) ----------
 route(/^\/sell$/, async (app, _m, params) => {
-  if (!state.user) return needLogin(app, '#/sell');
-  if (!state.user.displayName) return go('#/me?next=' + encodeURIComponent('#/sell'));
+  if (!state.user) return needLogin(app, '/sell');
+  if (!state.user.displayName) return go('/me?next=' + encodeURIComponent('/sell'));
   const editId = params.get('edit');
   const d = { photos: [], title: '', description: '', category: '', price: '', governorate: state.user.governorate || '', city: '' };
   if (editId) {
@@ -363,7 +383,7 @@ route(/^\/sell$/, async (app, _m, params) => {
       if (file) file.onchange = async () => {
         for (const f of [...file.files].slice(0, 8 - d.photos.length)) {
           $('#er').textContent = t('uploading');
-          const fd = new FormData(); fd.append('photo', f);
+          const fd = new FormData(); fd.append('photo', await shrinkPhoto(f), 'photo.jpg');
           try { d.photos.push((await api('/photos', { method: 'POST', body: fd })).id); } catch { toast(t('errorGeneric')); }
         }
         draw();
@@ -400,7 +420,7 @@ route(/^\/sell$/, async (app, _m, params) => {
         const body = { title: d.title, description: d.description, category: d.category, price: d.price === '' ? null : Math.round(Number(d.price)), governorate: d.governorate, city: d.city, photos: d.photos };
         try {
           const id = editId ? (await api('/listings/' + editId, { method: 'PATCH', body }), editId) : (await api('/listings', { method: 'POST', body })).id;
-          toast(editId ? t('saved') : t('published')); go('#/l/' + id);
+          toast(editId ? t('saved') : t('published')); go('/annonce/' + id);
         } catch { e.target.disabled = false; $('#er').textContent = t('errorGeneric'); }
       };
     }
@@ -410,24 +430,24 @@ route(/^\/sell$/, async (app, _m, params) => {
 
 // ---------- Messagerie ----------
 route(/^\/messages$/, async (app) => {
-  if (!state.user) return needLogin(app, '#/messages');
+  if (!state.user) return needLogin(app, '/messages');
   const { conversations } = await api('/conversations');
   mount(app, html`<div class="page"><h1>${t('messages')}</h1>
-    ${conversations.length ? conversations.map((c) => html`<a class="conv" href="#/c/${c.id}">
+    ${conversations.length ? conversations.map((c) => html`<a class="conv" href="/c/${c.id}">
       <img src="${c.photo ? photo(c.photo, 'thumb') : ''}" alt="">
       <div class="cb"><b>${c.other_name || '?'} · ${c.title}</b><span>${c.last_body || ''}</span></div>
       ${c.unread ? html`<span class="un">${c.unread}</span>` : ''}</a>`) : html`<p class="mut center">${t('noMessages')}</p>`}</div>`);
 });
 
 route(/^\/c\/(\d+)$/, async (app, m) => {
-  if (!state.user) return needLogin(app, '#/messages');
+  if (!state.user) return needLogin(app, '/messages');
   const id = m[1];
   let last = 0;
   const first = await api(`/conversations/${id}`);
   const c = first.conversation;
   mount(app, html`<div class="chat">
-    <div class="head"><button class="ibtn" style="background:none;width:40px;height:40px" data-back="#/messages" aria-label="${t('back')}">${icon('back', 'flip')}</button>
-      <a href="#/l/${c.listingId}"><b>${c.otherName || '?'}</b><small>${c.title} · ${fmtPrice(c.price)}</small></a></div>
+    <div class="head"><button class="ibtn" style="background:none;width:40px;height:40px" data-back="/messages" aria-label="${t('back')}">${icon('back', 'flip')}</button>
+      <a href="/annonce/${c.listingId}"><b>${c.otherName || '?'}</b><small>${c.title} · ${fmtPrice(c.price)}</small></a></div>
     <div class="msgs" id="msgs"><div class="safety" style="align-self:stretch;margin:0 0 10px">${t('safety')}</div></div>
     <form id="mf"><input id="mi" autocomplete="off" maxlength="2000" placeholder="${t('writeMsg')}" aria-label="${t('writeMsg')}"><button aria-label="${t('send')}">${icon('send', 'flip')}</button></form></div>`);
   const box = $('#msgs');
@@ -456,10 +476,10 @@ route(/^\/c\/(\d+)$/, async (app, m) => {
 
 // ---------- Modération (admin) ----------
 route(/^\/admin$/, async (app) => {
-  if (state.user?.role !== 'admin') return go('#/');
+  if (state.user?.role !== 'admin') return go('/');
   const { reports } = await api('/admin/reports');
   mount(app, html`<div class="page"><h1>${t('moderation')}</h1>
-    ${reports.length ? reports.map((r) => html`<div class="seller" style="display:block"><a href="#/l/${r.listing_id}"><b>${r.title}</b></a> <span class="mut">(${r.status})</span>
+    ${reports.length ? reports.map((r) => html`<div class="seller" style="display:block"><a href="/annonce/${r.listing_id}"><b>${r.title}</b></a> <span class="mut">(${r.status})</span>
       <p>${r.reason}</p><div class="row"><button class="btn small" data-a="hide" data-id="${r.listing_id}">Masquer</button>
       <button class="btn ghost small" data-a="restore" data-id="${r.listing_id}">Garder en ligne</button></div></div>`) : html`<p class="mut">Aucun signalement en attente.</p>`}</div>`);
   app.querySelectorAll('[data-a]').forEach((b) => b.onclick = async () => { await api('/admin/listings/' + b.dataset.id, { method: 'POST', body: { action: b.dataset.a } }); render(); });
@@ -474,7 +494,7 @@ route(/^\/legal\/(cgu|privacy)$/, async (app, m) => {
 // ---------- Messages non lus ----------
 async function refreshUnread() {
   if (!state.user) return;
-  try { const { unread } = await api('/unread'); if (unread !== state.unread) { state.unread = unread; renderTabs((location.hash.slice(1) || '/').split('?')[0]); } } catch {}
+  try { const { unread } = await api('/unread'); if (unread !== state.unread) { state.unread = unread; renderTabs(location.pathname); } } catch {}
 }
 let unreadTimer;
 function startUnreadPolling() { clearInterval(unreadTimer); refreshUnread(); unreadTimer = setInterval(() => { if (!document.hidden) refreshUnread(); }, 20000); }

@@ -90,7 +90,7 @@ textarea { min-height: 120px; resize: vertical; }
 
 /* Détail */
 .detail .gallery { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; gap: 0; margin: 0 -16px; scrollbar-width: none; }
-.detail .gallery img { flex: 0 0 100%; aspect-ratio: 3/4; max-height: 70vh; object-fit: cover; scroll-snap-align: center; }
+.detail .gallery img { flex: 0 0 100%; aspect-ratio: 3/4; max-height: 55vh; object-fit: cover; scroll-snap-align: center; }
 .detail .price { font-size: 26px; font-weight: 800; margin: 14px 0 4px; }
 .detail .desc { white-space: pre-wrap; line-height: 1.55; }
 .seller { display: flex; align-items: center; gap: 12px; padding: 14px; background: var(--ink2); border-radius: 14px; margin-top: 16px; }
@@ -140,3 +140,4 @@ textarea { min-height: 120px; resize: vertical; }
 .loader { width: 28px; height: 28px; border: 3px solid var(--line); border-top-color: var(--red); border-radius: 50%; animation: spin .8s linear infinite; margin: 40px auto; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .detail .gallery, .reel .shots { direction: ltr; }
+.verified { display: inline-block; font-size: 12px; font-weight: 600; color: #4ADE80; background: rgba(22,163,74,.15); border-radius: 999px; padding: 2px 8px; margin-inline-start: 4px; }

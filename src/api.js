@@ -7,6 +7,7 @@ import { CATEGORIES, GOVERNORATES, isCategory, isGovernorate } from './catalog.j
 import { expandQuery } from './search.js';
 import { sendSms } from './sms.js';
 import { processPhoto } from './images.js';
+import sharp from 'sharp';
 import { normalizePhone, hashCode, createSession, destroySession, requireUser, requireAdmin } from './auth.js';
 
 export const api = express.Router();
@@ -108,12 +109,16 @@ api.get('/photos/:id/:size', wrap(async (req, res) => {
   const col = req.params.size === 'thumb' ? 'thumb_data' : 'full_data';
   const p = await one(`SELECT ${col} AS data FROM photos WHERE id=$1`, [id]);
   if (!p?.data) return res.sendStatus(404);
-  res.set({ 'Content-Type': 'image/webp', 'Cache-Control': 'public, max-age=31536000, immutable' }).send(p.data);
+  res.set('Cache-Control', 'public, max-age=31536000, immutable');
+  // Format « og » : JPEG 1200×630 pour les aperçus WhatsApp / Facebook.
+  if (req.params.size === 'og') return res.type('image/jpeg').send(await sharp(p.data).resize(1200, 630, { fit: 'cover' }).jpeg({ quality: 80 }).toBuffer());
+  res.type('image/webp').send(p.data);
 }));
 
 // ---------- Annonces ----------
 const LISTING_COLS = `l.id, l.title, l.description, l.price, l.category, l.governorate, l.city, l.status,
   l.created_at, l.user_id, u.display_name AS seller_name, u.created_at AS seller_since,
+  (SELECT count(*)::int FROM listings x WHERE x.user_id=l.user_id AND x.status='active') AS seller_count,
   COALESCE((SELECT json_agg(p.id ORDER BY p.position) FROM photos p WHERE p.listing_id=l.id), '[]') AS photos`;
 const favCol = (uid) => uid ? `, EXISTS(SELECT 1 FROM favorites f WHERE f.listing_id=l.id AND f.user_id=${Number(uid)}) AS is_fav` : ', false AS is_fav';
 

@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { migrate, q } from './db.js';
 import { loadUser, sameOrigin } from './auth.js';
 import { api } from './api.js';
+import { listingPage, robots, sitemap } from './seo.js';
 
 const app = express();
 const PUBLIC = fileURLToPath(new URL('../public', import.meta.url));
@@ -24,6 +25,9 @@ app.use(express.json({ limit: '100kb' }));
 app.use(cookieParser());
 app.get('/healthz', (_req, res) => res.send('ok'));
 app.use('/api', sameOrigin, loadUser, api);
+app.get('/robots.txt', robots);
+app.get('/sitemap.xml', sitemap);
+app.get('/annonce/:id', listingPage);
 app.use(express.static(PUBLIC, {
   setHeaders(res, path) {
     if (path.endsWith('sw.js') || path.endsWith('.html')) res.set('Cache-Control', 'no-cache');
