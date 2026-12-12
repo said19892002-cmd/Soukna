@@ -8,13 +8,36 @@ const pepper = () => process.env.APP_SECRET || 'dev-secret-change-me';
 
 export const hashCode = (phone, code) => crypto.createHmac('sha256', pepper()).update(phone + ':' + code).digest('hex');
 
-// Numéro tunisien : 8 chiffres commençant par 2, 3, 4, 5, 7 ou 9.
-export function normalizePhone(input) {
-  let d = String(input || '').replace(/[^\d]/g, '');
-  if (d.startsWith('00216')) d = d.slice(5);
-  else if (d.startsWith('216') && d.length === 11) d = d.slice(3);
-  if (!/^[234579]\d{7}$/.test(d)) return null;
-  return '+216' + d;
+// Pays acceptés (Tunisie + principaux pays de la diaspora). national = numéro sans le 0 initial.
+export const COUNTRIES = {
+  '216': /^[234579]\d{7}$/,        // Tunisie : 8 chiffres
+  '33': /^[67]\d{8}$/,             // France : mobiles 06 / 07
+  '32': /^4\d{8}$/,                // Belgique
+  '41': /^7\d{8}$/,                // Suisse
+  '49': /^1\d{9,10}$/,             // Allemagne
+  '39': /^3\d{8,9}$/,              // Italie
+  '1': /^[2-9]\d{9}$/,             // Canada / États-Unis
+  '44': /^7\d{9}$/,                // Royaume-Uni
+};
+
+// Accepte « 22 123 456 » (Tunisie par défaut), « +33 6 12 34 56 78 », « 0033… » ou (country, numéro local).
+export function normalizePhone(input, country) {
+  let d = String(input || '').trim();
+  const intl = d.startsWith('+') || d.startsWith('00');
+  d = d.replace(/[^\d]/g, '');
+  if (d.startsWith('00')) d = d.slice(2);
+  let cc = null, nat = d;
+  if (intl) {
+    cc = Object.keys(COUNTRIES).sort((a, b) => b.length - a.length).find((c) => d.startsWith(c));
+    if (!cc) return null;
+    nat = d.slice(cc.length);
+  } else {
+    cc = COUNTRIES[String(country)] ? String(country) : '216';
+    if (cc === '216' && d.startsWith('216') && d.length === 11) nat = d.slice(3);
+  }
+  nat = nat.replace(/^0/, '');
+  if (!COUNTRIES[cc].test(nat)) return null;
+  return '+' + cc + nat;
 }
 
 export async function createSession(res, userId) {

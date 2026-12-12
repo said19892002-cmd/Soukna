@@ -246,16 +246,20 @@ route(/^\/l\/(\d+)$/, async (app, m) => {
 // ---------- Connexion ----------
 route(/^\/login$/, async (app, _m, params) => {
   const next = params.get('next') || '#/';
-  let phone = '';
+  let phone = '', country = localStorage.cc || '216';
   const step1 = () => {
     mount(app, html`<div class="page"><h1>${t('loginTitle')}</h1><p class="mut">${t('loginIntro')}</p>
       <form id="f1"><label for="ph">${t('phone')}</label>
-      <div class="row" style="align-items:center"><span style="flex:0 0 auto;font-weight:600" dir="ltr">+216</span>
-      <input id="ph" name="phone" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="11" placeholder="XX XXX XXX" dir="ltr" required></div>
+      <div class="row" style="align-items:center"><select id="cc" aria-label="Pays" dir="ltr" style="flex:0 0 auto;width:auto">
+        ${[['216', 'Tunisie'], ['33', 'France'], ['32', 'Belgique'], ['41', 'Suisse'], ['49', 'Allemagne'], ['39', 'Italie'], ['1', 'Canada'], ['44', 'Royaume-Uni']].map(([c, n]) => html`<option value="${c}">${n} +${c}</option>`)}</select>
+      <input id="ph" name="phone" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="16" placeholder="XX XXX XXX" dir="ltr" required></div>
       <div class="err" id="e1"></div><button class="btn">${t('sendCode')}</button></form></div>`);
+    $('#cc').value = country;
+    $('#ph').placeholder = country === '216' ? 'XX XXX XXX' : '6 12 34 56 78';
+    $('#cc').onchange = () => { $('#ph').placeholder = $('#cc').value === '216' ? 'XX XXX XXX' : '6 12 34 56 78'; };
     $('#f1').onsubmit = async (e) => {
-      e.preventDefault(); phone = $('#ph').value;
-      try { const r = await api('/auth/request-code', { method: 'POST', body: { phone } }); step2(r.demoCode); }
+      e.preventDefault(); phone = $('#ph').value; country = localStorage.cc = $('#cc').value;
+      try { const r = await api('/auth/request-code', { method: 'POST', body: { phone, country } }); step2(r.demoCode); }
       catch (err) { $('#e1').textContent = err.code === 'bad_phone' ? t('badPhone') : err.status === 429 ? t('tooMany') : t('errorGeneric'); }
     };
   };
@@ -270,7 +274,7 @@ route(/^\/login$/, async (app, _m, params) => {
     $('#f2').onsubmit = async (e) => {
       e.preventDefault();
       try {
-        const r = await api('/auth/verify', { method: 'POST', body: { phone, code: $('#code').value } });
+        const r = await api('/auth/verify', { method: 'POST', body: { phone, country, code: $('#code').value } });
         state.user = r.user; startUnreadPolling();
         go(r.user.displayName ? next : '#/me?next=' + encodeURIComponent(next));
       } catch (err) { $('#e2').textContent = err.status === 429 ? t('tooMany') : t('badCode'); }

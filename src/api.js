@@ -21,7 +21,7 @@ api.get('/meta', (_req, res) => res.json({ categories: CATEGORIES, governorates:
 
 // ---------- Connexion par SMS ----------
 api.post('/auth/request-code', limiter(5, 15), wrap(async (req, res) => {
-  const phone = normalizePhone(req.body.phone);
+  const phone = normalizePhone(req.body.phone, req.body.country);
   if (!phone) return bad(res, 'bad_phone');
   const recent = await one(`SELECT count(*)::int n FROM otp_codes WHERE phone=$1 AND created_at>now()-interval '1 hour'`, [phone]);
   if (recent.n >= 5) return res.status(429).json({ error: 'too_many' });
@@ -32,7 +32,7 @@ api.post('/auth/request-code', limiter(5, 15), wrap(async (req, res) => {
 }));
 
 api.post('/auth/verify', limiter(10, 15), wrap(async (req, res) => {
-  const phone = normalizePhone(req.body.phone);
+  const phone = normalizePhone(req.body.phone, req.body.country);
   const code = str(req.body.code, 6);
   if (!phone || !/^\d{6}$/.test(code)) return bad(res, 'bad_code');
   const otp = await one(`SELECT * FROM otp_codes WHERE phone=$1 AND expires_at>now() ORDER BY created_at DESC LIMIT 1`, [phone]);
