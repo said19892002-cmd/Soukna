@@ -1,0 +1,50 @@
+import express from 'express';
+import helmet from 'helmet';
+import cookieParser from 'cookie-parser';
+import { fileURLToPath } from 'node:url';
+import { migrate, q } from './db.js';
+import { loadUser, sameOrigin } from './auth.js';
+import { api } from './api.js';
+
+const app = express();
+const PUBLIC = fileURLToPath(new URL('../public', import.meta.url));
+app.set('trust proxy', 1);
+app.disable('x-powered-by');
+app.use(helmet({
+  contentSecurityPolicy: {
+    directives: {
+      defaultSrc: ["'self'"], imgSrc: ["'self'", 'data:', 'blob:'], styleSrc: ["'self'", 'https://fonts.googleapis.com'], styleSrcAttr: ["'unsafe-inline'"],
+      fontSrc: ["'self'", 'https://fonts.gstatic.com'], scriptSrc: ["'self'"], connectSrc: ["'self'"],
+      objectSrc: ["'none'"], frameAncestors: ["'none'"], upgradeInsecureRequests: process.env.NODE_ENV === 'production' ? [] : null,
+    },
+  },
+  crossOriginEmbedderPolicy: false,
+}));
+app.use(express.json({ limit: '100kb' }));
+app.use(cookieParser());
+app.get('/healthz', (_req, res) => res.send('ok'));
+app.use('/api', sameOrigin, loadUser, api);
+app.use(express.static(PUBLIC, {
+  setHeaders(res, path) {
+    if (path.endsWith('sw.js') || path.endsWith('.html')) res.set('Cache-Control', 'no-cache');
+  },
+}));
+app.get(/^\/(?!api\/).*/, (_req, res) => res.sendFile(PUBLIC + '/index.html'));
+app.use((err, _req, res, _next) => {
+  if (err?.code === 'LIMIT_FILE_SIZE') return res.status(413).json({ error: 'file_too_big' });
+  console.error(err);
+  res.status(500).json({ error: 'server_error' });
+});
+
+// Ménage quotidien : codes expirés, sessions expirées, historique de personnalisation > 90 jours, photos orphelines.
+async function cleanup() {
+  await q(`DELETE FROM otp_codes WHERE expires_at < now() - interval '1 day'`);
+  await q(`DELETE FROM sessions WHERE expires_at < now()`);
+  await q(`DELETE FROM interest_events WHERE created_at < now() - interval '90 days'`);
+  await q(`DELETE FROM photos WHERE listing_id IS NULL AND created_at < now() - interval '1 day'`);
+}
+
+await migrate();
+setInterval(() => cleanup().catch(console.error), 6 * 3600e3);
+const port = Number(process.env.PORT) || 3000;
+app.listen(port, () => console.log(`Soukna en ligne sur http://localhost:${port}`));

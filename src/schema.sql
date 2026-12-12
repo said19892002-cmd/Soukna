@@ -1,0 +1,108 @@
+-- Soukna : schéma de base de données (PostgreSQL 14+)
+CREATE EXTENSION IF NOT EXISTS unaccent;
+
+CREATE TABLE IF NOT EXISTS users (
+  id            BIGSERIAL PRIMARY KEY,
+  phone         TEXT UNIQUE NOT NULL,           -- format +216XXXXXXXX, jamais montré aux autres
+  display_name  TEXT,
+  governorate   TEXT,
+  lang          TEXT NOT NULL DEFAULT 'fr',
+  personalize   BOOLEAN NOT NULL DEFAULT TRUE,  -- feed « Pour toi » activé ou non
+  role          TEXT NOT NULL DEFAULT 'user',   -- 'user' | 'admin'
+  banned        BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS otp_codes (
+  id          BIGSERIAL PRIMARY KEY,
+  phone       TEXT NOT NULL,
+  code_hash   TEXT NOT NULL,
+  attempts    INT NOT NULL DEFAULT 0,
+  expires_at  TIMESTAMPTZ NOT NULL,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS otp_phone_idx ON otp_codes(phone, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS sessions (
+  token_hash  TEXT PRIMARY KEY,                 -- on ne stocke que l'empreinte du jeton
+  user_id     BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires_at  TIMESTAMPTZ NOT NULL,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS listings (
+  id           BIGSERIAL PRIMARY KEY,
+  user_id      BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  title        TEXT NOT NULL,
+  description  TEXT NOT NULL DEFAULT '',
+  price        INTEGER,                         -- en dinars (TND), NULL = à débattre
+  category     TEXT NOT NULL,
+  governorate  TEXT NOT NULL,
+  city         TEXT NOT NULL DEFAULT '',
+  status       TEXT NOT NULL DEFAULT 'active',  -- active | sold | hidden | deleted
+  views        INTEGER NOT NULL DEFAULT 0,
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  bumped_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS listings_feed_idx ON listings(status, bumped_at DESC);
+CREATE INDEX IF NOT EXISTS listings_cat_idx ON listings(category, governorate);
+
+CREATE TABLE IF NOT EXISTS photos (
+  id          BIGSERIAL PRIMARY KEY,
+  listing_id  BIGINT REFERENCES listings(id) ON DELETE CASCADE,
+  user_id     BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  position    INT NOT NULL DEFAULT 0,
+  full_data   BYTEA,                            -- stockage « db » (test) ; en prod : stockage objet
+  thumb_data  BYTEA,
+  storage_key TEXT,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS photos_listing_idx ON photos(listing_id, position);
+
+CREATE TABLE IF NOT EXISTS favorites (
+  user_id     BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  listing_id  BIGINT NOT NULL REFERENCES listings(id) ON DELETE CASCADE,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, listing_id)
+);
+
+CREATE TABLE IF NOT EXISTS conversations (
+  id          BIGSERIAL PRIMARY KEY,
+  listing_id  BIGINT NOT NULL REFERENCES listings(id) ON DELETE CASCADE,
+  buyer_id    BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  seller_id   BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  last_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (listing_id, buyer_id)
+);
+
+CREATE TABLE IF NOT EXISTS messages (
+  id               BIGSERIAL PRIMARY KEY,
+  conversation_id  BIGINT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+  sender_id        BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  body             TEXT NOT NULL,
+  read_at          TIMESTAMPTZ,
+  created_at       TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS messages_conv_idx ON messages(conversation_id, id);
+
+-- Signaux pour le feed « Pour toi » : uniquement catégorie / gouvernorat / prix,
+-- supprimés si l'utilisateur désactive la personnalisation, purgés après 90 jours.
+CREATE TABLE IF NOT EXISTS interest_events (
+  id          BIGSERIAL PRIMARY KEY,
+  user_id     BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind        TEXT NOT NULL,                    -- view | favorite | message | search
+  category    TEXT,
+  governorate TEXT,
+  price       INTEGER,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS interest_user_idx ON interest_events(user_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS reports (
+  id           BIGSERIAL PRIMARY KEY,
+  listing_id   BIGINT NOT NULL REFERENCES listings(id) ON DELETE CASCADE,
+  reporter_id  BIGINT REFERENCES users(id) ON DELETE SET NULL,
+  reason       TEXT NOT NULL,
+  status       TEXT NOT NULL DEFAULT 'open',    -- open | done
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
