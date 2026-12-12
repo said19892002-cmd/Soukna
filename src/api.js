@@ -8,6 +8,7 @@ import { expandQuery } from './search.js';
 import { sendSms } from './sms.js';
 import { processPhoto } from './images.js';
 import sharp from 'sharp';
+import { notifyUser, pushKey } from './push.js';
 import { normalizePhone, hashCode, createSession, destroySession, requireUser, requireAdmin } from './auth.js';
 
 export const api = express.Router();
@@ -55,7 +56,7 @@ api.post('/auth/logout', wrap(async (req, res) => { await destroySession(req, re
 
 const publicMe = (u) => u && ({
   id: u.id, displayName: u.display_name, governorate: u.governorate, lang: u.lang,
-  personalize: u.personalize, role: u.role, phoneEnd: u.phone.slice(-2),
+  personalize: u.personalize, notify: u.notify, role: u.role, phoneEnd: u.phone.slice(-2),
 });
 
 api.get('/me', (req, res) => res.json({ user: publicMe(req.user) }));
@@ -67,10 +68,11 @@ api.patch('/me', requireUser, wrap(async (req, res) => {
   const gov = b.governorate !== undefined ? (isGovernorate(b.governorate) ? b.governorate : null) : req.user.governorate;
   const lang = ['fr', 'ar'].includes(b.lang) ? b.lang : req.user.lang;
   const personalize = typeof b.personalize === 'boolean' ? b.personalize : req.user.personalize;
+  const notify = typeof b.notify === 'boolean' ? b.notify : req.user.notify;
   // Désactiver la personnalisation efface immédiatement l'historique utilisé pour le feed.
   if (!personalize) await q('DELETE FROM interest_events WHERE user_id=$1', [req.user.id]);
-  const u = await one(`UPDATE users SET display_name=$2, governorate=$3, lang=$4, personalize=$5 WHERE id=$1 RETURNING *`,
-    [req.user.id, name, gov, lang, personalize]);
+  const u = await one(`UPDATE users SET display_name=$2, governorate=$3, lang=$4, personalize=$5, notify=$6 WHERE id=$1 RETURNING *`,
+    [req.user.id, name, gov, lang, personalize, notify]);
   res.json({ user: publicMe(u) });
 }));
 
@@ -117,10 +119,11 @@ api.get('/photos/:id/:size', wrap(async (req, res) => {
 
 // ---------- Annonces ----------
 const LISTING_COLS = `l.id, l.title, l.description, l.price, l.category, l.governorate, l.city, l.status,
-  l.created_at, l.user_id, u.display_name AS seller_name, u.created_at AS seller_since,
+  l.created_at, l.user_id, l.user_id AS seller_id, u.display_name AS seller_name, u.created_at AS seller_since,
   (SELECT count(*)::int FROM listings x WHERE x.user_id=l.user_id AND x.status='active') AS seller_count,
   COALESCE((SELECT json_agg(p.id ORDER BY p.position) FROM photos p WHERE p.listing_id=l.id), '[]') AS photos`;
-const favCol = (uid) => uid ? `, EXISTS(SELECT 1 FROM favorites f WHERE f.listing_id=l.id AND f.user_id=${Number(uid)}) AS is_fav` : ', false AS is_fav';
+const favCol = (uid) => uid ? `, EXISTS(SELECT 1 FROM favorites f WHERE f.listing_id=l.id AND f.user_id=${Number(uid)}) AS is_fav,
+  EXISTS(SELECT 1 FROM follows fo WHERE fo.seller_id=l.user_id AND fo.follower_id=${Number(uid)}) AS is_following` : ', false AS is_fav, false AS is_following';
 
 function validListing(b) {
   const title = str(b.title, 80), description = str(b.description, 3000), city = str(b.city, 60);
@@ -148,6 +151,10 @@ api.post('/listings', requireUser, limiter(20, 60), wrap(async (req, res) => {
   const l = await one(`INSERT INTO listings(user_id,title,description,price,category,governorate,city)
     VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`, [req.user.id, v.title, v.description, v.price, v.category, v.governorate, v.city]);
   await attachPhotos(req.user.id, l.id, req.body.photos);
+  // Prévenir (gentiment) les abonnés du vendeur.
+  many('SELECT follower_id FROM follows WHERE seller_id=$1 LIMIT 5000', [req.user.id]).then((rows) => {
+    for (const r of rows) notifyUser(r.follower_id, { title: `${req.user.display_name} a publié une annonce`, body: `${v.title}${v.price != null ? ' · ' + v.price + ' DT' : ''}`, url: `/annonce/${l.id}`, tag: `seller-${req.user.id}` }).catch(() => {});
+  }).catch(() => {});
   res.json({ id: l.id });
 }));
 
@@ -242,6 +249,13 @@ api.get('/listings', wrap(async (req, res) => {
 api.get('/feed', wrap(async (req, res) => {
   const offset = Math.max(0, Math.min(5000, Number(req.query.offset) || 0));
   const uid = req.user?.id || 0;
+  if (req.query.mode === 'following') {
+    if (!req.user) return res.json({ listings: [], mode: 'following' });
+    const rows = await many(`SELECT ${LISTING_COLS} ${favCol(uid)} FROM listings l JOIN users u ON u.id=l.user_id
+      JOIN follows fo ON fo.seller_id=l.user_id AND fo.follower_id=$1 WHERE l.status='active' ORDER BY l.bumped_at DESC LIMIT 12 OFFSET ${offset}`, [uid]);
+    rows.forEach((r) => delete r.user_id);
+    return res.json({ listings: rows, mode: 'following' });
+  }
   const personal = req.user?.personalize && req.query.mode !== 'recent';
   let order = 'l.bumped_at DESC';
   if (personal) {
@@ -257,6 +271,43 @@ api.get('/feed', wrap(async (req, res) => {
     WHERE l.status='active' AND l.user_id<>${Number(uid)} ORDER BY ${order} LIMIT 12 OFFSET ${offset}`, params);
   rows.forEach((r) => delete r.user_id);
   res.json({ listings: rows, mode: personal ? 'personal' : 'recent' });
+}));
+
+// Nombre de nouvelles annonces depuis la dernière visite (date gardée sur le téléphone).
+api.get('/feed/new-count', wrap(async (req, res) => {
+  const since = new Date(Number(req.query.since) || 0);
+  if (Number.isNaN(since.getTime())) return res.json({ count: 0 });
+  const r = await one(`SELECT count(*)::int n FROM listings WHERE status='active' AND created_at > $1 AND user_id<>$2`, [since, req.user?.id || 0]);
+  res.json({ count: r.n });
+}));
+
+// ---------- Abonnements aux vendeurs ----------
+api.put('/follow/:id', requireUser, wrap(async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id === req.user.id) return bad(res, 'bad_seller');
+  const u = await one('SELECT id FROM users WHERE id=$1 AND NOT banned', [id]);
+  if (!u) return res.sendStatus(404);
+  await q('INSERT INTO follows(follower_id, seller_id) VALUES ($1,$2) ON CONFLICT DO NOTHING', [req.user.id, id]);
+  res.json({ ok: true });
+}));
+api.delete('/follow/:id', requireUser, wrap(async (req, res) => {
+  await q('DELETE FROM follows WHERE follower_id=$1 AND seller_id=$2', [req.user.id, Number(req.params.id)]);
+  res.json({ ok: true });
+}));
+
+// ---------- Notifications ----------
+api.get('/push/key', (_req, res) => res.json({ key: pushKey() }));
+api.post('/push/subscribe', requireUser, wrap(async (req, res) => {
+  const sub = req.body || {};
+  const endpoint = str(sub.endpoint, 1000), p256dh = str(sub.keys?.p256dh, 200), auth = str(sub.keys?.auth, 100);
+  if (!/^https:\/\//.test(endpoint) || !p256dh || !auth) return bad(res, 'bad_sub');
+  await q(`INSERT INTO push_subs(user_id, endpoint, p256dh, auth) VALUES ($1,$2,$3,$4)
+    ON CONFLICT (endpoint) DO UPDATE SET user_id=EXCLUDED.user_id, p256dh=EXCLUDED.p256dh, auth=EXCLUDED.auth`, [req.user.id, endpoint, p256dh, auth]);
+  res.json({ ok: true });
+}));
+api.post('/push/unsubscribe', requireUser, wrap(async (req, res) => {
+  await q('DELETE FROM push_subs WHERE endpoint=$1 AND user_id=$2', [str(req.body.endpoint, 1000), req.user.id]);
+  res.json({ ok: true });
 }));
 
 // ---------- Favoris ----------
@@ -331,6 +382,8 @@ api.post('/conversations/:id/messages', requireUser, limiter(60, 5), wrap(async 
   if (!body) return bad(res, 'empty');
   const m = await one('INSERT INTO messages(conversation_id, sender_id, body) VALUES ($1,$2,$3) RETURNING id, body, created_at, true AS mine', [c.id, req.user.id, body]);
   await q('UPDATE conversations SET last_at=now() WHERE id=$1', [c.id]);
+  const other = c.buyer_id === req.user.id ? c.seller_id : c.buyer_id;
+  notifyUser(other, { title: `${req.user.display_name} · ${c.title}`, body: body.slice(0, 120), url: `/c/${c.id}`, tag: `conv-${c.id}` }).catch(() => {});
   res.json({ message: m });
 }));
 

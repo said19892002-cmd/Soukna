@@ -76,6 +76,18 @@ test('recherche en darija et en arabe', async () => {
   assert.equal((await anon('/listings?q=frigo')).data.listings.length, 0);
 });
 
+test('suivre un vendeur : onglet Abonnements et compteur de nouveautés', async () => {
+  const l = (await anon('/listings/' + listingId)).data.listing;
+  assert.equal((await buyer('/follow/' + l.seller_id, { method: 'PUT' })).status, 200);
+  const f = await buyer('/feed?mode=following');
+  assert.ok(f.data.listings.some((x) => x.id === listingId));
+  assert.equal(f.data.listings[0].is_following, true);
+  assert.equal((await anon('/feed/new-count?since=0')).data.count >= 1, true);
+  assert.equal((await anon('/feed/new-count?since=' + (Date.now() + 60000))).data.count, 0);
+  const me = (await buyer('/me')).data.user;
+  assert.equal((await buyer('/follow/' + me.id, { method: 'PUT' })).status, 400, 'on ne se suit pas soi-même');
+});
+
 test('on ne peut pas modifier l\'annonce d\'un autre', async () => {
   const r = await buyer('/listings/' + listingId, { method: 'PATCH', body: { title: 'Piraté' } });
   assert.equal(r.status, 404);

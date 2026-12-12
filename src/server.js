@@ -6,6 +6,7 @@ import { migrate, q, pool } from './db.js';
 import { loadUser, sameOrigin } from './auth.js';
 import { api } from './api.js';
 import { listingPage, robots, sitemap } from './seo.js';
+import { initPush } from './push.js';
 
 const app = express();
 const PUBLIC = fileURLToPath(new URL('../public', import.meta.url));
@@ -49,6 +50,7 @@ async function cleanup() {
 }
 
 await migrate();
+await initPush().catch((e) => console.error('Notifications désactivées', e.message));
 setInterval(() => cleanup().catch(console.error), 6 * 3600e3).unref();
 const port = Number(process.env.PORT) || 3000;
 const server = app.listen(port, () => console.log(`Soukna en ligne sur http://localhost:${port}`));

@@ -39,8 +39,6 @@ h2 { font-size: 18px; font-weight: 800; margin: 24px 0 12px; }
 .reel .shots { position: absolute; inset: 0; display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
 .reel .shots::-webkit-scrollbar { display: none; }
 .reel .shots img { flex: 0 0 100%; width: 100%; height: 100%; object-fit: cover; scroll-snap-align: center; }
-.reel .dots { position: absolute; top: calc(56px + env(safe-area-inset-top,0px)); inset-inline: 0; display: flex; justify-content: center; gap: 4px; }
-.reel .dots i { width: 6px; height: 6px; border-radius: 3px; background: rgba(255,255,255,.5); }
 .reel .shade { position: absolute; inset: auto 0 0 0; height: 55%; background: linear-gradient(transparent, rgba(0,0,0,.85)); pointer-events: none; }
 .reel .info { position: absolute; inset-inline: 16px 84px; bottom: 20px; }
 .reel .info a { text-decoration: none; }
@@ -142,3 +140,30 @@ textarea { min-height: 120px; resize: vertical; }
 .detail .gallery, .reel .shots { direction: ltr; }
 .verified { display: inline-block; font-size: 12px; font-weight: 600; color: #4ADE80; background: rgba(22,163,74,.15); border-radius: 999px; padding: 2px 8px; margin-inline-start: 4px; }
 .btn svg { width: 20px; height: 20px; flex: 0 0 auto; }
+
+/* Lot 4 : feed façon TikTok */
+.reel .shots { direction: ltr; }
+.reel .shots img { transform-origin: center; }
+.reel.active .shots img { animation: kenburns 9s ease-out both; }
+@keyframes kenburns { from { transform: scale(1); } to { transform: scale(1.08); } }
+@media (prefers-reduced-motion: reduce) { .reel.active .shots img { animation: none; } }
+.reel .bars { position: absolute; top: calc(52px + env(safe-area-inset-top,0px)); inset-inline: 12px; display: flex; gap: 4px; direction: ltr; }
+.reel .bars i { flex: 1; height: 3px; border-radius: 2px; background: rgba(255,255,255,.35); transition: background .3s; }
+.reel .bars i.on { background: #fff; }
+.reel .who { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.avatar.sm { width: 32px; height: 32px; font-size: 14px; }
+.vtick { background: #16A34A; color: #fff; border-radius: 50%; width: 16px; height: 16px; font-size: 10px; display: grid; place-items: center; }
+.follow { border: 1.5px solid #fff; background: transparent; color: #fff; border-radius: 8px; padding: 4px 12px; font-weight: 700; font-size: 13px; cursor: pointer; }
+.follow.on { border-color: rgba(255,255,255,.4); color: rgba(255,255,255,.8); }
+.burst { position: absolute; width: 100px; height: 100px; pointer-events: none; z-index: 5; animation: burst .9s ease-out forwards; }
+.burst svg { width: 100%; height: 100%; filter: drop-shadow(0 4px 16px rgba(0,0,0,.4)); }
+@keyframes burst { 0% { transform: scale(.2); opacity: 0; } 15% { transform: scale(1.2); opacity: 1; } 30% { transform: scale(.95); } 100% { transform: scale(1.1) translateY(-60px); opacity: 0; } }
+.ibtn.on svg { animation: pop .35s ease-out; }
+@keyframes pop { 50% { transform: scale(1.35); } }
+.newpill { position: fixed; top: calc(60px + env(safe-area-inset-top,0px)); left: 50%; transform: translateX(-50%); z-index: 25; background: #fff; color: var(--ink); font-weight: 700; font-size: 14px; padding: 8px 16px; border-radius: 999px; box-shadow: 0 6px 24px rgba(0,0,0,.35); transition: opacity .5s, transform .5s; white-space: nowrap; }
+.newpill.out { opacity: 0; transform: translateX(-50%) translateY(-10px); }
+.pushbar { position: fixed; inset-inline: 12px; bottom: calc(var(--tab-h) + 12px + var(--safe-b)); z-index: 90; background: var(--ink2); border: 1px solid var(--line); border-radius: 16px; padding: 14px; box-shadow: 0 10px 30px rgba(0,0,0,.5); }
+.pushbar p { margin: 0 0 10px; font-weight: 600; }
+.pushbar .row { justify-content: flex-end; }
+.pushbar .row > * { flex: 0 0 auto; }
+@media (max-width: 480px) { .feed-top .logo { display: none; } .feed-top { gap: 16px; } .newpill { font-size: 13px; max-width: 92vw; overflow: hidden; text-overflow: ellipsis; } }

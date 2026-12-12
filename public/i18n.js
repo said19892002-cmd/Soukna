@@ -24,7 +24,10 @@ export const STRINGS = {
     terms: 'Conditions d\'utilisation', privacy: 'Confidentialité', reportReason: 'Pourquoi signales-tu cette annonce ?', reported: 'Merci, on va vérifier.',
     memberSince: 'Membre depuis', views: 'vues', loginToContinue: 'Connecte-toi pour continuer', loginBtn: 'Se connecter', errorGeneric: 'Oups, une erreur. Réessaie.',
     feedEmpty: 'Pas encore d\'annonces ici. Sois le premier à vendre !', install: 'Installer l\'app', copied: 'Lien copié', moderation: 'Modération',
-    edit: 'Modifier', hidden: 'Masquée (en vérification)', seller: 'Vendeur', offline: 'Pas de connexion internet', verified: 'Téléphone vérifié', shareTip: 'Partage ton annonce dans tes groupes WhatsApp et Facebook pour vendre plus vite.', shareMine: 'Partager mon annonce', bump: 'Remonter en tête', bumped: 'Ton annonce est remontée en tête !', bumpLater: 'Tu peux remonter ton annonce gratuitement une fois tous les 7 jours.', similar: 'Annonces similaires', listingsWord: 'annonces',
+    edit: 'Modifier', hidden: 'Masquée (en vérification)', seller: 'Vendeur', offline: 'Pas de connexion internet', verified: 'Téléphone vérifié', shareTip: 'Partage ton annonce dans tes groupes WhatsApp et Facebook pour vendre plus vite.', shareMine: 'Partager mon annonce', bump: 'Remonter en tête', bumped: 'Ton annonce est remontée en tête !', bumpLater: 'Tu peux remonter ton annonce gratuitement une fois tous les 7 jours.', similar: 'Annonces similaires', follow: 'Suivre', following: 'Suivi', followingTab: 'Abonnements', followDone: 'Tu seras prévenu de ses nouvelles annonces',
+    followEmpty: 'Suis des vendeurs pour voir leurs nouvelles annonces ici.', discover: 'Découvrir des annonces', newListing: 'nouvelle annonce depuis ta dernière visite', newListings: 'nouvelles annonces depuis ta dernière visite',
+    pushAskMsg: 'Recevoir une notification quand on te répond ?', pushAskFollow: 'Être prévenu quand ce vendeur publie ?', later: 'Plus tard', yesNotify: 'Oui', pushOn: 'Notifications activées',
+    notifications: 'Notifications', notifHint: 'Seulement pour tes messages et les nouvelles annonces des vendeurs que tu suis. Jamais de pub.', pushBlocked: 'Notifications bloquées dans les réglages du téléphone.', listingsWord: 'annonces',
   },
   ar: {
     forYou: 'ليك', recent: 'الجديد', search: 'لوّج', sell: 'بيع', messages: 'الرسائل', favorites: 'المفضلة', me: 'حسابي',
@@ -51,6 +54,9 @@ export const STRINGS = {
     terms: 'شروط الاستعمال', privacy: 'الخصوصية', reportReason: 'علاش تبلّغ على الإعلان هذا؟', reported: 'يعيشك، باش نثبتو.',
     memberSince: 'عضو منذ', views: 'مشاهدة', loginToContinue: 'ادخل باش تكمّل', loginBtn: 'ادخل', errorGeneric: 'صارت مشكلة. عاود.',
     feedEmpty: 'ما فما حتى إعلان. كون الأول اللي يبيع!', install: 'ثبّت التطبيق', copied: 'تنسخ الرابط', moderation: 'المراقبة',
-    edit: 'بدّل', hidden: 'مخفي (قيد المراجعة)', seller: 'البايع', offline: 'ما فماش انترنات', verified: 'نومرو مثبّت', shareTip: 'شارك إعلانك في مجموعات واتساب وفيسبوك باش تبيع أسرع.', shareMine: 'شارك إعلاني', bump: 'طلّعو للفوق', bumped: 'إعلانك طلع للفوق!', bumpLater: 'تنجم تطلّع إعلانك بلاش مرة كل 7 أيام.', similar: 'إعلانات كيفها', listingsWord: 'إعلانات',
+    edit: 'بدّل', hidden: 'مخفي (قيد المراجعة)', seller: 'البايع', offline: 'ما فماش انترنات', verified: 'نومرو مثبّت', shareTip: 'شارك إعلانك في مجموعات واتساب وفيسبوك باش تبيع أسرع.', shareMine: 'شارك إعلاني', bump: 'طلّعو للفوق', bumped: 'إعلانك طلع للفوق!', bumpLater: 'تنجم تطلّع إعلانك بلاش مرة كل 7 أيام.', similar: 'إعلانات كيفها', follow: 'تابع', following: 'متابَع', followingTab: 'متابعاتي', followDone: 'باش نعلموك كي ينشر إعلان جديد',
+    followEmpty: 'تابع بيّاعة باش تشوف إعلاناتهم الجديدة هنا.', discover: 'اكتشف الإعلانات', newListing: 'إعلان جديد من آخر زيارة', newListings: 'إعلانات جديدة من آخر زيارة',
+    pushAskMsg: 'تحب يجيك تنبيه كي يجاوبوك؟', pushAskFollow: 'تحب نعلموك كي البايع هذا ينشر؟', later: 'من بعد', yesNotify: 'إيه', pushOn: 'التنبيهات تفعّلت',
+    notifications: 'التنبيهات', notifHint: 'كان للرسائل والإعلانات الجديدة متاع اللي تتابعهم. ما فماش إشهار.', pushBlocked: 'التنبيهات مسكّرة في إعدادات التلفون.', listingsWord: 'إعلانات',
   },
 };

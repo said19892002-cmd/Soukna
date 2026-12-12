@@ -109,14 +109,18 @@ function needLogin(app, back) {
 // ---------- Feed « Pour toi » ----------
 function reelTpl(l) {
   const photos = l.photos.length ? l.photos : [];
+  const mine = state.user && state.user.id === l.seller_id;
   return html`<article class="reel" data-id="${l.id}">
-    <div class="shots">${photos.map((p, i) => html`<img src="${photo(p)}" alt="${l.title}" ${i ? raw('loading="lazy"') : ''}>`)}</div>
-    ${photos.length > 1 ? html`<div class="dots">${photos.map(() => html`<i></i>`)}</div>` : ''}
+    <div class="shots">${photos.map((p, i) => html`<img src="${photo(p)}" alt="${l.title}" draggable="false" ${i ? raw('loading="lazy"') : ''}>`)}</div>
+    ${photos.length > 1 ? html`<div class="bars">${photos.map((_, i) => html`<i class="${i === 0 ? 'on' : ''}"></i>`)}</div>` : ''}
     <div class="shade"></div>
-    <div class="info"><a href="/annonce/${l.id}">
+    <div class="info">
+      <div class="who"><span class="avatar sm">${(l.seller_name || '?')[0].toUpperCase()}</span><b>${l.seller_name || ''}</b><span class="vtick" title="${t('verified')}">✓</span>
+        ${mine ? '' : html`<button class="follow ${l.is_following ? 'on' : ''}" data-act="follow">${l.is_following ? t('following') : t('follow')}</button>`}</div>
+      <a href="/annonce/${l.id}">
       <span class="pill">${fmtPrice(l.price)}</span>
       <h3>${l.title}</h3>
-      <div class="where">${[l.city, govName(l.governorate)].filter(Boolean).join(', ')} · ${catName(l.category)}</div></a>
+      <div class="where">${[l.city, govName(l.governorate)].filter(Boolean).join(', ')} · ${catName(l.category)} · ${ago(l.created_at)}</div></a>
     </div>
     <div class="side">
       <div><button class="ibtn ${l.is_fav ? 'on' : ''}" data-act="fav" aria-label="${t('fav')}">${icon('heart')}</button><small>${t('fav')}</small></div>
@@ -126,37 +130,127 @@ function reelTpl(l) {
   </article>`;
 }
 
+// « il y a 2 h » / « منذ 2 س »
+function ago(d) {
+  const m = Math.max(1, Math.round((Date.now() - new Date(d)) / 60000));
+  const [v, u] = m < 60 ? [m, 'min'] : m < 1440 ? [Math.round(m / 60), 'h'] : [Math.round(m / 1440), 'j'];
+  return state.lang === 'ar' ? `منذ ${v} ${{ min: 'دق', h: 'س', j: 'يوم' }[u]}` : `il y a ${v} ${u}`;
+}
+
+// Animation de cœur au double-tap, comme sur les réseaux sociaux.
+function heartBurst(reel, x, y) {
+  const h = document.createElement('div');
+  h.className = 'burst'; h.innerHTML = ICON_SVG_HEART;
+  const r = reel.getBoundingClientRect();
+  h.style.left = (x - r.left - 50) + 'px'; h.style.top = (y - r.top - 50) + 'px';
+  reel.appendChild(h); setTimeout(() => h.remove(), 900);
+  navigator.vibrate?.(15);
+}
+const ICON_SVG_HEART = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#E70013" d="M12 21s-7.5-4.6-9.5-9.3C1.1 8.3 3.3 4.5 7 4.5c2.1 0 3.6 1.2 5 3 1.4-1.8 2.9-3 5-3 3.7 0 5.9 3.8 4.5 7.2C19.5 16.4 12 21 12 21z"/></svg>';
+
 route(/^\/$/, async (app, _m, params) => {
-  const personal = state.user?.personalize !== false;
-  let mode = params.get('mode') || (state.user && personal ? 'personal' : 'recent');
-  if (!state.user) mode = 'recent';
+  let mode = params.get('mode') || (state.user?.personalize ? 'personal' : 'recent');
+  if (!state.user && mode !== 'recent') mode = 'recent';
+  const tabs = [state.user?.personalize && ['personal', t('forYou')], state.user && ['following', t('followingTab')], ['recent', t('recent')]].filter(Boolean);
   mount(app, html`<div class="feed-top">
       <a class="logo" href="/">Souk<b>na</b></a>
-      ${state.user?.personalize ? html`<button data-mode="personal" class="${mode === 'personal' ? 'on' : ''}">${t('forYou')}</button>` : ''}
-      <button data-mode="recent" class="${mode === 'recent' ? 'on' : ''}">${t('recent')}</button>
-    </div><div class="feed" id="feed"><div class="loader"></div></div>`);
+      ${tabs.map(([k, label]) => html`<button data-mode="${k}" class="${mode === k ? 'on' : ''}">${label}</button>`)}
+    </div><div id="newpill" class="newpill" hidden></div><div class="feed" id="feed"><div class="loader"></div></div>`);
   app.querySelectorAll('[data-mode]').forEach((b) => b.onclick = () => go('/?mode=' + b.dataset.mode));
   const feed = $('#feed');
   let offset = 0, done = false, loading = false;
   const items = new Map();
+
+  // Nouveautés depuis la dernière visite (date gardée seulement sur le téléphone).
+  const last = Number(localStorage.lastVisit || 0);
+  if (last && Date.now() - last > 10 * 60e3) {
+    api('/feed/new-count?since=' + last).then(({ count }) => {
+      if (!count) return;
+      const pill = $('#newpill'); if (!pill) return;
+      pill.textContent = `🔥 ${count} ${count > 1 ? t('newListings') : t('newListing')}`;
+      pill.hidden = false; setTimeout(() => pill.classList.add('out'), 4000);
+    }).catch(() => {});
+  }
+  localStorage.lastVisit = Date.now();
+
+  // La photo du reel visible s'anime doucement et défile toute seule.
+  let timer = null, active = null;
+  const showShot = (reel, i) => {
+    const shots = reel.querySelector('.shots'); const n = shots.children.length;
+    if (n < 2) return;
+    const idx = ((i % n) + n) % n;
+    shots.scrollTo({ left: idx * shots.clientWidth * (document.dir === 'rtl' ? 1 : 1), behavior: 'smooth' });
+    reel.dataset.shot = idx;
+    reel.querySelectorAll('.bars i').forEach((b, k) => b.classList.toggle('on', k <= idx));
+  };
+  const io = new IntersectionObserver((entries) => {
+    for (const e of entries) {
+      e.target.classList.toggle('active', e.isIntersecting);
+      if (e.isIntersecting) {
+        active = e.target; clearInterval(timer);
+        timer = setInterval(() => { if (!document.hidden && active) showShot(active, Number(active.dataset.shot || 0) + 1); }, 4500);
+      }
+    }
+  }, { root: feed, threshold: 0.6 });
+
   async function more() {
     if (loading || done) return; loading = true;
     const { listings } = await api(`/feed?offset=${offset}&mode=${mode}`);
     if (offset === 0) feed.innerHTML = '';
-    if (!listings.length) { done = true; if (offset === 0) mount(feed, html`<div class="feed-empty"><div><p>${t('feedEmpty')}</p><a class="btn" href="/sell">${t('sell')}</a></div></div>`); }
-    for (const l of listings) { items.set(String(l.id), l); feed.insertAdjacentHTML('beforeend', reelTpl(l).s); }
+    if (!listings.length) {
+      done = true;
+      if (offset === 0) mount(feed, html`<div class="feed-empty"><div><p>${mode === 'following' ? t('followEmpty') : t('feedEmpty')}</p>
+        <a class="btn" href="${mode === 'following' ? '/?mode=recent' : '/sell'}">${mode === 'following' ? t('discover') : t('sell')}</a></div></div>`);
+    }
+    for (const l of listings) {
+      items.set(String(l.id), l);
+      feed.insertAdjacentHTML('beforeend', reelTpl(l).s);
+      io.observe(feed.lastElementChild);
+    }
     offset += listings.length; loading = false;
   }
   feed.addEventListener('scroll', () => { if (feed.scrollTop + feed.clientHeight * 3 > feed.scrollHeight) more(); }, { passive: true });
+
+  // Tap : boutons ; double-tap : j'aime ; tap à gauche / droite : photo précédente / suivante.
+  let lastTap = 0, tapTimer = null;
   feed.addEventListener('click', (e) => {
-    const b = e.target.closest('[data-act]'); if (!b) return;
-    const l = items.get(b.closest('.reel').dataset.id);
-    actions[b.dataset.act](l, b);
+    const reel = e.target.closest('.reel'); if (!reel) return;
+    const l = items.get(reel.dataset.id);
+    const b = e.target.closest('[data-act]');
+    if (b) return actions[b.dataset.act](l, b);
+    if (e.target.closest('a, .info')) return;
+    const now = Date.now();
+    if (now - lastTap < 300) {
+      clearTimeout(tapTimer); lastTap = 0;
+      heartBurst(reel, e.clientX, e.clientY);
+      if (!l.is_fav) actions.fav(l, reel.querySelector('[data-act=fav]'));
+      return;
+    }
+    lastTap = now;
+    tapTimer = setTimeout(() => {
+      const r = reel.getBoundingClientRect();
+      const left = e.clientX < r.left + r.width / 3, right = e.clientX > r.right - r.width / 3;
+      const fwd = document.dir === 'rtl' ? left : right, back = document.dir === 'rtl' ? right : left;
+      if (fwd) showShot(reel, Number(reel.dataset.shot || 0) + 1);
+      else if (back) showShot(reel, Number(reel.dataset.shot || 0) - 1);
+    }, 300);
   });
   await more();
+  return () => { clearInterval(timer); io.disconnect(); };
 });
 
 const actions = {
+  async follow(l, btn) {
+    if (!state.user) return go('/login?next=/');
+    l.is_following = !l.is_following;
+    document.querySelectorAll(`.reel`).forEach((r) => {
+      const x = r.querySelector('[data-act=follow]');
+      if (x && x !== btn && r.querySelector('.who b')?.textContent === l.seller_name) { x.classList.toggle('on', l.is_following); x.textContent = l.is_following ? t('following') : t('follow'); }
+    });
+    btn.classList.toggle('on', l.is_following); btn.textContent = l.is_following ? t('following') : t('follow');
+    await api('/follow/' + l.seller_id, { method: l.is_following ? 'PUT' : 'DELETE' });
+    if (l.is_following) { toast(t('followDone')); askPush('follow'); }
+  },
   async fav(l, btn) {
     if (!state.user) return go('/login?next=' + encodeURIComponent('/annonce/' + l.id));
     l.is_fav = !l.is_fav; btn.classList.toggle('on', l.is_fav);
@@ -319,6 +413,8 @@ route(/^\/me$/, async (app, _m, params) => {
       <button data-lang="fr" class="${state.lang === 'fr' ? 'on' : ''}">Français</button><button data-lang="ar" class="${state.lang === 'ar' ? 'on' : ''}">العربية</button></div></div>
     <div class="toggle"><div><b>${t('personalize')}</b><p class="mut" style="margin:6px 0 0">${t('personalizeHint')}</p></div>
       <input type="checkbox" id="pers" ${raw(u.personalize ? 'checked' : '')} aria-label="${t('personalize')}"></div>
+    ${pushSupported() ? html`<div class="toggle"><div><b>${t('notifications')}</b><p class="mut" style="margin:6px 0 0">${t('notifHint')}</p></div>
+      <input type="checkbox" id="notif" ${raw(u.notify && Notification.permission === 'granted' ? 'checked' : '')} aria-label="${t('notifications')}"></div>` : ''}
     ${u.role === 'admin' ? html`<a class="btn blue" href="/admin">${t('moderation')}</a>` : ''}
     <a class="btn ghost" href="/api/me/export" download>${t('exportData')}</a>
     <button class="btn ghost" id="lo">${t('logout')}</button>
@@ -338,6 +434,11 @@ route(/^\/me$/, async (app, _m, params) => {
     state.lang = localStorage.lang = b.dataset.lang; applyLang();
     state.user = (await api('/me', { method: 'PATCH', body: { lang: state.lang } })).user; render();
   });
+  const notif = $('#notif');
+  if (notif) notif.onchange = async (e) => {
+    if (e.target.checked && !(await enablePush())) { e.target.checked = false; return toast(t('pushBlocked')); }
+    state.user = (await api('/me', { method: 'PATCH', body: { notify: e.target.checked } })).user; toast(t('saved'));
+  };
   $('#pers').onchange = async (e) => { state.user = (await api('/me', { method: 'PATCH', body: { personalize: e.target.checked } })).user; toast(t('saved')); };
   $('#lo').onclick = async () => { await api('/auth/logout', { method: 'POST' }); state.user = null; state.unread = 0; go('/'); };
   $('#del').onclick = async () => { if (!confirm(t('confirmDeleteAccount'))) return; await api('/me', { method: 'DELETE' }); state.user = null; go('/'); };
@@ -476,6 +577,7 @@ route(/^\/c\/(\d+)$/, async (app, m) => {
     $('#mi').value = '';
     const r = await api(`/conversations/${id}/messages`, { method: 'POST', body: { body } });
     add([r.message]);
+    askPush('message');
   };
   const timer = setInterval(async () => {
     if (document.hidden) return;
@@ -500,6 +602,33 @@ route(/^\/legal\/(cgu|privacy)$/, async (app, m) => {
   const res = await fetch(`/legal-${m[1]}.html`);
   app.innerHTML = `<div class="page legal">${await res.text()}</div>`; // contenu statique écrit par nous
 });
+
+// ---------- Notifications push (proposées au bon moment, jamais à l'ouverture) ----------
+const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+function b64ToUint8(b64) {
+  const s = atob((b64 + '='.repeat((4 - (b64.length % 4)) % 4)).replace(/-/g, '+').replace(/_/g, '/'));
+  return Uint8Array.from(s, (c) => c.charCodeAt(0));
+}
+async function enablePush() {
+  const perm = await Notification.requestPermission();
+  if (perm !== 'granted') return false;
+  const { key } = await api('/push/key'); if (!key) return false;
+  const reg = await navigator.serviceWorker.ready;
+  const sub = (await reg.pushManager.getSubscription()) || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToUint8(key) }));
+  await api('/push/subscribe', { method: 'POST', body: sub.toJSON() });
+  return true;
+}
+function askPush(reason) {
+  if (!state.user || !pushSupported() || Notification.permission !== 'default' || localStorage.pushAsked) return;
+  localStorage.pushAsked = '1';
+  const bar = document.createElement('div');
+  bar.className = 'pushbar';
+  bar.innerHTML = html`<p>${reason === 'message' ? t('pushAskMsg') : t('pushAskFollow')}</p>
+    <div class="row"><button class="btn ghost small" data-no>${t('later')}</button><button class="btn small" data-yes>${t('yesNotify')}</button></div>`.s;
+  document.body.appendChild(bar);
+  bar.querySelector('[data-no]').onclick = () => bar.remove();
+  bar.querySelector('[data-yes]').onclick = async () => { bar.remove(); if (await enablePush()) toast(t('pushOn')); };
+}
 
 // ---------- Messages non lus ----------
 async function refreshUnread() {

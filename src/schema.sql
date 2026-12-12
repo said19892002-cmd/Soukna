@@ -106,3 +106,24 @@ CREATE TABLE IF NOT EXISTS reports (
   status       TEXT NOT NULL DEFAULT 'open',    -- open | done
   created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Lot 4 : abonnements aux vendeurs et notifications
+CREATE TABLE IF NOT EXISTS follows (
+  follower_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  seller_id   BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (follower_id, seller_id)
+);
+CREATE INDEX IF NOT EXISTS follows_seller_idx ON follows(seller_id);
+
+CREATE TABLE IF NOT EXISTS push_subs (
+  id         BIGSERIAL PRIMARY KEY,
+  user_id    BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  endpoint   TEXT UNIQUE NOT NULL,
+  p256dh     TEXT NOT NULL,
+  auth       TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS notify BOOLEAN NOT NULL DEFAULT TRUE;
