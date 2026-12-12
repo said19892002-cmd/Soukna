@@ -175,6 +175,7 @@ const actions = {
     window.open('https://wa.me/?text=' + encodeURIComponent(text + ' ' + url), '_blank', 'noopener');
   },
   async report(l) {
+    if (!state.user) return go('/login?next=' + encodeURIComponent('/annonce/' + l.id));
     const reason = prompt(t('reportReason'));
     if (!reason) return;
     await api(`/listings/${l.id}/report`, { method: 'POST', body: { reason } });

@@ -2,7 +2,7 @@ import express from 'express';
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import { fileURLToPath } from 'node:url';
-import { migrate, q } from './db.js';
+import { migrate, q, pool } from './db.js';
 import { loadUser, sameOrigin } from './auth.js';
 import { api } from './api.js';
 import { listingPage, robots, sitemap } from './seo.js';
@@ -49,6 +49,10 @@ async function cleanup() {
 }
 
 await migrate();
-setInterval(() => cleanup().catch(console.error), 6 * 3600e3);
+setInterval(() => cleanup().catch(console.error), 6 * 3600e3).unref();
 const port = Number(process.env.PORT) || 3000;
-app.listen(port, () => console.log(`Soukna en ligne sur http://localhost:${port}`));
+const server = app.listen(port, () => console.log(`Soukna en ligne sur http://localhost:${port}`));
+process.on('unhandledRejection', (e) => console.error('Erreur non gérée', e));
+// Arrêt propre lors d'une mise à jour : on finit les requêtes en cours.
+process.on('SIGTERM', () => server.close(() => pool.end().then(() => process.exit(0))));
+export { app, server };

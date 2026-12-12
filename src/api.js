@@ -12,7 +12,7 @@ import { normalizePhone, hashCode, createSession, destroySession, requireUser, r
 
 export const api = express.Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 12 * 1024 * 1024, files: 1 } });
-const limiter = (max, minutes) => rateLimit({ windowMs: minutes * 60e3, limit: max, standardHeaders: true, legacyHeaders: false });
+const limiter = (max, minutes) => rateLimit({ windowMs: minutes * 60e3, limit: max, standardHeaders: true, legacyHeaders: false, skip: () => process.env.NODE_ENV === 'test' });
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 const str = (v, max) => String(v ?? '').trim().slice(0, max);
 const bad = (res, error) => res.status(400).json({ error });
@@ -315,14 +315,14 @@ api.post('/conversations/:id/messages', requireUser, limiter(60, 5), wrap(async 
 }));
 
 // ---------- Signalements et modération ----------
-api.post('/listings/:id/report', limiter(10, 60), wrap(async (req, res) => {
+api.post('/listings/:id/report', requireUser, limiter(10, 60), wrap(async (req, res) => {
   const reason = str(req.body.reason, 300);
   if (!reason) return bad(res, 'empty');
   const l = await one('SELECT id FROM listings WHERE id=$1', [Number(req.params.id)]);
   if (!l) return res.sendStatus(404);
-  await q('INSERT INTO reports(listing_id, reporter_id, reason) VALUES ($1,$2,$3)', [l.id, req.user?.id || null, reason]);
-  // Masquage automatique après 3 signalements distincts, en attendant une vérification humaine.
-  const n = await one(`SELECT count(DISTINCT COALESCE(reporter_id::text, id::text))::int n FROM reports WHERE listing_id=$1 AND status='open'`, [l.id]);
+  await q('INSERT INTO reports(listing_id, reporter_id, reason) VALUES ($1,$2,$3)', [l.id, req.user.id, reason]);
+  // Masquage automatique après 3 signalements de comptes vérifiés différents (pas l'auteur), en attendant une vérification humaine.
+  const n = await one(`SELECT count(DISTINCT r.reporter_id)::int n FROM reports r JOIN listings l ON l.id=r.listing_id WHERE r.listing_id=$1 AND r.status='open' AND r.reporter_id<>l.user_id`, [l.id]);
   if (n.n >= 3) await q(`UPDATE listings SET status='hidden' WHERE id=$1 AND status='active'`, [l.id]);
   res.json({ ok: true });
 }));

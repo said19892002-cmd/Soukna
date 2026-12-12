@@ -1,0 +1,120 @@
+// Tests de bout en bout de l'API : npm test (nécessite DATABASE_URL vers une base de test vide).
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import sharp from 'sharp';
+
+process.env.DEMO_SHOW_CODE = 'true';
+process.env.NODE_ENV = 'test';
+process.env.PORT = '3999';
+const { server } = await import('../src/server.js');
+const { pool } = await import('../src/db.js');
+const B = 'http://localhost:3999/api';
+
+function client() {
+  let cookie = '';
+  return async (path, { method = 'GET', body, form } = {}) => {
+    const headers = { Origin: 'http://localhost:3999', cookie };
+    if (body) headers['Content-Type'] = 'application/json';
+    const res = await fetch(B + path, { method, headers, body: form || (body && JSON.stringify(body)) });
+    const set = res.headers.get('set-cookie'); if (set) cookie = set.split(';')[0];
+    const data = res.headers.get('content-type')?.includes('json') ? await res.json() : null;
+    return { status: res.status, data };
+  };
+}
+async function login(c, phone, country) {
+  const r = await c('/auth/request-code', { method: 'POST', body: { phone, country } });
+  assert.equal(r.status, 200);
+  const v = await c('/auth/verify', { method: 'POST', body: { phone, country, code: r.data.demoCode } });
+  assert.equal(v.status, 200);
+  await c('/me', { method: 'PATCH', body: { displayName: 'Test ' + phone.slice(-2), governorate: 'tunis' } });
+  return v.data.user;
+}
+async function photo(c) {
+  const img = await sharp({ create: { width: 800, height: 600, channels: 3, background: '#e33' } }).jpeg().toBuffer();
+  const fd = new FormData(); fd.append('photo', new Blob([img], { type: 'image/jpeg' }), 'a.jpg');
+  return (await c('/photos', { method: 'POST', form: fd })).data.id;
+}
+
+const seller = client(), buyer = client(), anon = client();
+let listingId;
+before(async () => { await pool.query('TRUNCATE users, listings, otp_codes RESTART IDENTITY CASCADE'); });
+after(async () => { server.close(); await pool.end(); });
+
+test('connexion par SMS : mauvais code refusé, bon code accepté, numéros étrangers', async () => {
+  const r = await anon('/auth/request-code', { method: 'POST', body: { phone: '22 000 001' } });
+  const bad = await anon('/auth/verify', { method: 'POST', body: { phone: '22000001', code: r.data.demoCode === '000000' ? '111111' : '000000' } });
+  assert.equal(bad.status, 400);
+  assert.equal((await anon('/auth/request-code', { method: 'POST', body: { phone: '1234' } })).status, 400);
+  await login(seller, '22000002');
+  const fr = await login(buyer, '06 12 34 56 78', '33');
+  assert.equal(fr.phoneEnd, '78');
+});
+
+test('publication : photo obligatoire, validation, puis annonce visible', async () => {
+  assert.equal((await seller('/listings', { method: 'POST', body: { title: 'Vélo', category: 'leisure', governorate: 'tunis', photos: [] } })).status, 400);
+  assert.equal((await seller('/listings', { method: 'POST', body: { title: 'Vélo', category: 'nope', governorate: 'tunis', photos: [1] } })).status, 400);
+  const pid = await photo(seller);
+  const r = await seller('/listings', { method: 'POST', body: { title: 'Karhba Golf 7', description: 'Très propre', price: 45000, category: 'vehicles', governorate: 'sfax', photos: [pid] } });
+  assert.equal(r.status, 200);
+  listingId = r.data.id;
+  const l = await anon('/listings/' + listingId);
+  assert.equal(l.data.listing.title, 'Karhba Golf 7');
+  assert.equal(l.data.listing.phone, undefined, 'le numéro ne doit jamais être exposé');
+  assert.equal(JSON.stringify(l.data).includes('22000002'), false);
+});
+
+test('recherche en darija et en arabe', async () => {
+  for (const q of ['voiture', 'كرهبة', 'golf']) {
+    const r = await anon('/listings?q=' + encodeURIComponent(q));
+    assert.ok(r.data.listings.some((l) => l.id === listingId), q);
+  }
+  assert.equal((await anon('/listings?q=frigo')).data.listings.length, 0);
+});
+
+test('on ne peut pas modifier l\'annonce d\'un autre', async () => {
+  const r = await buyer('/listings/' + listingId, { method: 'PATCH', body: { title: 'Piraté' } });
+  assert.equal(r.status, 404);
+  await buyer('/listings/' + listingId, { method: 'DELETE' });
+  assert.equal((await anon('/listings/' + listingId)).data.listing.title, 'Karhba Golf 7');
+});
+
+test('favoris et messagerie privée', async () => {
+  assert.equal((await buyer('/favorites/' + listingId, { method: 'PUT' })).status, 200);
+  assert.equal((await buyer('/favorites')).data.listings.length, 1);
+  const c = await buyer('/conversations', { method: 'POST', body: { listingId } });
+  await buyer(`/conversations/${c.data.id}/messages`, { method: 'POST', body: { body: 'Salam, dispo ?' } });
+  assert.equal((await seller('/unread')).data.unread, 1);
+  const conv = await seller(`/conversations/${c.data.id}`);
+  assert.equal(conv.data.messages[0].body, 'Salam, dispo ?');
+  assert.equal((await seller('/unread')).data.unread, 0);
+  const intruder = client(); await login(intruder, '22000003');
+  assert.equal((await intruder(`/conversations/${c.data.id}`)).status, 404);
+});
+
+test('protection contre les requêtes d\'un autre site', async () => {
+  const res = await fetch(B + '/auth/logout', { method: 'POST', headers: { Origin: 'https://evil.example' } });
+  assert.equal(res.status, 403);
+});
+
+test('signalements : masquage automatique après 3 signalements de comptes différents', async () => {
+  assert.equal((await anon(`/listings/${listingId}/report`, { method: 'POST', body: { reason: 'x' } })).status, 401);
+  const u3 = client(), u4 = client(); await login(u3, '22000004'); await login(u4, '22000005');
+  await seller(`/listings/${listingId}/report`, { method: 'POST', body: { reason: 'auto' } }); // l'auteur ne compte pas
+  for (const c of [buyer, u3]) await c(`/listings/${listingId}/report`, { method: 'POST', body: { reason: 'arnaque' } });
+  assert.equal((await anon('/listings/' + listingId)).status, 200, 'pas encore masquée');
+  await u4(`/listings/${listingId}/report`, { method: 'POST', body: { reason: 'arnaque' } });
+  assert.equal((await anon('/listings/' + listingId)).status, 404);
+});
+
+test('désactiver « Pour toi » efface l\'historique', async () => {
+  await buyer('/me', { method: 'PATCH', body: { personalize: false } });
+  const n = await pool.query('SELECT count(*)::int n FROM interest_events');
+  assert.equal(n.rows[0].n, 0);
+  assert.equal((await buyer('/feed')).data.mode, 'recent');
+});
+
+test('suppression du compte : tout disparaît', async () => {
+  assert.equal((await seller('/me', { method: 'DELETE' })).status, 200);
+  const n = await pool.query('SELECT count(*)::int n FROM listings');
+  assert.equal(n.rows[0].n, 0);
+});
