@@ -910,6 +910,32 @@ route(/^\/admin$/, async (app) => {
       <p>${r.reason}</p><div class="row"><button class="btn small" data-a="hide" data-id="${r.listing_id}">Masquer</button>
       <button class="btn ghost small" data-a="restore" data-id="${r.listing_id}">Garder en ligne</button></div></div>`) : html`<p class="mut">Aucun signalement en attente.</p>`}</div>`);
   app.querySelectorAll('[data-a]').forEach((b) => b.onclick = async () => { await api('/admin/listings/' + b.dataset.id, { method: 'POST', body: { action: b.dataset.a } }); render(); });
+  // École de Rjab : ce qu'il n'a pas compris (anonyme) et ce qu'on lui apprend.
+  const box = document.createElement('div'); box.className = 'page school'; app.appendChild(box);
+  const IL = { sell: 'Vendre / publier', price: 'Prix (combien ça vaut)', alertCreate: 'Créer une alerte', favorites: 'Mes favoris', alerts: 'Mes alertes', messages: 'Mes messages', mine: 'Mes annonces', reco: 'Propositions', help: 'Aide', title: 'Aide au titre' };
+  const school = async () => {
+    const { misses, learned, intents } = await api('/admin/rjab');
+    const sel = (id) => html`<select data-int="${id}"><option value="">Il voulait…</option>${intents.map((i) => html`<option value="${i}">${IL[i] || i}</option>`)}</select>`;
+    mount(box, html`<h1>🎓 École de 3am Rjab</h1>
+      <p class="mut">Les phrases qu'il n'a pas comprises (sans nom ni compte). Choisis ce que la personne voulait : il s'en souviendra tout de suite, et comprendra aussi les phrases qui y ressemblent.</p>
+      ${misses.length ? misses.map((m) => html`<div class="seller" style="display:block"><b>« ${m.text} »</b> <span class="mut">×${m.n}</span>
+        <div class="row">${sel(m.id)}<button class="btn small" data-teach="${m.id}">Apprendre</button><button class="btn ghost small" data-ign="${m.id}">Ignorer</button></div></div>`) : html`<p class="mut">Rien pour l'instant 👌</p>`}
+      <h2>Apprendre un mot</h2><p class="mut">Ex : « nhabit » veut dire « vendre », « chlaka » veut dire « sandale ».</p>
+      <div class="row"><input id="ww" placeholder="mot (ex : chlaka)" maxlength="40"><input id="wm" placeholder="veut dire (ex : sandale)" maxlength="60"><button class="btn small" id="wadd">Apprendre</button></div>
+      <h2>Déjà appris (${learned.length})</h2>
+      ${learned.map((l) => html`<div class="row" style="justify-content:space-between"><span>${l.kind === 'word' ? `« ${l.text} » = « ${l.value} »` : `« ${l.text} » → ${IL[l.value] || l.value}`}</span><button class="btn ghost small" data-del="${l.id}">Oublier</button></div>`)}`);
+    box.querySelectorAll('[data-teach]').forEach((b) => b.onclick = async () => {
+      const m = misses.find((x) => String(x.id) === b.dataset.teach); const v = box.querySelector(`[data-int="${m.id}"]`).value; if (!v) return toast('Choisis ce qu\'il voulait');
+      await api('/admin/rjab/teach', { method: 'POST', body: { kind: 'intent', text: m.text, value: v } }); toast('Rjab a appris ✔'); school();
+    });
+    box.querySelectorAll('[data-ign]').forEach((b) => b.onclick = async () => { const m = misses.find((x) => String(x.id) === b.dataset.ign); await api('/admin/rjab/ignore', { method: 'POST', body: { text: m.text } }); school(); });
+    box.querySelectorAll('[data-del]').forEach((b) => b.onclick = async () => { await api('/admin/rjab/learned/' + b.dataset.del, { method: 'DELETE' }); school(); });
+    $('#wadd').onclick = async () => {
+      const w = $('#ww').value.trim(), m = $('#wm').value.trim(); if (!w || !m || /\s/.test(w)) return toast('Un seul mot, et son sens');
+      await api('/admin/rjab/teach', { method: 'POST', body: { kind: 'word', text: w, value: m } }); toast('Rjab a appris ✔'); school();
+    };
+  };
+  school();
 });
 
 // ---------- Pages légales ----------

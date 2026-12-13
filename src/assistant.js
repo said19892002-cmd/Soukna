@@ -31,7 +31,7 @@ GOV_WORDS.benarous.push('ben arous', 'mourouj', 'megrine', 'rades'); GOV_WORDS.m
 const GENERIC = new Set(['pc', 'laptop', 'ordinateur', 'ordi', 'ssd', 'hdd', 'villa', 'studio', 'appartement', 'appart', 'scooter', 'smartphone', 'car', 'cars', 'phone', 'smartphone', 'house', 'apartment', 'flat', 'rent', 'rental', 'furniture', 'clothes', 'work', 'karhba', 'karehba', 'kar7ba', 'كرهبة', 'سيارة', 'voiture', 'auto', 'telephone', 'tilifoun', 'tel', 'portable', 'تليفون', 'هاتف',
   'dar', 'دار', 'kra', 'kira', 'كراء', 'location', 'louer', 'maison', 'appartement', 'appart', 'شقة', 'meuble', 'meubles', 'vetement', 'habits', 'hwayej', '7wayej', 'حوايج',
   'travail', 'emploi', 'job', 'khedma', '5edma', 'خدمة', 'شغل', 'sport']);
-const STOP = new Set(('ma ba3d men avant apres 9bal qbal depuis vendre vente avec lel walla wala ou or rkhis rkhisa ghali ghalia mouch moch t3adech t3addech tfoutech yfoutech portes porte nbi3 nebi3 nbe3 tbi3 nbiw mezyena mezyen mizyena zarga nheb n7eb nhab je cherche cherche veux voudrais un une des de du le la les l fi f b bi a à au aux dans pour avec sans ' +
+const STOP = new Set(('ma ba3d men avant apres 9bal qbal depuis vendre vente avec lel walla wala ou or rkhis rkhisa ghali ghalia mouch moch t3adech t3addech tfoutech yfoutech portes porte nbi3 nebi3 nbe3 tbi3 nbiw deposer poster publier mettre nhabit nhabet nhabbat nhabtou habatli hbat hbatli n7ot nhot n7ott nensher nenchor npubli npubliy annonce annonces i3lan i3lanet nte3 mte3 nta3 mta3 voiture jdida jdid nouvelle non mezyena mezyen mizyena zarga nheb n7eb nhab je cherche cherche veux voudrais un une des de du le la les l fi f b bi a à au aux dans pour avec sans ' +
   'men mta3 mte3 3la ala w et ou chay haja 7aja خاطر نحب في ب من على و ال انا ena ani nlawej nlawjou 3andek 3andkom svp stp ' +
   'pas cher moins plus max maximum minimum min taht fouk akther a9al akal budget prix dt dinars dinar د ت alf alef ألف الف mille melyoun million k ' +
   'livraison twassel توصيل echange tbadel troc تبديل neuf jdid جديد occasion تحت فوق مليون اقل اكثر ' +
@@ -55,9 +55,12 @@ const SYN = { ayfoun: 'iphone', aifon: 'iphone', ayfon: 'iphone', aifoun: 'iphon
   bechklita: 'velo', beskleta: 'velo', bisklet: 'velo', bisklette: 'velo', bicyclette: 'velo', thalaja: 'frigo', frigidaire: 'frigo', 'ثلاجة': 'frigo', 'تلاجة': 'frigo',
   sbabet: 'basket', sebbat: 'basket', sabbat: 'basket', kteb: 'livre', ktab: 'livre', kitab: 'livre', kotob: 'livre', trisian: 'electricien', etrisien: 'electricien',
   pleystation: 'playstation', 'بلايستيشن': 'playstation', machinet: 'machine', kouzina: 'cuisine', tawla: 'table', tawlet: 'table', kraser: 'chaise', korsi: 'chaise' };
+// Mots appris par l'admin (« nhabit » → « vendre »…), chargés depuis la base par rjab-learn.js.
+export const LEARNED_SYN = new Map();
 export function fixSpelling(text) {
   return norm(text).split(' ').map((w) => {
     if (SYN[w]) return SYN[w];
+    if (LEARNED_SYN.has(w)) return LEARNED_SYN.get(w);
     if (!w || /^\d/.test(w) || /[^a-z0-9]/.test(w)) return w;
     if (STOP.has(w) || KNOWN.has(w)) return w;
     const d = w.replace(/(.)\1+/g, '$1'); // behii → behi, karhbaa → karhba
@@ -143,7 +146,7 @@ export function replyFor(f, lang, count) {
 
 // Langue de la question : arabe (lettres arabes), darija en lettres latines (« tn », ex : « n7eb karhba »),
 // anglais si plusieurs mots anglais typiques, sinon français (Rjab y glisse quand même de la darija).
-const TN_WORDS = /(?<![\p{L}\d])(rkhis|rkhisa|ghali|ghalia|jdid|jdida|9dim|lel|bel|fel|nchri|nechri|salem|aslema|asslema|3aslema|ahla|marhba|mar7ba|ena|enti|inti|nheb|n7eb|t7eb|nechri|nchri|nbi3|tbi3|chnowa|chnoua|chniya|chnia|chnou|9addech|qaddech|9adech|3andi|3andek|famma|fama|mte3|mta3|mte3i|taw|tawa|barcha|behi|mli7|mezyen|mizyena|lawjli|nlawej|choufli|jibli|karhba|dar|fi|3la|3al|ta7t|taht|fou9|kif|ki|ken|walla|wala|bech|besh|ya|yesser|yessir|aslema|asslema|labes|yaychek|ya3tik|bislema|mouch|moch|chkoun|win|wen|3lech|l9it|nabbahni|melyoun|alf|khouya|okhti|sa7bi|inchallah|hani|rani|nesta7a9|lezmni|9oli|qolli|3aychek|zeda|zada|chwaya|kifech|3la5ater|5ater|khater|mta|sbe7|mse)(?![\p{L}\d])/giu;
+const TN_WORDS = /(?<![\p{L}\d])(rkhis|rkhisa|ghali|ghalia|jdid|jdida|9dim|lel|bel|fel|nchri|nechri|salem|aslema|asslema|3aslema|ahla|marhba|mar7ba|ena|enti|inti|nheb|n7eb|t7eb|nechri|nchri|nbi3|tbi3|chnowa|chnoua|chniya|chnia|chnou|9addech|qaddech|9adech|3andi|3andek|famma|fama|mte3|mta3|mte3i|taw|tawa|barcha|behi|mli7|mezyen|mizyena|lawjli|nlawej|choufli|jibli|karhba|dar|fi|3la|3al|ta7t|taht|fou9|kif|ki|ken|walla|wala|bech|besh|ya|yesser|yessir|aslema|asslema|labes|yaychek|ya3tik|bislema|mouch|moch|chkoun|win|wen|3lech|l9it|nabbahni|melyoun|alf|khouya|okhti|sa7bi|inchallah|hani|rani|nesta7a9|lezmni|9oli|qolli|3aychek|zeda|zada|chwaya|kifech|3la5ater|5ater|khater|mta|sbe7|mse|nhabit|nhabet|nhabbat|n7ot|nhot|i3lan|i3lanet|nte3|nta3|karhbti|telifouni|habatli)(?![\p{L}\d])/giu;
 const FR_WORDS = /(?<![\p{L}\d])(je|j|tu|il|le|la|les|des|une|un|pour|avec|est|suis|moi|cherche|veux|voudrais|combien|mon|ma|mes|dans|sur|pas|et|du|de|à|vends|vendre|bonjour|bonsoir|merci|quoi|aide|titre|annonces?|propose)(?![\p{L}\d])/giu;
 const EN_WORDS = /\b(i|i'm|want|need|looking|for|find|show|me|my|how|much|sell|car|phone|house|apartment|rent|cheap|under|with|the|please|hello|hi|what|can|you|create|alert|title|help|delivery)\b/g;
 export function detectLang(text, uiLang) {

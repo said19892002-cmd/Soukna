@@ -6,6 +6,7 @@ import sharp from 'sharp';
 process.env.DEMO_SHOW_CODE = 'true';
 process.env.NODE_ENV = 'test';
 process.env.PORT = '3999';
+process.env.ADMIN_EMAILS = 'admin@test.tn';
 const { server } = await import('../src/server.js');
 const { pool } = await import('../src/db.js');
 const B = 'http://localhost:3999/api';
@@ -38,6 +39,29 @@ async function photo(c) {
 const seller = client(), buyer = client(), anon = client();
 let listingId;
 before(async () => { await pool.query('TRUNCATE users, listings, otp_codes RESTART IDENTITY CASCADE'); });
+test('Lot 13 : Rjab comprend « nhabit » et apprend de l\'admin', async () => {
+  const c = client();
+  let r = await c('/assistant', { method: 'POST', body: { text: 'N7eb nhabit annonce nte3 voiture' } });
+  assert.equal(r.data.intent, 'sell');
+  // Un visiteur ne peut pas enseigner
+  assert.equal((await c('/admin/rjab')).status, 401);
+  const a = client();
+  const rc = await a('/auth/request-code', { method: 'POST', body: { email: 'admin@test.tn' } });
+  await a('/auth/verify', { method: 'POST', body: { email: 'admin@test.tn', code: rc.data.demoCode } });
+  const u = client(); await login(u, '22000093');
+  assert.equal((await u('/admin/rjab')).status, 403);
+  r = await c('/assistant', { method: 'POST', body: { text: 'zorbtouf moumou' } });
+  assert.equal(r.data.intent, 'none');
+  assert.equal((await a('/admin/rjab/teach', { method: 'POST', body: { kind: 'intent', text: 'zorbtouf moumou', value: 'sell' } })).status, 200);
+  r = await c('/assistant', { method: 'POST', body: { text: 'zorbtouf moumou' } });
+  assert.equal(r.data.intent, 'sell');
+  assert.equal((await a('/admin/rjab/teach', { method: 'POST', body: { kind: 'word', text: 'chlaka', value: 'sandale' } })).status, 200);
+  assert.equal((await a('/admin/rjab/teach', { method: 'POST', body: { kind: 'intent', text: 'x', value: 'hack' } })).status, 400);
+  const l = await a('/admin/rjab');
+  assert.equal(l.status, 200); assert.ok(l.data.learned.length >= 2);
+  for (const x of l.data.learned) await a('/admin/rjab/learned/' + x.id, { method: 'DELETE' });
+});
+
 after(async () => { server.close(); await pool.end(); });
 
 test('connexion par SMS : mauvais code refusé, bon code accepté, numéros étrangers', async () => {

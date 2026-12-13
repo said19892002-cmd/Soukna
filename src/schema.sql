@@ -159,3 +159,20 @@ CREATE INDEX IF NOT EXISTS listings_sub_idx ON listings(category, subcategory);
 CREATE INDEX IF NOT EXISTS listings_attrs_idx ON listings USING GIN (attrs);
 ALTER TABLE saved_searches ADD COLUMN IF NOT EXISTS subcategory TEXT;
 ALTER TABLE saved_searches ADD COLUMN IF NOT EXISTS filters JSONB NOT NULL DEFAULT '{}'::jsonb;
+
+-- Lot 13 : Rjab apprend (phrases non comprises, anonymes ; mots et phrases appris par l'admin)
+CREATE TABLE IF NOT EXISTS rjab_misses (
+  id         BIGSERIAL PRIMARY KEY,
+  text       TEXT NOT NULL,
+  lang       TEXT,
+  handled    BOOLEAN NOT NULL DEFAULT false,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS rjab_misses_idx ON rjab_misses(handled, created_at DESC);
+CREATE TABLE IF NOT EXISTS rjab_learned (
+  id         BIGSERIAL PRIMARY KEY,
+  kind       TEXT NOT NULL CHECK (kind IN ('intent','word')),
+  text       TEXT NOT NULL,
+  value      TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);

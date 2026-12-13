@@ -327,3 +327,5 @@ body:has(#seeres) #rjabfab { bottom: calc(var(--tab-h) + 84px + var(--safe-b)); 
 .guessbox img { width: 28px; height: 28px; border-radius: 50%; flex: none; }
 .guessbox span { flex: 1; min-width: 180px; }
 .guessbox button { margin-inline-start: auto; }
+.school .row select { flex: 2; min-width: 0; }
+.school .row input { flex: 1; min-width: 0; }

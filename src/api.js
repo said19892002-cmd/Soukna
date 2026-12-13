@@ -12,7 +12,8 @@ import { sendMail, normalizeEmail } from './mail.js';
 import { processPhoto } from './images.js';
 import sharp from 'sharp';
 import { notifyUser, pushKey } from './push.js';
-import { parseQuery, replyFor, detectLang } from './assistant.js';
+import { parseQuery, replyFor, detectLang, LEARNED_SYN } from './assistant.js';
+import { guessIntent, logMiss, loadLearned, TEACHABLE } from './rjab-learn.js';
 import { smallTalk, hello, flavor } from './rjab-voice.js';
 import { normalizePhone, hashCode, createSession, destroySession, requireUser, requireAdmin } from './auth.js';
 
@@ -388,15 +389,15 @@ const nrm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u03
 const INTENT_WORDS = /\b(9addech|qaddech|9adech|combien|vaut|coute|ça|ca|est|bon|juste|correct|moyen|prix|soum|cher|ou|pas|vendre|je|vends|veux|nbi3|n7eb|nheb|publier|mettre|en|vente|à|a|quel|un|une|mon|ma)\b|قداش|سوم|نبيع|بقداش|نحب|[?!،,]/gi;
 const INTENTS = [
   ['help', /^(aide|aide[- ]moi|help|3awenni|عاوني)[\s!?.]*$|que sais[- ]tu faire|tu sais faire quoi|what can you do|chnowa ta3ref|شنوة تعرف|kifech nesta3mlek|kifech nesta3mel|kifeh nesta3mlek|chnowa tnajem ta3mel|chnowa ta3mel enti|comment (tu marches|ca marche|t utiliser)/],
-  ['alertCreate', /^(alerte|alert|tanbih|تنبيه)\s+(?!mte3i|mta3i|mte3ek|متاعي)\S|(cree|creer|fais|mets|ajoute|met|create|set|add|a3mel|a3melli|اعمل).{0,25}(alerte|alert|tanbih|تنبيه)|previens[- ]moi|nabbahni|nabahni|نبهني|عيطلي|notify me|let me know|ki (ywalli|yji|tji|ywsel|tousel|yatla3)\b.*\b(9olli|qolli|kalamni|nabbahni|3ayetli|khabarni)|3ayatli|3ayetli|3ayatlii|kalamni ki|kallamni ki|khabarni|khabbarni|5abarni|5abbarni|خبرني|بلغني|ballaghni|bala8ni|9olli ki|qolli ki|عيّطلي/],
+  ['alertCreate', /^(alerte|alert|tanbih|تنبيه)\s+(?!mte3i|mta3i|mte3ek|متاعي)\S|(cree|creer|fais|mets|ajoute|met|create|set|add|a3mel|a3melli|اعمل).{0,25}(alerte|alert|tanbih|تنبيه)|previens[- ]moi|nabbahni|nabahni|نبهني|عيطلي|notify me|let me know|ki (ywalli|yji|tji|ywsel|tousel|yatla3)\b.*\b(9olli|qolli|kalamni|nabbahni|3ayetli|khabarni)|3ayatli|3ayetli|3ayatlii|kal+[ae]mni ki|kal+[ae]mni kif|khabarni|khabbarni|5abarni|5abbarni|خبرني|بلغني|ballaghni|bala8ni|9olli ki|qolli ki|عيّطلي/],
   ['title', /titre|title|3onwen|عنوان|nom de (mon|l|l')? ?annonce|redige|rediger|ecris|description|decris|ktebli|اكتبلي|write (my|a|the)|chnowa nekteb|chnoua nekteb|kifech nekteb|kifeh nekteb|nekteb chnowa/],
   ['favorites', /favori|mfadl|mfaddel|المفضل|\bfav\b|elli 3ajbouni|qui me plaisent|my favou?rites|saved items/],
   ['alerts', /alerte|tanbih|تنبيه|my alerts|\balerts?\b/],
-  ['messages', /message|\bmsg\b|mesaj|رسائل|ميساج|conversation|repondu|jaweb|inbox|b3athli|ba3thli|jawbouni|jawebni|jawbni|raddouli|raddou 3lia|ba3thouli|b3athouli|kalmouni|chkoun kallamni/],
+  ['messages', /message|\bmsg\b|mesaj|رسائل|ميساج|conversation|repondu|jaweb|inbox|b3athli|ba3thli|jawbouni|jawebni|jawbni|raddouli|raddou 3lia|ba3thouli|b3athouli|kalmouni|chkoun kallamni|(m a|m'a|ma) (ecrit|repondu|contacte)|qui m a|wrote (to )?me|replied/],
   ['mine', /mes annonces|nfassa5|fassa5|nfasakh|supprimer (mon|l|une|cette) annonce|modifier (mon|l|une|cette) annonce|nbadel|nbaddel|badel taswira|zid taswira|nzid taswira|ajouter (une )?photo|i3lani\b|chef i3lan|chafou|chef annonce|mon annonce|i3lanet|i3lenet|annonces? mte3i|إعلاناتي|اعلاناتي|ma vente|statistique|\bvues\b|my (ads|listings)|my stats/],
-  ['sell', /vendre|je vends|nbi3|nebi3|nbe3|نبيع|publier|n7ot i3lan|n7ot annonce|nhot i3lan|nhot annonce|nzid annonce|nzid i3lan|nposti|ajouter une annonce|poster une annonce|mettre une annonce|mettre en vente|deposer|\bsell\b|selling/],
+  ['sell', /vendre|je vends|nbi3|nebi3|nbe3|nbiii3|نبيع|نحط اعلان|نهبط|publier|\bn?h(a|e)b+[aie]?t\b|\bnhabtou?\b|\bhabatli\b|\bhbat(li)?\b|\bn(7|h)ot+ (i3lan|annonce|karhbti|telifouni|dari|7aja)|\bn7ott?\b.{0,20}\b(lel|lil) ?bi3|\bnensher\b|\bnenchor\b|\bnpubli(y|i)?\b|nouvelle annonce|annonce jdida|i3lan jdid|\bdeposer\b|\bpost(er)? (an?|my|une|mon) (ad|annonce)|n7ot i3lan|n7ot annonce|nhot i3lan|nhot annonce|nzid annonce|nzid i3lan|nposti|ajouter une annonce|poster une annonce|mettre une annonce|mettre en vente|deposer|\bsell\b|selling/],
   ['price', /bon prix|prix correct|juste prix|combien (vaut|coute|ca vaut|ça vaut)|9addech|qaddech|9adech|9adeh|bkadech|b9adech|b9addech|bqaddech|bqadech|bkaddech|chhal|ch7al|yeswa|yiswa|tiswa|يسوى|بقداش|قداش|\bsoum\b|سوم|prix moyen|cher ou pas|c est cher|est cher|trop cher|ghali walla|ghalia walla|how much|good price|worth|price of/],
-  ['reco', /propos|conseil|suggere|suggest|recommend|quoi de neuf|nouveaut|chnowa fama|chnoua fama|chnowa jdid|tansa7ni|tensa7ni|tnasa7ni|nasa7ni|a3tini 7ajet|warrini|warini|farjini|forjini|7ajet behin|اقترح|pour moi|surprends|what's new|whats new/],
+  ['reco', /propos|\bdes idees\b|\bideas?\b|a3tini (fekra|afkar)|conseil|suggere|suggest|recommend|quoi de neuf|nouveaut|chnowa fama|chnoua fama|chnowa jdid|tansa7ni|tensa7ni|tnasa7ni|nasa7ni|a3tini 7ajet|warrini|warini|farjini|forjini|7ajet behin|اقترح|pour moi|surprends|what's new|whats new/],
 ];
 // Hors sujet : Rjab reste dans son rôle (le site), il ne parle pas de politique, météo, devoirs, etc.
 const OFFTOPIC = /\brais\b|president|priere|\bsalat\b|elections?|ministre|wazir|meteo|quel temps|weather|ta9es|طقس|politi|foot(ball)? score|match|recette|recipe|devoir|homework|traduis|translate|qui es[- ]tu vraiment|chatgpt|religion|bitcoin|crypto|bourse|actualite|news|horoscope|code python|programm/;
@@ -462,7 +463,8 @@ const LANG_OK = {
 export async function rjabAnswer(text, uiLang, user, pref) {
   const ctx = {};
   const r = await rjabInner(text, uiLang, user, pref, ctx);
-  return { ...r, intent: r.setLang ? 'lang' : ctx.intent };
+  if (['none', 'off'].includes(ctx.intent) && process.env.NODE_ENV !== 'test') logMiss(text, detectLang(text, uiLang));
+  return { ...r, intent: r.setLang ? 'lang' : ctx.intent, ...(ctx.learned ? { learned: ctx.learned.score } : {}) };
 }
 async function rjabInner(text, uiLang, user, pref, ctx) {
   const words = String(text || '').trim().split(/\s+/).length;
@@ -475,10 +477,12 @@ async function rjabInner(text, uiLang, user, pref, ctx) {
   const ar = lang === 'ar', en = lang === 'en', tn = lang === 'tn';
   // tn = darija écrite en lettres latines (« 3arbi bel 7rouf ») : Rjab répond pareil.
   const T = (fr, a, e, t) => (ar ? a : en ? (e || fr) : tn ? (t || fr) : fr);
-  const s = nrm(text).trim();
+  const s = nrm(text).trim().split(/\s+/).map((w) => LEARNED_SYN.get(w) || w).join(' ');
   const uid = user?.id;
   const name = user?.display_name ? ' ' + user.display_name.split(' ')[0] : '';
-  const intent = isGreet(s) || isGreet(s.replace(/(.)\1+/g, '$1')) ? 'reco' : (INTENTS.find(([, re]) => re.test(s)) || [])[0];
+  const intent = ctx.force || (isGreet(s) || isGreet(s.replace(/(.)\1+/g, '$1')) ? 'reco' : (INTENTS.find(([, re]) => re.test(s)) || [])[0]);
+  // Pas compris par les règles : Rjab cherche la phrase connue la plus ressemblante (ce qu'il a appris).
+  const learnRetry = () => { if (ctx.force) return null; const g = guessIntent(text); if (!g) return null; ctx.force = g.intent; ctx.learned = g; return rjabInner(text, uiLang, user, pref, ctx); };
   const needLogin = { reply: T('Pour ça, connecte-toi d\'abord : je ne regarde que TON compte 🔒', 'لازمك تدخل لحسابك قبل، وما نشوف كان حسابك انت 🔒', 'Please log in first: I only look at YOUR account 🔒', 'Lazmek todkhel l compte mte3ek 9bal : ena ma nchouf ken compte mte3ek enti 🔒'),
     links: [{ href: '/login', label: T('Me connecter', 'ندخل', 'Log in', 'Odkhel') }], listings: [] };
   const scope = T('Moi je m\'occupe de Soukna : chercher une annonce, te proposer des affaires, estimer un prix, t\'aider à rédiger ton annonce, créer des alertes, résumer tes favoris, messages et annonces.',
@@ -607,6 +611,7 @@ async function rjabInner(text, uiLang, user, pref, ctx) {
   // Par défaut : recherche en langage naturel, avec plans B si rien ne correspond.
   const f = parseQuery(text);
   const empty = !f.q && !f.category && !f.governorate && !f.min && !f.max;
+  if (empty) { const r = await learnRetry(); if (r) return r; }
   if (empty) ctx.intent = 'none';
   if (empty) return { filters: f, query: '', reply: T('Je n\'ai pas bien compris 🤔 ', 'ما فهمتكش مليح 🤔 ', 'I didn\'t quite get that 🤔 ', 'Ma fhemtekch mli7 🤔 ') + hint, listings: [] };
   let query = toQuery(f);
@@ -614,6 +619,7 @@ async function rjabInner(text, uiLang, user, pref, ctx) {
   let reply = replyFor(f, lang, listings.length);
   // Phrase sans rien de reconnaissable (ni catégorie, ni ville, ni prix) et aucun résultat : sûrement hors sujet.
   if (!listings.length && !f.category && !f.governorate && !f.min && !f.max) {
+    const r = await learnRetry(); if (r) return r;
     ctx.intent = 'none';
     return { filters: f, query: '', reply: T('Je n\'ai pas bien compris 😅 ', 'ما فهمتكش 😅 ', 'I didn\'t get that 😅 ', 'Ma fhemtekch 😅 ') + hint, listings: [], links: [] };
   }
@@ -805,6 +811,32 @@ api.post('/listings/:id/report', requireUser, limiter(10, 60), wrap(async (req, 
   // Masquage automatique après 3 signalements de comptes vérifiés différents (pas l'auteur), en attendant une vérification humaine.
   const n = await one(`SELECT count(DISTINCT r.reporter_id)::int n FROM reports r JOIN listings l ON l.id=r.listing_id WHERE r.listing_id=$1 AND r.status='open' AND r.reporter_id<>l.user_id`, [l.id]);
   if (n.n >= 3) await q(`UPDATE listings SET status='hidden' WHERE id=$1 AND status='active'`, [l.id]);
+  res.json({ ok: true });
+}));
+
+// Admin : ce que Rjab n'a pas compris, et ce qu'on lui apprend.
+api.get('/admin/rjab', requireUser, requireAdmin, wrap(async (_req, res) => {
+  const misses = await many(`SELECT min(id)::int id, lower(text) text, count(*)::int n, max(created_at) last FROM rjab_misses WHERE NOT handled
+    GROUP BY lower(text) ORDER BY count(*) DESC, max(created_at) DESC LIMIT 60`);
+  const learned = await many(`SELECT id::int, kind, text, value, created_at FROM rjab_learned ORDER BY id DESC LIMIT 200`);
+  res.json({ misses, learned, intents: TEACHABLE });
+}));
+api.post('/admin/rjab/teach', requireUser, requireAdmin, wrap(async (req, res) => {
+  const kind = req.body.kind === 'word' ? 'word' : 'intent';
+  const text = str(req.body.text, 200).trim(), value = str(req.body.value, 60).trim();
+  if (!text || !value || (kind === 'intent' && !TEACHABLE.includes(value)) || (kind === 'word' && /\s/.test(text))) return bad(res, 'bad_teach');
+  await q(`INSERT INTO rjab_learned(kind, text, value) VALUES ($1,$2,$3)`, [kind, text, value]);
+  await q(`UPDATE rjab_misses SET handled=true WHERE lower(text)=lower($1)`, [req.body.miss || text]);
+  await loadLearned();
+  res.json({ ok: true });
+}));
+api.post('/admin/rjab/ignore', requireUser, requireAdmin, wrap(async (req, res) => {
+  await q(`UPDATE rjab_misses SET handled=true WHERE lower(text)=lower($1)`, [str(req.body.text, 200)]);
+  res.json({ ok: true });
+}));
+api.delete('/admin/rjab/learned/:id', requireUser, requireAdmin, wrap(async (req, res) => {
+  await q(`DELETE FROM rjab_learned WHERE id=$1`, [Number(req.params.id) || 0]);
+  await loadLearned();
   res.json({ ok: true });
 }));
 
