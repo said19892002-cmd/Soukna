@@ -393,7 +393,7 @@ function cardTpl(l, extra = '') {
 }
 
 // Filtres de la sous-catégorie : les essentiels visibles, les autres repliés dans « Plus de critères ».
-const subDef = (cat, sub) => subsOf(cat).find((x) => x.id === sub);
+const subDef = (cat, sub) => subsOf(cat).find((x) => x.id === String(sub || '').split(',')[0]);
 function filterFieldTpl(x, f) {
   if (x.type === 'select') return html`<div><label>${x[state.lang]}</label><select name="${x.id}" data-attr><option value="">${t('any')}</option>
     ${x.options.map((o) => html`<option value="${o.id}" ${raw(f[x.id] === o.id ? 'selected' : '')}>${o[state.lang]}</option>`)}</select></div>`;
@@ -465,6 +465,17 @@ function bindAttrFilters(form) {
 
 route(/^\/search$/, async (app, _m, params) => {
   const f = Object.fromEntries(params);
+  // Dès qu'on tape « golf 7 diesel » ou « dar s+2 fi sousse », on comprend la catégorie et on affiche ses filtres (comme Rjab).
+  if (f.q && !f.category && !f.all) {
+    try {
+      const g = await api('/guess?mode=search&title=' + encodeURIComponent(f.q));
+      if (g.category || g.governorate || g.min || g.max) {
+        const p = new URLSearchParams(Object.entries({ ...f, q: g.q || '', category: g.category || '', sub: g.sub || '', ...(g.attrs || {}),
+          governorate: f.governorate || g.governorate || '', min: f.min || g.min || '', max: f.max || g.max || '', delivery: f.delivery || (g.delivery ? '1' : ''), exchange: f.exchange || (g.exchange ? '1' : '') }).filter(([, v]) => v !== '' && v != null));
+        history.replaceState(null, '', '/search?' + p); return render();
+      }
+    } catch { /* on garde la recherche telle quelle */ }
+  }
   const cats = state.meta.categories, govs = state.meta.governorates;
   mount(app, html`<div class="page">
     <form id="sf">
@@ -501,6 +512,7 @@ route(/^\/search$/, async (app, _m, params) => {
   const form = $('#sf');
   app.querySelectorAll('[data-rm]').forEach((b) => b.onclick = () => {
     if (b.dataset.rm === '*') return go('/search' + (f.category ? '?category=' + f.category : ''));
+    if (b.dataset.rm === 'category' && f.q) f.all = '1';
     const p = new URLSearchParams(Object.entries(f).filter(([k, v]) => v && k !== b.dataset.rm));
     if (b.dataset.rm === 'sub' || b.dataset.rm === 'category') for (const x of fieldsOf(f.category, f.sub)) { p.delete(x.id); p.delete(x.id + '_min'); p.delete(x.id + '_max'); }
     if (b.dataset.rm === 'category') p.delete('sub');
@@ -510,6 +522,8 @@ route(/^\/search$/, async (app, _m, params) => {
   if (f.category) api('/subcounts?category=' + f.category).then(({ counts }) => app.querySelectorAll('[data-cnt]').forEach((el) => { el.textContent = counts[el.dataset.cnt] ? ' ' + counts[el.dataset.cnt] : ''; })).catch(() => {});
   const submit = () => {
     const p = new URLSearchParams([...new FormData(form)].filter(([, v]) => v));
+    // Nouveau texte tapé : on laisse Soukna retrouver la bonne catégorie et ses filtres.
+    if (form.q.value.trim() && form.q.value.trim() !== (f.q || '')) { p.delete('category'); p.delete('sub'); p.delete('sort'); for (const x of fieldsOf(f.category, f.sub)) { p.delete(x.id); p.delete(x.id + '_min'); p.delete(x.id + '_max'); } }
     go('/search' + (p.toString() ? '?' + p : ''));
   };
   form.onsubmit = (e) => { e.preventDefault(); submit(); };
@@ -517,7 +531,7 @@ route(/^\/search$/, async (app, _m, params) => {
   form.querySelectorAll('select').forEach((s) => s.onchange = submit);
   // Changer de catégorie ou de sous-catégorie remet les filtres de caractéristiques à zéro.
   const keep = (extra) => { const p = new URLSearchParams(Object.entries({ q: form.q.value, governorate: form.governorate.value, min: form.min.value, max: form.max.value, sort: form.sort.value, ...extra }).filter(([, v]) => v)); go('/search' + (p.toString() ? '?' + p : '')); };
-  form.querySelectorAll('[data-cat]').forEach((b) => b.onclick = () => keep({ category: b.dataset.cat }));
+  form.querySelectorAll('[data-cat]').forEach((b) => b.onclick = () => keep({ category: b.dataset.cat, all: b.dataset.cat ? '' : '1' }));
   form.querySelectorAll('[data-sub]').forEach((b) => b.onclick = () => keep({ category: f.category, sub: b.dataset.sub }));
   bindAttrFilters(form);
   form.querySelectorAll('[data-flag]').forEach((b) => b.onclick = () => { form[b.dataset.flag].value = form[b.dataset.flag].value ? '' : '1'; submit(); });

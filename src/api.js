@@ -291,6 +291,12 @@ api.get('/subcounts', wrap(async (req, res) => {
 // « Vendre » : Rjab devine la catégorie, la sous-catégorie et les détails à partir du titre.
 api.get('/guess', limiter(120, 60), wrap(async (req, res) => {
   const title = str(req.query.title, 120);
+  // Recherche : on comprend la phrase comme Rjab (catégorie, sous-catégorie, filtres, ville, prix) pour afficher les bons filtres.
+  if (req.query.mode === 'search') {
+    const f = parseQuery(title);
+    if (!f.category && !f.governorate && !f.min && !f.max) return res.json({});
+    return res.json({ q: f.q, category: f.category, sub: f.category ? f.sub : null, attrs: f.category && f.sub ? f.attrs : {}, governorate: f.governorate, min: f.min, max: f.max, delivery: f.delivery, exchange: f.exchange });
+  }
   const category = isCategory(req.query.category) ? req.query.category : parseQuery(title).category;
   if (!category) return res.json({});
   const g = guessAttrs(category, title, title);
