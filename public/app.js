@@ -140,7 +140,7 @@ if (location.hash.startsWith('/')) history.replaceState(null, '', location.hash.
 
 function renderTabs(path) {
   const tabs = [['/', 'home', t('home')], ['/search', 'search', t('search')], ['/sell', 'plus', t('sell')], ['/messages', 'chat', t('messages')], ['/me', 'user', t('me')]];
-  mount($('#tabbar'), html`${tabs.map(([p, ic, label]) => html`<a href="${p}" class="${p === '/sell' ? 'sell ' : ''}${(p === '/' ? path === '/' : path.startsWith(p)) ? 'on' : ''}">
+  mount($('#tabbar'), html`<a href="/" class="tb-brand" aria-label="Soukna">Souk<b>na</b></a>${tabs.map(([p, ic, label]) => html`<a href="${p}" class="${p === '/sell' ? 'sell ' : ''}${(p === '/' ? path === '/' : path.startsWith(p)) ? 'on' : ''}">
     ${p === '/sell' ? html`<span class="plus">${icon(ic)}</span>` : icon(ic)}<span>${label}</span>
     ${p === '/messages' && state.unread ? html`<span class="badge">${state.unread}</span>` : ''}</a>`)}`);
 }

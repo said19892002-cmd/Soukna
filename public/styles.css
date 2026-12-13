@@ -340,7 +340,8 @@ body:has(#seeres) #rjabfab { bottom: calc(var(--tab-h) + 84px + var(--safe-b)); 
 .invite p { margin: 6px 0; }
 .btn.wa { background: #25D366; color: #fff; }
 .popular { margin: 24px 0 8px; font-size: 14px; line-height: 2; }
-.popular a { color: #475467; margin-inline-end: 12px; white-space: nowrap; }
+.popular { overflow-wrap: anywhere; }
+.popular a { display: inline-block; color: #475467; margin-inline-end: 12px; white-space: nowrap; max-width: 100%; }
 
 /* Lot 3 confiance */
 .riskwarn { align-self: flex-start; max-width: 85%; background: #FEF3F2; border: 1px solid #FDA29B; color: #B42318; border-radius: 12px; padding: 8px 10px; font-size: 13px; margin: -2px 0 8px; }
@@ -352,3 +353,39 @@ body:has(#seeres) #rjabfab { bottom: calc(var(--tab-h) + 84px + var(--safe-b)); 
 .rating { margin-top: 4px; }
 .linkbtn { background: none; border: 0; padding: 0; color: var(--dark, #1d2433); font-weight: 600; cursor: pointer; }
 .rev { margin: 6px 0; font-size: 14px; } .rev .st { color: #F5A524; } .rev p { margin: 2px 0 0; }
+
+/* Garde-fou : rien ne doit élargir la page sur mobile */
+html, body { overflow-x: clip; }
+
+/* ---------- Ordinateur et tablette : on profite de la largeur ---------- */
+@media (min-width: 900px) {
+  .page.home, .page.detail, .page:has(#sf), .page:has(> .grid), .page:has(.school) { max-width: 1180px; padding-inline: 24px; }
+  .grid { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 16px; }
+  .hrow { grid-auto-columns: calc((100% - 4 * 16px) / 5); gap: 16px; margin: 0; padding: 0; }
+  .card { transition: transform .15s, box-shadow .15s; } .card:hover { transform: translateY(-2px); box-shadow: 0 8px 22px rgba(0,0,0,.08); }
+  /* Barre de navigation en haut, comme un site classique */
+  #tabbar { inset: 0 0 auto 0; height: 64px; padding: 0 max(24px, calc((100% - 1180px) / 2)); border-top: 0; border-bottom: 1px solid var(--line); box-shadow: 0 2px 12px rgba(0,0,0,.04); justify-content: flex-end; gap: 6px; }
+  #tabbar a { flex: 0 0 auto; flex-direction: row; gap: 8px; font-size: 15px; font-weight: 600; padding: 0 14px; }
+  #tabbar a svg { width: 22px; height: 22px; }
+  #tabbar a.sell { order: 9; align-self: center; height: 42px; background: var(--red); color: #fff !important; border-radius: 12px; margin-inline-start: 8px; }
+  #tabbar a.sell span.plus { width: auto; height: auto; background: none; }
+  #tabbar .tb-brand { display: block !important; line-height: 64px; white-space: nowrap; margin-inline-end: auto; font-size: 26px; font-weight: 900; color: var(--dark); letter-spacing: -.5px; direction: ltr; }
+  #tabbar .tb-brand b { background: var(--red); color: #fff; border-radius: 8px; padding: 0 6px; margin-inline-start: 2px; }
+  #tabbar .badge { top: 12px; inset-inline-start: 26px; }
+  #app { padding-top: 64px; padding-bottom: 0; }
+  /* Recherche : filtres sur 4 colonnes */
+  #sf .fgrid { grid-template-columns: repeat(4, 1fr); }
+  #sf { max-width: 1180px; }
+  /* Fiche annonce : photos à gauche, infos à droite */
+  .page.detail { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); column-gap: 40px; align-items: start; }
+  .page.detail > * { grid-column: 2; }
+  .page.detail > .topbar { grid-column: 1 / -1; }
+  .page.detail > .gallery { grid-column: 1; grid-row: 2 / span 30; position: sticky; top: 80px; margin: 0; border-radius: 16px; overflow-x: auto; }
+  .detail .gallery img { aspect-ratio: 4/3; max-height: 70vh; }
+  .page.detail > h2:last-of-type, .page.detail > .grid, .page.detail > .hrow { grid-column: 1 / -1; }
+  .feed { height: calc(100dvh - 64px); }
+}
+@media (min-width: 1400px) { .hrow { grid-auto-columns: calc((100% - 5 * 16px) / 6); } }
+
+#tabbar .tb-brand { display: none; }
+@media (min-width: 900px) { .home-head .brand { visibility: hidden; } }
