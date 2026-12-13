@@ -392,23 +392,54 @@ function cardTpl(l, extra = '') {
     ${l.delivery || l.exchange ? html`<span class="badges">${l.delivery ? html`<i>${t('deliveryShort')}</i>` : ''}${l.exchange ? html`<i>${t('exchangeShort')}</i>` : ''}</span>` : ''}</div>${raw(extra)}</a>`;
 }
 
-// Filtres de la sous-catégorie : listes, mini/maxi, équipements. Repliés si aucun n'est utilisé.
+// Filtres de la sous-catégorie : les essentiels visibles, les autres repliés dans « Plus de critères ».
+const subDef = (cat, sub) => subsOf(cat).find((x) => x.id === sub);
+function filterFieldTpl(x, f) {
+  if (x.type === 'select') return html`<div><label>${x[state.lang]}</label><select name="${x.id}" data-attr><option value="">${t('any')}</option>
+    ${x.options.map((o) => html`<option value="${o.id}" ${raw(f[x.id] === o.id ? 'selected' : '')}>${o[state.lang]}</option>`)}</select></div>`;
+  if (x.type === 'number' && x.presets) { // listes de choix (année, km, surface…) : pas besoin de taper
+    const opts = (k, desc) => [...x.presets].sort((a, b) => (desc ? b - a : a - b)).map((v) => html`<option value="${v}" ${raw(String(f[k]) === String(v) ? 'selected' : '')}>${attrValue(x, v)}</option>`);
+    return html`<div class="span2"><label>${x[state.lang]}</label><div class="row">
+      <select name="${x.id}_min" data-attr><option value="">${x.id === 'year' ? t('yearFrom') : t('min')}</option>${opts(x.id + '_min', x.id === 'year')}</select>
+      <select name="${x.id}_max" data-attr><option value="">${x.id === 'year' ? t('yearTo') : t('max')}</option>${opts(x.id + '_max', x.id === 'year')}</select></div></div>`;
+  }
+  if (x.type === 'number') return html`<div class="span2"><label>${x[state.lang]}${x.unit ? ` (${x.unit})` : ''}</label><div class="row">
+    <input name="${x.id}_min" type="number" inputmode="numeric" placeholder="${t('min')}" value="${f[x.id + '_min'] || ''}" data-attr>
+    <input name="${x.id}_max" type="number" inputmode="numeric" placeholder="${t('max')}" value="${f[x.id + '_max'] || ''}" data-attr></div></div>`;
+  if (x.type === 'multi') return html`<div class="span2"><label>${x[state.lang]}</label><input type="hidden" name="${x.id}" value="${f[x.id] || ''}">
+    <div class="chips wrap">${x.options.map((o) => html`<button type="button" data-multi="${x.id}" data-v="${o.id}" class="${String(f[x.id] || '').split(',').includes(o.id) ? 'on' : ''}">${o[state.lang]}</button>`)}</div></div>`;
+  return '';
+}
 function attrFiltersTpl(f) {
   if (!f.category || !f.sub) return '';
+  const def = subDef(f.category, f.sub);
   const fields = fieldsOf(f.category, f.sub).filter((x) => x.filter);
   if (!fields.length) return '';
-  const active = fields.some((x) => f[x.id] || f[x.id + '_min'] || f[x.id + '_max']);
-  return html`<details class="morefilters" ${raw(active ? 'open' : '')}><summary>${icon('filter')} ${t('moreFilters')}${active ? html` <b class="dot"></b>` : ''}</summary>
-    <div class="fgrid">${fields.map((x) => {
-      if (x.type === 'select') return html`<div><label>${x[state.lang]}</label><select name="${x.id}" data-attr><option value="">${t('any')}</option>
-        ${x.options.map((o) => html`<option value="${o.id}" ${raw(f[x.id] === o.id ? 'selected' : '')}>${o[state.lang]}</option>`)}</select></div>`;
-      if (x.type === 'number') return html`<div class="span2"><label>${x[state.lang]}${x.unit ? ` (${x.unit})` : ''}</label><div class="row">
-        <input name="${x.id}_min" type="number" inputmode="numeric" placeholder="${t('min')}" value="${f[x.id + '_min'] || ''}" data-attr>
-        <input name="${x.id}_max" type="number" inputmode="numeric" placeholder="${t('max')}" value="${f[x.id + '_max'] || ''}" data-attr></div></div>`;
-      if (x.type === 'multi') return html`<div class="span2"><label>${x[state.lang]}</label><input type="hidden" name="${x.id}" value="${f[x.id] || ''}">
-        <div class="chips wrap">${x.options.map((o) => html`<button type="button" data-multi="${x.id}" data-v="${o.id}" class="${String(f[x.id] || '').split(',').includes(o.id) ? 'on' : ''}">${o[state.lang]}</button>`)}</div></div>`;
-      return '';
-    })}</div></details>`;
+  const main = fields.filter((x) => (def?.main || []).includes(x.id)), more = fields.filter((x) => !main.includes(x));
+  const isOn = (x) => f[x.id] || f[x.id + '_min'] || f[x.id + '_max'];
+  const moreOn = more.filter(isOn).length;
+  return html`<div class="filterbox"><div class="fgrid">${main.map((x) => filterFieldTpl(x, f))}</div>
+    ${more.length ? html`<details class="morefilters" ${raw(moreOn ? 'open' : '')}><summary>${icon('filter')} ${t('moreCriteria')}${moreOn ? html` <b class="nb">${moreOn}</b>` : ''}</summary>
+      <div class="fgrid">${more.map((x) => filterFieldTpl(x, f))}</div></details>` : ''}</div>`;
+}
+// Pastilles des filtres actifs, chacune effaçable d'un geste.
+function activePillsTpl(f) {
+  const pills = [];
+  const fields = fieldsOf(f.category, f.sub);
+  if (f.q) pills.push(['q', `« ${f.q} »`]);
+  if (f.sub) pills.push(['sub', subName(f.category, f.sub)]); else if (f.category) pills.push(['category', catName(f.category)]);
+  if (f.governorate) pills.push(['governorate', govName(f.governorate)]);
+  if (f.min) pills.push(['min', '≥ ' + fmtPrice(f.min)]); if (f.max) pills.push(['max', '≤ ' + fmtPrice(f.max)]);
+  for (const x of fields) {
+    if (x.type === 'number') {
+      if (f[x.id + '_min']) pills.push([x.id + '_min', x.id === 'year' ? `${f[x.id + '_min']} ${t('andMore')}` : `${x[state.lang]} ≥ ${attrValue(x, f[x.id + '_min'])}`]);
+      if (f[x.id + '_max']) pills.push([x.id + '_max', x.id === 'year' ? `${t('until')} ${f[x.id + '_max']}` : `${x[state.lang]} ≤ ${attrValue(x, f[x.id + '_max'])}`]);
+    } else if (f[x.id] && x.filter) pills.push([x.id, attrValue(x, f[x.id])]);
+  }
+  if (f.delivery) pills.push(['delivery', t('deliveryShort')]); if (f.exchange) pills.push(['exchange', t('exchangeShort')]);
+  if (!pills.length) return '';
+  return html`<div class="pills">${pills.map(([k, l]) => html`<button type="button" class="pill-x" data-rm="${k}">${l} <span aria-hidden="true">×</span></button>`)}
+    ${pills.length > 1 ? html`<button type="button" class="pill-clear" data-rm="*">${t('clearAll')}</button>` : ''}</div>`;
 }
 // On remplit plusieurs filtres tranquillement, puis on valide avec le bouton (qui annonce le nombre de résultats).
 function bindAttrFilters(form) {
@@ -444,13 +475,13 @@ route(/^\/search$/, async (app, _m, params) => {
       </div>
       ${subsOf(f.category).length ? html`<div class="chips subchips">
         <button type="button" data-sub="" class="${!f.sub ? 'on' : ''}">${t('allSubs')}</button>
-        ${subsOf(f.category).map((x) => html`<button type="button" data-sub="${x.id}" class="${f.sub === x.id ? 'on' : ''}">${x[state.lang]}</button>`)}</div>` : ''}
+        ${subsOf(f.category).map((x) => html`<button type="button" data-sub="${x.id}" class="${f.sub === x.id ? 'on' : ''}">${x[state.lang]}<small class="cnt" data-cnt="${x.id}"></small></button>`)}</div>` : ''}
       ${attrFiltersTpl(f)}
       <div class="row">
         <select name="governorate" aria-label="${t('governorate')}"><option value="">${t('allGovs')}</option>
           ${govs.map((g) => html`<option value="${g.id}" ${raw(f.governorate === g.id ? 'selected' : '')}>${g[state.lang]}</option>`)}</select>
         <select name="sort" aria-label="Tri">
-          ${[['', t('sortRecent')], ['price_asc', t('sortAsc')], ['price_desc', t('sortDesc')]].map(([v, l]) => html`<option value="${v}" ${raw(f.sort === v ? 'selected' : '')}>${l}</option>`)}</select>
+          ${[['', t('sortRecent')], ['price_asc', t('sortAsc')], ['price_desc', t('sortDesc')], ...(subDef(f.category, f.sub)?.sorts || []).map((k) => [k, t('sort_' + k)])].map(([v, l]) => html`<option value="${v}" ${raw(f.sort === v ? 'selected' : '')}>${l}</option>`)}</select>
       </div>
       <div class="row" style="margin-top:10px">
         <input name="min" type="number" inputmode="numeric" placeholder="${t('priceMin')}" value="${f.min || ''}">
@@ -465,8 +496,18 @@ route(/^\/search$/, async (app, _m, params) => {
       <input type="hidden" name="category" value="${f.category || ''}"><input type="hidden" name="sub" value="${f.sub || ''}">
       <input type="hidden" name="delivery" value="${f.delivery || ''}"><input type="hidden" name="exchange" value="${f.exchange || ''}">
     </form>
-    <div id="res" style="margin-top:16px"><div class="loader"></div></div></div>`);
+    ${activePillsTpl(f)}
+    <div id="res" style="margin-top:12px"><div class="loader"></div></div></div>`);
   const form = $('#sf');
+  app.querySelectorAll('[data-rm]').forEach((b) => b.onclick = () => {
+    if (b.dataset.rm === '*') return go('/search' + (f.category ? '?category=' + f.category : ''));
+    const p = new URLSearchParams(Object.entries(f).filter(([k, v]) => v && k !== b.dataset.rm));
+    if (b.dataset.rm === 'sub' || b.dataset.rm === 'category') for (const x of fieldsOf(f.category, f.sub)) { p.delete(x.id); p.delete(x.id + '_min'); p.delete(x.id + '_max'); }
+    if (b.dataset.rm === 'category') p.delete('sub');
+    if (['sub', 'category'].includes(b.dataset.rm)) p.delete('sort');
+    go('/search' + (p.toString() ? '?' + p : ''));
+  });
+  if (f.category) api('/subcounts?category=' + f.category).then(({ counts }) => app.querySelectorAll('[data-cnt]').forEach((el) => { el.textContent = counts[el.dataset.cnt] ? ' ' + counts[el.dataset.cnt] : ''; })).catch(() => {});
   const submit = () => {
     const p = new URLSearchParams([...new FormData(form)].filter(([, v]) => v));
     go('/search' + (p.toString() ? '?' + p : ''));
@@ -679,7 +720,11 @@ function attrFormTpl(d) {
     const lab = html`<label>${x[state.lang]}${x.unit ? ` (${x.unit})` : ''}${x.required ? ' *' : ''}</label>`;
     if (x.type === 'select') return html`<div>${lab}<select data-af="${x.id}"><option value="">—</option>${x.options.map((o) => html`<option value="${o.id}" ${raw(String(v) === o.id ? 'selected' : '')}>${o[state.lang]}</option>`)}</select></div>`;
     if (x.type === 'number') return html`<div>${lab}<input data-af="${x.id}" type="number" inputmode="numeric" min="${x.min ?? 0}" max="${x.max ?? ''}" value="${v}"></div>`;
-    if (x.type === 'text') return html`<div>${lab}<input data-af="${x.id}" maxlength="60" placeholder="${x.placeholder || ''}" value="${v}"></div>`;
+    if (x.type === 'text') {
+      const models = x.id === 'model' ? state.meta.models?.[d.subcategory]?.[d.attrs.brand] : null;
+      if (models?.length) return html`<div>${lab}<input data-af="${x.id}" maxlength="60" list="dl-model" placeholder="${t('modelHint')}" value="${v}"><datalist id="dl-model">${models.map((m) => html`<option value="${m}">`)}</datalist></div>`;
+      return html`<div>${lab}<input data-af="${x.id}" maxlength="60" placeholder="${x.placeholder || ''}" value="${v}"></div>`;
+    }
     if (x.type === 'multi') return html`<div class="span2">${lab}<div class="chips wrap">${x.options.map((o) => html`<button type="button" data-am="${x.id}" data-v="${o.id}" class="${(d.attrs[x.id] || []).includes(o.id) ? 'on' : ''}">${o[state.lang]}</button>`)}</div></div>`;
     return '';
   })}</div>`;
@@ -725,7 +770,7 @@ route(/^\/sell$/, async (app, _m, params) => {
       $('#nx').onclick = () => { if (!d.photos.length) return ($('#er').textContent = t('needPhoto')); step = 2; draw(); };
     } else if (step === 2) {
       mount(app, html`<div class="page">${stepsBar()}<h1>${t('infoStep')}</h1>
-        <label for="ti">${t('title')}</label><input id="ti" maxlength="80" placeholder="${t('titlePh')}" value="${d.title}">
+        <label for="ti">${t('title')}</label><input id="ti" maxlength="80" placeholder="${t('titlePh')}" value="${d.title}"><div id="guess"></div>
         <label>${t('category')}</label><div class="chips" style="flex-wrap:wrap">${state.meta.categories.map((c) => html`<button type="button" data-c="${c.id}" class="${d.category === c.id ? 'on' : ''}">${c[state.lang]}</button>`)}</div>
         ${subsOf(d.category).length ? html`<label>${t('subcategory')}</label><div class="chips" style="flex-wrap:wrap">${subsOf(d.category).map((x) => html`<button type="button" data-s="${x.id}" class="${d.subcategory === x.id ? 'on' : ''}">${x[state.lang]}</button>`)}</div>` : ''}
         ${attrFormTpl(d)}
@@ -742,6 +787,36 @@ route(/^\/sell$/, async (app, _m, params) => {
         save(); const set = new Set(d.attrs[b.dataset.am] || []); set.has(b.dataset.v) ? set.delete(b.dataset.v) : set.add(b.dataset.v); d.attrs[b.dataset.am] = [...set]; draw();
       });
       app.querySelectorAll('[data-cond]').forEach((b) => b.onclick = () => { save(); d.condition = d.condition === b.dataset.cond ? null : b.dataset.cond; draw(); });
+      // La marque change la liste des modèles proposés
+      const brandSel = app.querySelector('select[data-af="brand"]');
+      if (brandSel && fieldsOf(d.category, d.subcategory).some((x) => x.id === 'model')) brandSel.onchange = () => { save(); delete d.attrs.model; draw(); };
+      // Rjab lit le titre et propose catégorie / sous-catégorie / détails (sans rien imposer)
+      let gt; const guess = async () => {
+        const title = $('#ti')?.value.trim(); const box = $('#guess'); if (!box) return;
+        if (!title || title.length < 4) { box.innerHTML = ''; return; }
+        let g; try { g = await api('/guess?title=' + encodeURIComponent(title) + (d.category ? '&category=' + d.category : '')); } catch { return; }
+        if (!g.category) { box.innerHTML = ''; return; }
+        const sameCat = g.category === d.category;
+        const sub = g.sub && (!sameCat || !d.subcategory || d.subcategory === g.sub) ? g.sub : null;
+        const targetSub = sub || (sameCat ? d.subcategory : null);
+        const fields = fieldsOf(g.category, targetSub);
+        const newAttrs = Object.entries(g.attrs || {}).filter(([k, v]) => fields.some((x) => x.id === k) && (!sameCat || d.attrs[k] == null || d.attrs[k] === '') && v !== '' && v != null);
+        const parts = [];
+        if (!sameCat) parts.push(catName(g.category));
+        if (sub && sub !== d.subcategory) parts.push(subName(g.category, sub));
+        for (const [k, v] of newAttrs) { const fl = fields.find((x) => x.id === k); parts.push(attrValue(fl, v)); }
+        if (!parts.length) { box.innerHTML = ''; return; }
+        mount(box, html`<div class="guessbox"><img src="/icons/rjab.webp" alt=""><span>${t('rjabGuess')} <b>${parts.join(' · ')}</b></span><button type="button" class="btn small" id="gap">${t('apply')}</button></div>`);
+        $('#gap').onclick = () => {
+          save();
+          if (!sameCat) { d.category = g.category; d.subcategory = ''; d.attrs = {}; }
+          if (sub) { if (d.subcategory !== sub) d.attrs = {}; d.subcategory = sub; }
+          for (const [k, v] of newAttrs) d.attrs[k] = v;
+          draw();
+        };
+      };
+      $('#ti').oninput = () => { clearTimeout(gt); gt = setTimeout(guess, 500); };
+      if (d.title) guess();
       $('#bk').onclick = () => { save(); step = 1; draw(); };
       $('#nx').onclick = () => {
         save();

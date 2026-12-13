@@ -5,7 +5,8 @@ import { rateLimit } from 'express-rate-limit';
 import { q, one, many } from './db.js';
 import { CATEGORIES, GOVERNORATES, isCategory, isGovernorate } from './catalog.js';
 import { expandQuery } from './search.js';
-import { SUBCATEGORIES, subOf, subList, cleanAttrs, attrFilters, pickFilters, matchFilters } from './taxonomy.js';
+import { SUBCATEGORIES, MODELS, subOf, subList, cleanAttrs, attrFilters, pickFilters, matchFilters, attrSort } from './taxonomy.js';
+import { guessAttrs } from './backfill.js';
 import { sendSms } from './sms.js';
 import { sendMail, normalizeEmail } from './mail.js';
 import { processPhoto } from './images.js';
@@ -23,7 +24,7 @@ const str = (v, max) => String(v ?? '').trim().slice(0, max);
 const bad = (res, error) => res.status(400).json({ error });
 
 // ---------- Infos générales ----------
-api.get('/meta', (_req, res) => res.json({ categories: CATEGORIES, subcategories: SUBCATEGORIES, governorates: GOVERNORATES, demoCodes: process.env.DEMO_SHOW_CODE === 'true', smsLogin: smsOn() }));
+api.get('/meta', (_req, res) => res.json({ categories: CATEGORIES, subcategories: SUBCATEGORIES, models: MODELS, governorates: GOVERNORATES, demoCodes: process.env.DEMO_SHOW_CODE === 'true', smsLogin: smsOn() }));
 // Connexion par SMS désactivée tant que LOGIN_SMS n'est pas à true (bêta : e-mail seulement, gratuit).
 const smsOn = () => process.env.LOGIN_SMS === 'true' || process.env.NODE_ENV === 'test';
 
@@ -270,7 +271,7 @@ async function searchListings(query, user) {
   if (req.user?.personalize && (req.query.q || req.query.category)) {
     track(req.user.id, 'search', { category: isCategory(req.query.category) ? req.query.category : null, governorate: isGovernorate(req.query.governorate) ? req.query.governorate : null });
   }
-  const sort = req.query.sort === 'price_asc' ? 'l.price ASC NULLS LAST' : req.query.sort === 'price_desc' ? 'l.price DESC NULLS LAST' : 'l.bumped_at DESC';
+  const sort = (isCategory(req.query.category) && attrSort(req.query.category, req.query.sub, req.query.sort)) || (req.query.sort === 'price_asc' ? 'l.price ASC NULLS LAST' : req.query.sort === 'price_desc' ? 'l.price DESC NULLS LAST' : 'l.bumped_at DESC');
   const offset = Math.max(0, Math.min(5000, Number(req.query.offset) || 0));
   const rows = await many(`SELECT ${LISTING_COLS} ${favCol(req.user?.id)} FROM listings l JOIN users u ON u.id=l.user_id
     WHERE ${where.join(' AND ')} ORDER BY ${sort} LIMIT 24 OFFSET ${offset}`, params);
@@ -278,6 +279,22 @@ async function searchListings(query, user) {
   return rows;
 }
 api.get('/listings', wrap(async (req, res) => res.json({ listings: await searchListings(req.query, req.user) })));
+
+// Nombre d'annonces par sous-catégorie (pour les pastilles « Voitures 12 · Motos 3 »).
+api.get('/subcounts', wrap(async (req, res) => {
+  if (!isCategory(req.query.category)) return res.json({ counts: {} });
+  const rows = await many(`SELECT subcategory, count(*)::int n FROM listings WHERE status='active' AND category=$1 GROUP BY subcategory`, [req.query.category]);
+  res.json({ counts: Object.fromEntries(rows.filter((r) => r.subcategory).map((r) => [r.subcategory, r.n])) });
+}));
+
+// « Vendre » : Rjab devine la catégorie, la sous-catégorie et les détails à partir du titre.
+api.get('/guess', limiter(120, 60), wrap(async (req, res) => {
+  const title = str(req.query.title, 120);
+  const category = isCategory(req.query.category) ? req.query.category : parseQuery(title).category;
+  if (!category) return res.json({});
+  const g = guessAttrs(category, title, title);
+  res.json({ category, sub: g.sub, attrs: g.attrs });
+}));
 
 // Feed : « Pour toi » si personnalisation activée, sinon les plus récentes.
 api.get('/feed', wrap(async (req, res) => {

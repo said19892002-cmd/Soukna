@@ -17,13 +17,13 @@ const PC_BRANDS = ['HP', 'Dell', 'Lenovo', 'Asus', 'Acer', 'Apple', 'MSI', 'Tosh
 const F = {
   brandCar: { id: 'brand', fr: 'Marque', ar: 'الماركة', type: 'select', options: brandOpts(CAR_BRANDS), filter: true, card: true },
   model: { id: 'model', fr: 'Modèle', ar: 'الموديل', type: 'text', placeholder: 'Ex : 208, Clio 4, Golf 7' },
-  year: { id: 'year', fr: 'Année', ar: 'السنة', type: 'number', min: 1970, max: YEAR_NOW, filter: true, card: true },
-  km: { id: 'km', fr: 'Kilométrage', ar: 'الكيلومتراج', type: 'number', unit: 'km', min: 0, max: 2_000_000, filter: true, card: true, step: 10000 },
+  year: { id: 'year', fr: 'Année', ar: 'السنة', type: 'number', min: 1970, max: YEAR_NOW, filter: true, card: true, presets: [...Array.from({ length: YEAR_NOW - 2009 }, (_, i) => YEAR_NOW - 1 - i), 2005, 2000, 1995, 1990, 1980] },
+  km: { id: 'km', fr: 'Kilométrage', ar: 'الكيلومتراج', type: 'number', unit: 'km', min: 0, max: 2_000_000, filter: true, card: true, presets: [10000, 25000, 50000, 75000, 100000, 125000, 150000, 200000, 250000, 300000] },
   fuel: { id: 'fuel', fr: 'Carburant', ar: 'الوقود', type: 'select', filter: true, card: true,
     options: o([['essence', 'Essence', 'بنزين'], ['diesel', 'Diesel', 'مازوط'], ['hybrid', 'Hybride', 'هجين'], ['electric', 'Électrique', 'كهربائي'], ['gpl', 'GPL', 'غاز']]) },
   gearbox: { id: 'gearbox', fr: 'Boîte de vitesses', ar: 'علبة السرعة', type: 'select', filter: true, card: true,
     options: o([['manual', 'Manuelle', 'يدوية'], ['auto', 'Automatique', 'أوتوماتيك']]) },
-  cv: { id: 'cv', fr: 'Puissance fiscale', ar: 'القوة الجبائية', type: 'number', unit: 'CV', min: 1, max: 60, filter: true },
+  cv: { id: 'cv', fr: 'Puissance fiscale', ar: 'القوة الجبائية', type: 'number', unit: 'CV', min: 1, max: 60, filter: true, presets: [4, 5, 6, 7, 8, 9, 10, 12, 15, 20] },
   body: { id: 'body', fr: 'Type de véhicule', ar: 'نوع السيارة', type: 'select', filter: true,
     options: o([['city', 'Citadine', 'صغيرة'], ['sedan', 'Berline', 'برلين'], ['suv', 'SUV / 4x4', 'SUV / 4x4'], ['break', 'Break', 'بريك'], ['van', 'Monospace', 'مونوسباص'], ['coupe', 'Coupé / Cabriolet', 'كوبيه'], ['pickup', 'Pick-up', 'بيك آب']]) },
   plate: { id: 'plate', fr: 'Immatriculation', ar: 'الترقيم', type: 'select', filter: true,
@@ -31,7 +31,7 @@ const F = {
   firstHand: { id: 'firsthand', fr: 'Première main', ar: 'يد أولى', type: 'select', filter: true, options: o([['yes', 'Oui', 'إيه'], ['no', 'Non', 'لا']]) },
   ram: { id: 'ram', fr: 'Mémoire (RAM)', ar: 'الذاكرة (RAM)', type: 'select', filter: true, card: true, options: o([['2', '2 Go'], ['3', '3 Go'], ['4', '4 Go'], ['6', '6 Go'], ['8', '8 Go'], ['12', '12 Go'], ['16', '16 Go'], ['32', '32 Go'], ['64', '64 Go']]) },
   storage: { id: 'storage', fr: 'Stockage', ar: 'التخزين', type: 'select', filter: true, card: true, options: o([['16', '16 Go'], ['32', '32 Go'], ['64', '64 Go'], ['128', '128 Go'], ['256', '256 Go'], ['512', '512 Go'], ['1000', '1 To'], ['2000', '2 To']]) },
-  screen: { id: 'screen', fr: 'Taille d\'écran', ar: 'حجم الشاشة', type: 'number', unit: '"', min: 1, max: 120, filter: true },
+  screen: { id: 'screen', fr: 'Taille d\'écran', ar: 'حجم الشاشة', type: 'number', unit: '"', min: 1, max: 120, filter: true, presets: [6, 10, 13, 14, 15, 17, 24, 27, 32, 43, 50, 55, 65, 75] },
 };
 
 export const SUBCATEGORIES = {
@@ -40,7 +40,7 @@ export const SUBCATEGORIES = {
     { id: 'motos', fr: 'Motos & scooters', ar: 'موتورات وسكوترات', fields: [
       { id: 'type', fr: 'Type', ar: 'النوع', type: 'select', filter: true, card: true, options: o([['scooter', 'Scooter', 'سكوتر'], ['moto', 'Moto', 'موتور'], ['cyclo', 'Cyclomoteur (103…)', 'موبيلات'], ['quad', 'Quad', 'كواد']]) },
       { ...F.brandCar, options: brandOpts(MOTO_BRANDS) }, F.year, F.km,
-      { id: 'cc', fr: 'Cylindrée', ar: 'السيلندري', type: 'number', unit: 'cm³', min: 25, max: 2500, filter: true, card: true }] },
+      { id: 'cc', fr: 'Cylindrée', ar: 'السيلندري', type: 'number', unit: 'cm³', min: 25, max: 2500, filter: true, card: true, presets: [50, 110, 125, 150, 250, 400, 600, 750, 1000] }] },
     { id: 'trucks', fr: 'Camions & utilitaires', ar: 'شاحنات وأوتيليتار', fields: [
       { id: 'type', fr: 'Type', ar: 'النوع', type: 'select', filter: true, card: true, options: o([['van', 'Fourgon / camionnette', 'فورقون'], ['pickup', 'Pick-up', 'بيك آب'], ['truck', 'Camion', 'كميون'], ['bus', 'Bus / minibus', 'كار / لواج'], ['tractor', 'Tracteur / engin agricole', 'تراكتور'], ['machine', 'Engin de chantier', 'آلة أشغال']]) },
       F.brandCar, F.year, F.km, F.fuel] },
@@ -53,14 +53,14 @@ export const SUBCATEGORIES = {
     ...[['apartments', 'Appartements', 'شقق'], ['houses', 'Maisons & villas', 'ديار وفيلات']].map(([id, fr, ar]) => ({ id, fr, ar, fields: [
       { id: 'deal', fr: 'Vente ou location', ar: 'بيع ولا كراء', type: 'select', filter: true, card: true, required: true, options: o([['sale', 'À vendre', 'للبيع'], ['rent', 'À louer', 'للكراء'], ['holiday', 'Location vacances', 'كراء صيفي']]) },
       { id: 'rooms', fr: 'Pièces', ar: 'عدد البيوت', type: 'select', filter: true, card: true, options: o([['0', 'S+0 (studio)', 'S+0'], ['1', 'S+1'], ['2', 'S+2'], ['3', 'S+3'], ['4', 'S+4'], ['5', 'S+5 et plus', 'S+5 وأكثر']]) },
-      { id: 'surface', fr: 'Surface', ar: 'المساحة', type: 'number', unit: 'm²', min: 5, max: 100000, filter: true, card: true },
+      { id: 'surface', fr: 'Surface', ar: 'المساحة', type: 'number', unit: 'm²', min: 5, max: 100000, filter: true, card: true, presets: [30, 50, 70, 90, 110, 130, 150, 200, 250, 300, 400, 500] },
       ...(id === 'apartments' ? [{ id: 'floor', fr: 'Étage', ar: 'الطابق', type: 'number', min: 0, max: 60 }] : []),
       { id: 'furnished', fr: 'Meublé', ar: 'مفروش', type: 'select', filter: true, options: o([['yes', 'Oui', 'إيه'], ['no', 'Non', 'لا']]) },
       { id: 'features', fr: 'Équipements', ar: 'التجهيزات', type: 'multi', filter: true, options: o([['parking', 'Parking / garage', 'باركينغ'], ['elevator', 'Ascenseur', 'أسانسور'], ['garden', 'Jardin', 'جنينة'], ['pool', 'Piscine', 'بيسين'], ['ac', 'Climatisation', 'كليماتيزور'], ['heating', 'Chauffage central', 'شوفاج'], ['sea', 'Vue mer', 'على البحر'], ['terrace', 'Terrasse', 'ستاح']]) },
     ] })),
     { id: 'land', fr: 'Terrains & fermes', ar: 'أراضي وسواني', fields: [
       { id: 'type', fr: 'Type', ar: 'النوع', type: 'select', filter: true, card: true, options: o([['building', 'Terrain constructible', 'أرض صالحة للبناء'], ['farm', 'Terrain agricole / ferme', 'أرض فلاحية / سانية'], ['industrial', 'Terrain industriel', 'أرض صناعية']]) },
-      { id: 'surface', fr: 'Surface', ar: 'المساحة', type: 'number', unit: 'm²', min: 10, max: 10_000_000, filter: true, card: true }] },
+      { id: 'surface', fr: 'Surface', ar: 'المساحة', type: 'number', unit: 'm²', min: 10, max: 10_000_000, filter: true, card: true, presets: [100, 200, 300, 500, 1000, 2000, 5000, 10000, 50000, 100000] }] },
     { id: 'commercial', fr: 'Locaux & bureaux', ar: 'محلات ومكاتب', fields: [
       { id: 'deal', fr: 'Vente ou location', ar: 'بيع ولا كراء', type: 'select', filter: true, card: true, options: o([['sale', 'À vendre', 'للبيع'], ['rent', 'À louer', 'للكراء']]) },
       { id: 'type', fr: 'Type', ar: 'النوع', type: 'select', filter: true, card: true, options: o([['shop', 'Local commercial', 'محل تجاري'], ['office', 'Bureau', 'مكتب'], ['warehouse', 'Dépôt / entrepôt', 'مخزن'], ['factory', 'Usine', 'معمل']]) },
@@ -107,7 +107,7 @@ export const SUBCATEGORIES = {
       { id: 'size', fr: 'Taille', ar: 'القيس', type: 'select', filter: true, card: true, options: o(id === 'kids' ? ['0-3 mois', '3-12 mois', '1-2 ans', '3-4 ans', '5-6 ans', '7-8 ans', '9-10 ans', '11-12 ans', '13-14 ans'] : ['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL']) },
       { id: 'brand', fr: 'Marque', ar: 'الماركة', type: 'text' }] })),
     { id: 'shoes', fr: 'Chaussures', ar: 'سبابط', fields: [
-      { id: 'size', fr: 'Pointure', ar: 'القيس', type: 'number', min: 15, max: 50, filter: true, card: true },
+      { id: 'size', fr: 'Pointure', ar: 'القيس', type: 'number', min: 15, max: 50, filter: true, card: true, presets: [20, 25, 30, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46] },
       { id: 'for', fr: 'Pour', ar: 'لـ', type: 'select', filter: true, options: o([['women', 'Femme', 'نساء'], ['men', 'Homme', 'رجال'], ['kids', 'Enfant', 'صغار']]) },
       { id: 'brand', fr: 'Marque', ar: 'الماركة', type: 'text', placeholder: 'Ex : Nike, Adidas' }] },
     { id: 'traditional', fr: 'Tenues traditionnelles', ar: 'لبسة تقليدية', fields: [
@@ -142,6 +142,25 @@ export const SUBCATEGORIES = {
   ],
   other: [],
 };
+
+// Filtres « essentiels » affichés d'emblée ; les autres sont repliés dans « Plus de critères ».
+// Tris supplémentaires proposés selon la sous-catégorie.
+const MAIN = {
+  cars: ['brand', 'year', 'km', 'fuel', 'gearbox'], motos: ['type', 'brand', 'cc', 'year'], trucks: ['type', 'year', 'km'], parts: ['type', 'forbrand'],
+  apartments: ['deal', 'rooms', 'surface', 'furnished'], houses: ['deal', 'rooms', 'surface'], land: ['type', 'surface'], commercial: ['deal', 'type', 'surface'], rooms: ['for', 'furnished'],
+  smartphones: ['brand', 'storage'], computers: ['type', 'brand', 'cpu', 'ram'], tablets: ['brand', 'storage'], tv: ['type', 'screen'], consoles: ['platform', 'type'], accessories: ['type'],
+  appliances: ['type'], furniture: ['type'], women: ['size'], men: ['size'], kids: ['size'], shoes: ['size', 'for'], traditional: ['type'],
+  offers: ['contract', 'sector'], services: ['type'], lessons: ['subject', 'level'], events: ['type'], bikes: ['type'], animals: ['type'],
+};
+const SORTS = { cars: ['year_desc', 'km_asc'], motos: ['year_desc', 'km_asc'], trucks: ['year_desc', 'km_asc'], apartments: ['surface_desc'], houses: ['surface_desc'], land: ['surface_desc'], commercial: ['surface_desc'] };
+for (const subs of Object.values(SUBCATEGORIES)) for (const s of subs) { s.main = MAIN[s.id] || s.fields.filter((f) => f.filter).slice(0, 3).map((f) => f.id); s.sorts = SORTS[s.id] || []; }
+
+// Tri par caractéristique (« year_desc », « km_asc »…) : seulement les champs numériques de la sous-catégorie.
+export function attrSort(cat, sub, sort) {
+  const m = /^([a-z]+)_(asc|desc)$/.exec(String(sort || '')); if (!m) return null;
+  const f = subList(cat, sub).flatMap((x) => subOf(cat, x).fields).find((x) => x.id === m[1] && x.type === 'number');
+  return f ? `(l.attrs->>'${f.id}')::numeric ${m[2] === 'asc' ? 'ASC' : 'DESC'} NULLS LAST, l.bumped_at DESC` : null;
+}
 
 export const subOf = (cat, sub) => (SUBCATEGORIES[cat] || []).find((s) => s.id === sub) || null;
 // « apartments,houses » : plusieurs sous-catégories (Rjab hésite) → union de leurs champs.
@@ -213,3 +232,32 @@ export function matchFilters(cat, sub, filters, attrs) {
   }
   return true;
 }
+
+// Modèles courants en Tunisie, proposés quand on tape le modèle (liste de suggestions, saisie libre possible).
+const split = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v.split('|')]));
+export const MODELS = {
+  cars: split({
+    peugeot: '208|2008|301|308|3008|508|206|207|307|Partner|Expert|Bipper|Rifter|Boxer', renault: 'Clio|Symbol|Mégane|Captur|Kangoo|Fluence|Talisman|Kadjar|Express|Master|Trafic',
+    volkswagen: 'Polo|Golf|Passat|Jetta|Tiguan|T-Roc|Touareg|Caddy|Amarok|Transporter', citroen: 'C3|C4|C-Elysée|C5|Berlingo|Jumpy|Nemo|Saxo|C3 Aircross',
+    kia: 'Picanto|Rio|Cerato|Sportage|Sorento|Soul|Seltos|Stonic|K2700', hyundai: 'Grand i10|i10|i20|Accent|Elantra|Tucson|Creta|Santa Fe|H100|Kona',
+    toyota: 'Yaris|Corolla|Hilux|RAV4|Land Cruiser|Prado|Auris|C-HR', fiat: 'Punto|Tipo|Palio|Siena|500|Doblo|Fiorino|Uno|Ducato', dacia: 'Logan|Sandero|Duster|Dokker|Lodgy',
+    ford: 'Fiesta|Focus|Fusion|Kuga|EcoSport|Ranger|Transit', opel: 'Corsa|Astra|Insignia|Combo|Mokka|Crossland', seat: 'Ibiza|Leon|Arona|Ateca|Toledo',
+    skoda: 'Fabia|Octavia|Superb|Rapid|Kodiaq|Kamiq', mercedes: 'Classe A|Classe C|Classe E|Classe S|CLA|GLA|GLC|Vito|Sprinter', bmw: 'Série 1|Série 3|Série 5|X1|X3|X5',
+    audi: 'A3|A4|A6|Q2|Q3|Q5|Q7', nissan: 'Micra|Sunny|Qashqai|Juke|X-Trail|Navara', suzuki: 'Swift|Celerio|Alto|Dzire|Vitara|Jimny|S-Presso',
+    mitsubishi: 'L200|Pajero|ASX|Lancer|Space Star|Attrage', isuzu: 'D-Max|NPR|NKR', chery: 'Tiggo 2|Tiggo 4|Tiggo 7|Tiggo 8|Arrizo 5', geely: 'Coolray|Emgrand|GX3|Okavango',
+    mg: 'MG3|MG5|ZS|HS|RX5', mazda: '2|3|6|CX-3|CX-5|BT-50', honda: 'Civic|Jazz|City|CR-V|HR-V', chevrolet: 'Spark|Aveo|Cruze|Captiva|Optra|Sail',
+    mahindra: 'Scorpio|Pik-up|XUV500|KUV100', haval: 'Jolion|H6|H2', byd: 'Atto 3|Dolphin|Seal|F3', jeep: 'Renegade|Compass|Wrangler|Grand Cherokee', landrover: 'Range Rover|Evoque|Discovery|Defender',
+  }),
+  smartphones: split({
+    apple: 'iPhone 16 Pro Max|iPhone 16 Pro|iPhone 16|iPhone 15 Pro Max|iPhone 15 Pro|iPhone 15|iPhone 14 Pro Max|iPhone 14 Pro|iPhone 14|iPhone 13 Pro Max|iPhone 13 Pro|iPhone 13|iPhone 12 Pro|iPhone 12|iPhone 11 Pro|iPhone 11|iPhone XR|iPhone SE',
+    samsung: 'Galaxy S24 Ultra|Galaxy S24|Galaxy S23 Ultra|Galaxy S23|Galaxy S22|Galaxy A55|Galaxy A54|Galaxy A35|Galaxy A34|Galaxy A25|Galaxy A15|Galaxy A05|Galaxy Z Flip|Galaxy Z Fold|Galaxy Note 20',
+    xiaomi: 'Redmi Note 13 Pro|Redmi Note 13|Redmi Note 12|Redmi 13C|Redmi 12|Redmi A3|Poco X6|Poco F5|Xiaomi 14|Xiaomi 13T', oppo: 'Reno 11|Reno 10|A98|A78|A58|A38|A18',
+    huawei: 'P30|P40|P60|Nova 11|Nova 10|Y9', honor: 'Magic 6|90|X9b|X8b|X7b|X6', realme: '12 Pro|11|C67|C55|C53|C51', infinix: 'Zero 30|Note 40|Note 30|Hot 40|Hot 30|Smart 8',
+    tecno: 'Camon 30|Camon 20|Spark 20|Spark 10|Pova 6|Pop 8', vivo: 'V30|Y36|Y27|Y17s', google: 'Pixel 8|Pixel 7|Pixel 6', oneplus: '12|11|Nord 3', nokia: 'G21|C32|105',
+  }),
+  computers: split({
+    hp: 'Pavilion|ProBook|EliteBook|Victus|Omen|Envy|250 G9|15s', dell: 'Inspiron|Latitude|Vostro|XPS|Precision|G15|Alienware', lenovo: 'IdeaPad|ThinkPad|ThinkBook|Legion|Yoga|V15|LOQ',
+    asus: 'VivoBook|ZenBook|TUF Gaming|ROG Strix|ExpertBook', acer: 'Aspire|Extensa|Nitro|Swift|Predator', apple: 'MacBook Air|MacBook Pro|iMac|Mac mini',
+    msi: 'Katana|GF63|Thin|Modern|Raider|Cyborg', toshiba: 'Satellite|Tecra|Dynabook', microsoft: 'Surface Pro|Surface Laptop',
+  }),
+};
