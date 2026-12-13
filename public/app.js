@@ -133,7 +133,7 @@ function recentLabel(qs) {
 }
 
 const rowTpl = (title, more, listings) => listings.length ? html`<section class="hsec"><div class="hsec-h"><h2>${title}</h2>${more ? html`<a href="${more}">${t('seeAll')}</a>` : ''}</div>
-  <div class="hrow">${listings.map((l) => cardTpl(l))}</div></section>` : '';
+  <div class="hrow">${listings.map((l) => cardTpl(l))}</div></section>` : html``;
 
 route(/^\/$/, async (app) => {
   const gov = state.user?.governorate;
