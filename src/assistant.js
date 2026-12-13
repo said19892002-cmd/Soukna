@@ -27,7 +27,11 @@ const GENERIC = new Set(['karhba', 'karehba', 'kar7ba', 'كرهبة', 'سيار�
 const STOP = new Set(('nheb n7eb nhab je cherche cherche veux voudrais un une des de du le la les l fi f b bi a à au aux dans pour avec sans ' +
   'men mta3 mte3 3la ala w et ou chay haja 7aja خاطر نحب في ب من على و ال انا ena ani nlawej nlawjou 3andek 3andkom svp stp ' +
   'pas cher moins plus max maximum minimum min taht fouk akther a9al akal budget prix dt dinars dinar د ت alf alef ألف الف mille melyoun million k ' +
-  'livraison twassel توصيل echange tbadel troc تبديل neuf jdid جديد occasion تحت فوق مليون اقل اكثر').split(' '));
+  'livraison twassel توصيل echange tbadel troc تبديل neuf jdid جديد occasion تحت فوق مليون اقل اكثر ' +
+  'lawjli lawejli lawajli lawejli lawjelna lawej nlawej nlawjou lawwejli chercher trouve trouver trouvez cherchez montre montre-moi montrez ' +
+  'rjab rajab rejeb رجب 3am عم ya يا sidi si choufli chouf chouflna شوفلي لوجلي لوّجلي نلوج jibli جيبلي hat hatli 3tini أعطيني عطيني ' +
+  'rani راني bghit 7ajti hajti 7aja حاجة fama famma فما chnowa chnoua شنوة chay عندك aandek 3andkom svp stp merci barcha yaychek يعيشك ' +
+  'moi me m mi ni tu toi stp please plz 3ala 3al el bech bach ken win wein kifech على').split(' '));
 
 export function parseQuery(text) {
   const raw = String(text || '').slice(0, 300);

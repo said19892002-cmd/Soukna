@@ -452,6 +452,15 @@ export async function rjabAnswer(text, lang, user) {
   let query = toQuery(f);
   let listings = await searchListings(Object.fromEntries(new URLSearchParams(query)), user);
   let reply = replyFor(f, lang, listings.length);
+  // Plan B 1 : des mots inconnus bloquent la recherche alors qu'on a compris la catégorie → on cherche sans eux.
+  if (!listings.length && f.q && f.category) {
+    // On garde seulement les mots qui donnent quelque chose (ex : « polo nkhdem biha » → « polo »).
+    const keep = [];
+    for (const w of f.q.split(' ').slice(0, 6)) if ((await searchListings({ ...Object.fromEntries(new URLSearchParams(toQuery({ ...f, q: w }))) }, null)).length) keep.push(w);
+    const g = { ...f, q: keep.join(' ') };
+    const alt = await searchListings(Object.fromEntries(new URLSearchParams(toQuery(g))), user);
+    if (alt.length) { f.q = g.q; query = toQuery(f); listings = alt; reply = replyFor(f, lang, alt.length); }
+  }
   if (!listings.length && (f.governorate || f.max || f.min)) {
     const g = { ...f, governorate: null, min: null, max: null };
     const alt = await searchListings(Object.fromEntries(new URLSearchParams(toQuery(g))), user);

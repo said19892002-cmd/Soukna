@@ -123,6 +123,10 @@ test('Rjab eSamsar comprend la darija et les suggestions marchent', async () => 
   const ar = await anon('/assistant', { method: 'POST', body: { text: 'كرهبة في صفاقس تحت 30 مليون' } });
   assert.equal(ar.data.filters.max, 30000);
   assert.ok(ar.data.listings.every((l) => l.price > 30000), 'rien sous 30 000 : Rjab élargit la recherche au lieu de répondre vide');
+  const tn = await anon('/assistant', { method: 'POST', body: { text: 'Lawjli 3ala karhba rjab' } });
+  assert.ok(tn.data.listings.some((l) => l.id === listingId), 'darija parlée : « lawjli 3ala karhba » trouve la Golf');
+  const odd = await anon('/assistant', { method: 'POST', body: { text: 'karhba golf zarga mezyena' } });
+  assert.equal(odd.data.filters.q, 'golf'); assert.ok(odd.data.listings.length > 0, 'mots inconnus : Rjab cherche quand même dans la catégorie');
   const sg = await anon('/suggest?q=golf');
   assert.ok(sg.data.suggestions.some((x) => /golf/i.test(x.label)));
 });
