@@ -1166,7 +1166,7 @@ route(/^\/admin$/, async (app) => {
   } else if (tab === 'words') {
     const { words } = await api('/admin/words');
     mount(app, html`<div class="page adm">${admHead(app, tab)}
-      <p class="mut">Soukna bloque déjà les grossièretés courantes en darija (même écrites avec 3, 7, 9…), en arabe, en français et en anglais, dans les annonces, les messages et les noms. Ajoute ici les mots que tu veux bloquer en plus.</p>
+      <p class="mut">Soukna bloque déjà les grossièretés courantes en derja (même écrites avec 3, 7, 9…), en arabe, en français et en anglais, dans les annonces, les messages et les noms. Ajoute ici les mots que tu veux bloquer en plus.</p>
       <form id="wf" class="adm-search"><input name="w" maxlength="40" placeholder="Mot à bloquer"><button class="btn small">Ajouter</button></form>
       <div class="pills">${words.length ? words.map((w) => html`<button class="pill" data-wdel="${w}">${w} ✕</button>`) : html`<span class="mut">Aucun mot ajouté pour l'instant.</span>`}</div></div>`);
     $('#wf').onsubmit = async (e) => { e.preventDefault(); const w = e.target.w.value.trim(); if (!w) return; await api('/admin/words', { method: 'POST', body: { word: w } }); toast('Mot ajouté ✔'); render(); };
