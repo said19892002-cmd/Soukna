@@ -1,5 +1,6 @@
-// Envoi des codes de connexion par e-mail. MAIL_PROVIDER=console (test : code dans les journaux)
+// Envoi des codes de connexion par e-mail. MAIL_PROVIDER=console (test : code dans les journaux), smtp (SMTP_USER, SMTP_PASS)
 // ou brevo (gratuit jusqu'à 300 e-mails/jour) avec BREVO_API_KEY et MAIL_FROM (adresse validée chez Brevo).
+let transport;
 export async function sendMail(to, subject, text) {
   const provider = process.env.MAIL_PROVIDER || 'console';
   if (provider === 'console') { console.log(`[E-MAIL → ${to}] ${subject} : ${text}`); return; }
@@ -14,6 +15,17 @@ export async function sendMail(to, subject, text) {
       }),
     });
     if (!res.ok) throw new Error('E-mail non envoyé : ' + res.status);
+    return;
+  }
+  if (provider === 'smtp') {
+    // Relais SMTP (Brevo : smtp-relay.brevo.com:587, identifiant SMTP + clé SMTP).
+    const nodemailer = (await import('nodemailer')).default;
+    transport ||= nodemailer.createTransport({
+      host: process.env.SMTP_HOST || 'smtp-relay.brevo.com', port: Number(process.env.SMTP_PORT || 587), secure: false,
+      auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS },
+    });
+    await transport.sendMail({ from: `Soukna <${process.env.MAIL_FROM}>`, to, subject, text,
+      html: `<div style="font-family:sans-serif;font-size:16px">${text.replace(/\n/g, '<br>').replace(/(\d{6})/, '<b style="font-size:28px;letter-spacing:4px">$1</b>')}</div>` });
     return;
   }
   throw new Error('MAIL_PROVIDER inconnu');
