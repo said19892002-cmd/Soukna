@@ -6,6 +6,7 @@
 import { q, many } from './db.js';
 import { CORPUS } from './rjab-corpus.js';
 import { LEARNED_SYN } from './assistant.js';
+import { KNOWLEDGE } from './rjab-knowledge.js';
 
 export const TEACHABLE = ['sell', 'price', 'alertCreate', 'favorites', 'alerts', 'messages', 'mine', 'reco', 'help', 'title'];
 const clean = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ًͯ-ٰٟ]/g, '')
@@ -14,7 +15,7 @@ const skel = (w) => w.replace(/ph/g, 'f').replace(/ou/g, 'u').replace(/q/g, 'k')
 // Mots trop courants pour aider à reconnaître une intention.
 const FILLER = new Set('ya rjab 3am sidi khouya n7eb nheb nhib bghit je veux tu peux svp stp please merci barcha chwaya ena enti inti le la les un une des de du el l w wel f fi a et ou'.split(' '));
 
-function features(text) {
+export function features(text) {
   const v = new Map();
   const add = (k, w) => v.set(k, (v.get(k) || 0) + w);
   const words = clean(text).split(' ').filter(Boolean);
@@ -29,7 +30,7 @@ function features(text) {
   let n = 0; for (const x of v.values()) n += x * x;
   return { v, n: Math.sqrt(n) || 1 };
 }
-const cosine = (a, b) => { let d = 0; for (const [k, x] of a.v) { const y = b.v.get(k); if (y) d += x * y; } return d / (a.n * b.n); };
+export const cosine = (a, b) => { let d = 0; for (const [k, x] of a.v) { const y = b.v.get(k); if (y) d += x * y; } return d / (a.n * b.n); };
 
 let EXAMPLES = [];
 const base = CORPUS.filter(([, e]) => TEACHABLE.includes(e.i)).map(([t, e]) => ({ text: t, intent: e.i, f: features(t) }));
@@ -61,4 +62,44 @@ export async function logMiss(text, lang) {
     await q(`INSERT INTO rjab_misses(text, lang) VALUES ($1,$2)`, [t, lang || null]);
     if (Math.random() < 0.05) await q(`DELETE FROM rjab_misses WHERE created_at < now() - interval '90 days'`);
   } catch { /* jamais bloquant */ }
+}
+
+// Questions sur Soukna : le sujet dont un exemple ressemble le plus à la question.
+const FAQ = KNOWLEDGE.flatMap((k) => k.q.map((t) => ({ k, f: features(t) })));
+const noShadda = (x) => String(x).replace(/\u0651/g, '');
+const KW = KNOWLEDGE.filter((k) => k.kw).map((k) => ({ k, re: new RegExp(noShadda(k.kw.source), k.kw.flags.replace('g', '') + (k.kw.flags.includes('i') ? '' : 'i')) }));
+export function matchFaq(text) {
+  const low = noShadda(String(text || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
+  const kw = KW.find((x) => x.re.test(low));
+  if (kw) return { topic: kw.k, score: 0.85, kw: true };
+  const f = features(text);
+  if (f.v.size === 0) return null;
+  let best = null, score = 0;
+  for (const ex of FAQ) { const c = cosine(f, ex.f); if (c > score) { score = c; best = ex.k; } }
+  return best ? { topic: best, score } : null;
+}
+
+// Apprentissage tout seul : quand quelqu'un reformule une phrase que Rjab n'a pas comprise et que la reformulation
+// est comprise, on note le lien (phrase ratée → intention). Après 2 fois (personnes ou moments différents), Rjab l'apprend.
+// Pour un mot seul reformulé par un mot seul (« chlaka » puis « sandale »), il apprend le mot. Tout reste annulable dans l'admin.
+export async function learnFromRephrase(missText, intent, newText) {
+  const t = String(missText || '').trim().slice(0, 200), nt = String(newText || '').trim().slice(0, 200);
+  if (t.length < 3 || !intent || clean(t) === clean(nt)) return null;
+  const single = (x) => /^[\p{L}\d]{3,30}$/u.test(clean(x));
+  let kind, value;
+  if (TEACHABLE.includes(intent)) { kind = 'intent'; value = intent; }
+  else if (intent === 'search' && single(t) && single(nt)) { kind = 'word'; value = clean(nt); }
+  else return null;
+  try {
+    const known = await many(`SELECT 1 FROM rjab_learned WHERE kind=$1 AND lower(text)=lower($2)`, [kind, t]);
+    if (known.length) return null;
+    const r = await many(`INSERT INTO rjab_auto(text, kind, value) VALUES ($1,$2,$3) ON CONFLICT (text, kind, value) DO UPDATE SET n=rjab_auto.n+1, updated_at=now() RETURNING n`, [t, kind, value]);
+    if (r[0].n >= 2) {
+      await q(`INSERT INTO rjab_learned(kind, text, value, source) VALUES ($1,$2,$3,'auto')`, [kind, kind === 'word' ? clean(t) : t, value]);
+      await q(`UPDATE rjab_misses SET handled=true WHERE lower(text)=lower($1)`, [t]);
+      await loadLearned();
+      return { kind, value };
+    }
+  } catch (e) { console.error('rjab auto', e.message); }
+  return null;
 }

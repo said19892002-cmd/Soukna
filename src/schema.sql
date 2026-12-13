@@ -215,3 +215,9 @@ ALTER TABLE conversations ADD COLUMN IF NOT EXISTS hidden_seller BOOLEAN NOT NUL
 ALTER TABLE listings ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ;
 -- Mots interdits ajoutés par l'admin (en plus de la liste intégrée du filtre anti-grossièretés).
 CREATE TABLE IF NOT EXISTS bad_words (word TEXT PRIMARY KEY, created_at TIMESTAMPTZ NOT NULL DEFAULT now());
+-- Rjab apprend tout seul : liens « phrase ratée → reformulation comprise », appris après 2 fois.
+CREATE TABLE IF NOT EXISTS rjab_auto (
+  text TEXT NOT NULL, kind TEXT NOT NULL, value TEXT NOT NULL, n INT NOT NULL DEFAULT 1,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (text, kind, value)
+);
+ALTER TABLE rjab_learned ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'admin';   -- admin | auto

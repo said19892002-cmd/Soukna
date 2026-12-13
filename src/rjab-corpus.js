@@ -127,7 +127,7 @@ export const CORPUS = [
   ['ya 3am rjab nheb n9oul ya3tik essa7a', { i: 'talk' }],
   ['wini el annonces mte3i', { i: 'mine' }],
   ['najem nfassa5 annonce ?', { i: 'mine' }],
-  ['kifech nbadel taswira fi annonce', { i: 'mine' }],
+  ['kifech nbadel taswira fi annonce', { i: 'faq' }],
   ['alerte ps5 tunis', { i: 'alertCreate' }],
   ['iphone 13 pro', { i: 'search', c: 'phones' }],
   ['golf', { i: 'search', c: 'vehicles' }],
@@ -150,4 +150,10 @@ export const CORPUS = [
   ['je veux deposer une annonce', { i: 'sell' }], ['habatli annonce', { i: 'sell' }], ['n7eb nensher i3lan', { i: 'sell' }],
   ['est-ce que quelqu un m a ecrit', { i: 'messages' }], ['kalemni ki tal9a dar fi sousse', { i: 'alertCreate' }], ['aatini des idees', { i: 'reco' }],
   ['chkoun ba3athli', { i: 'messages' }], ['favoriii mte3i', { i: 'favorites' }],
+  // Lot 14 : questions sur Soukna (réponses de la base de connaissances)
+  ['soukna gratuit walla lé ?', { i: 'faq' }], ['il faut payer pour mettre une annonce ?', { i: 'faq' }], ['how can i remove my ad', { i: 'faq' }],
+  ['nheb nfasakh el compte mte3i', { i: 'faq' }], ['comment éviter une arnaque', { i: 'faq' }], ['est-ce que vous livrez à sfax', { i: 'faq' }],
+  ['comment je contacte le vendeur', { i: 'faq' }], ['le code ne vient pas', { i: 'faq' }], ['كيفاش نفسخ الحساب متاعي', { i: 'faq' }],
+  ['comment signaler un vendeur bizarre', { i: 'faq' }], ['famma application soukna', { i: 'faq' }], ['comment laisser une note au vendeur', { i: 'faq' }],
+  ['kifech nbaddel esm mte3i', { i: 'faq' }], ['what is this website', { i: 'faq' }],
 ];

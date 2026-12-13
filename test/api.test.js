@@ -445,3 +445,25 @@ test('sauvegarde et restauration : la copie est identique', async () => {
   const { restoreDump } = await import('../src/restore.js');
   await assert.rejects(restoreDump(dump), /pas vide/);
 });
+
+test('Rjab plus malin : questions sur Soukna, suite de conversation, apprend tout seul', async () => {
+  const c = client();
+  const ask = async (text, extra = {}) => (await c('/assistant', { method: 'POST', body: { text, lang: 'fr', ...extra } })).data;
+  assert.equal((await ask('c\'est gratuit ?')).faq, 'free');
+  assert.equal((await ask('kifech nfasakh i3lani')).faq, 'delete_ad');
+  assert.equal((await ask('el bayya3 talab 3arboun')).faq, 'scam');
+  assert.equal((await ask('iphone avec livraison')).intent, 'search', 'un objet précis reste une recherche');
+  // Suite de conversation
+  const a = await ask('karhba fi sfax');
+  const b = await ask('w fi sousse ?', { context: a.context });
+  assert.equal(b.followUp, true);
+  assert.match(b.query, /category=vehicles/); assert.match(b.query, /governorate=sousse/);
+  const d = await ask('ar5es', { context: b.context });
+  assert.match(d.query, /sort=price_asc/);
+  // Apprend tout seul après 2 reformulations
+  const miss = 'blablouti zorgamouch';
+  for (let i = 0; i < 2; i++) { assert.equal((await ask(miss)).intent, 'none'); await ask('nheb nbi3 karhbti', { prevMiss: miss }); }
+  assert.equal((await ask(miss)).intent, 'sell');
+  const row = await pool.query(`SELECT source FROM rjab_learned WHERE text=$1`, [miss]);
+  assert.equal(row.rows[0].source, 'auto');
+});

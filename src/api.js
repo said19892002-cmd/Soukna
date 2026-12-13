@@ -14,7 +14,7 @@ import sharp from 'sharp';
 import { notifyUser, pushKey } from './push.js';
 import { parseQuery, replyFor, detectLang, LEARNED_SYN } from './assistant.js';
 import { r2On, putPhoto, getPhoto, dropPhotoFiles } from './storage.js';
-import { guessIntent, logMiss, loadLearned, TEACHABLE } from './rjab-learn.js';
+import { guessIntent, logMiss, loadLearned, TEACHABLE, matchFaq, learnFromRephrase } from './rjab-learn.js';
 import { smallTalk, hello, flavor } from './rjab-voice.js';
 import { findBadWord, addBadWord, delBadWord, customWords } from './profanity.js';
 import { normalizePhone, hashCode, createSession, destroySession, requireUser, requireAdmin } from './auth.js';
@@ -442,7 +442,7 @@ const nrm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u03
 const INTENT_WORDS = /\b(9addech|qaddech|9adech|combien|vaut|coute|ça|ca|est|bon|juste|correct|moyen|prix|soum|cher|ou|pas|vendre|je|vends|veux|nbi3|n7eb|nheb|publier|mettre|en|vente|à|a|quel|un|une|mon|ma)\b|قداش|سوم|نبيع|بقداش|نحب|[?!،,]/gi;
 const INTENTS = [
   ['help', /^(aide|aide[- ]moi|help|3awenni|عاوني)[\s!?.]*$|que sais[- ]tu faire|tu sais faire quoi|what can you do|chnowa ta3ref|شنوة تعرف|kifech nesta3mlek|kifech nesta3mel|kifeh nesta3mlek|chnowa tnajem ta3mel|chnowa ta3mel enti|comment (tu marches|ca marche|t utiliser)/],
-  ['alertCreate', /^(alerte|alert|tanbih|تنبيه)\s+(?!mte3i|mta3i|mte3ek|متاعي)\S|(cree|creer|fais|mets|ajoute|met|create|set|add|a3mel|a3melli|اعمل).{0,25}(alerte|alert|tanbih|تنبيه)|previens[- ]moi|nabbahni|nabahni|نبهني|عيطلي|notify me|let me know|ki (ywalli|yji|tji|ywsel|tousel|yatla3)\b.*\b(9olli|qolli|kalamni|nabbahni|3ayetli|khabarni)|3ayatli|3ayetli|3ayatlii|kal+[ae]mni ki|kal+[ae]mni kif|khabarni|khabbarni|5abarni|5abbarni|خبرني|بلغني|ballaghni|bala8ni|9olli ki|qolli ki|عيّطلي/],
+  ['alertCreate', /^(alerte|alert|tanbih|تنبيه)\s+(?!mte3i|mta3i|mte3ek|متاعي)\S|(cree|creer|fais|mets|ajoute|met|create|set|add|a3mel|a3melli|اعمل).{0,25}(alerte|alert|tanbih|تنبيه)|previens[- ]moi|(etre|être) (notifie|notifié|prevenu|prévenu|averti)|notifie[- ]moi|nabbahni|nabahni|نبهني|عيطلي|notify me|let me know|ki (ywalli|yji|tji|ywsel|tousel|yatla3)\b.*\b(9olli|qolli|kalamni|nabbahni|3ayetli|khabarni)|3ayatli|3ayetli|3ayatlii|kal+[ae]mni ki|kal+[ae]mni kif|khabarni|khabbarni|5abarni|5abbarni|خبرني|بلغني|ballaghni|bala8ni|9olli ki|qolli ki|عيّطلي/],
   ['title', /titre|title|3onwen|عنوان|nom de (mon|l|l')? ?annonce|redige|rediger|ecris|description|decris|ktebli|اكتبلي|write (my|a|the)|chnowa nekteb|chnoua nekteb|kifech nekteb|kifeh nekteb|nekteb chnowa/],
   ['favorites', /favori|mfadl|mfaddel|المفضل|\bfav\b|elli 3ajbouni|qui me plaisent|my favou?rites|saved items/],
   ['alerts', /alerte|tanbih|تنبيه|my alerts|\balerts?\b/],
@@ -497,7 +497,7 @@ async function priceStats(f) {
 }
 function toQuery(f) {
   return new URLSearchParams(Object.entries({ q: f.q, category: f.category, sub: f.category && f.sub, ...(f.category && f.sub ? f.attrs || {} : {}), governorate: f.governorate, min: f.min, max: f.max,
-    delivery: f.delivery ? '1' : '', exchange: f.exchange ? '1' : '' }).filter(([, v]) => v != null && v !== '' && v !== false)).toString();
+    delivery: f.delivery ? '1' : '', exchange: f.exchange ? '1' : '', sort: f.sort || '' }).filter(([, v]) => v != null && v !== '' && v !== false)).toString();
 }
 
 // « Parle-moi en français », « bil tounsi », « in English »… : Rjab change de langue et s'en souvient.
@@ -513,11 +513,16 @@ const LANG_OK = {
   tn: 'Behi, n7kiw bel tounsi 😎 9olli chnowa tlawej !',
   ar: 'باهي، نحكيو بالعربي 😊 قلّي شنوة تلوّج!',
 };
-export async function rjabAnswer(text, uiLang, user, pref) {
-  const ctx = {};
+export async function rjabAnswer(text, uiLang, user, pref, extra = {}) {
+  const ctx = { prev: extra.prev ? String(extra.prev).slice(0, 1500) : '' };
   const r = await rjabInner(text, uiLang, user, pref, ctx);
-  if (['none', 'off'].includes(ctx.intent) && process.env.NODE_ENV !== 'test') logMiss(text, detectLang(text, uiLang));
-  return { ...r, intent: r.setLang ? 'lang' : ctx.intent, ...(ctx.learned ? { learned: ctx.learned.score } : {}) };
+  const missed = ['none', 'off'].includes(ctx.intent);
+  if (missed && process.env.NODE_ENV !== 'test') logMiss(text, detectLang(text, uiLang));
+  // La personne a reformulé une phrase ratée et cette fois Rjab a compris : il retient le lien (appris après 2 fois).
+  let selfLearned = null;
+  if (!missed && extra.prevMiss && !['talk', 'faq', 'lang'].includes(ctx.intent) && !ctx.followUp) selfLearned = await learnFromRephrase(extra.prevMiss, ctx.intent, text);
+  return { ...r, intent: r.setLang ? 'lang' : ctx.intent, ...(ctx.learned ? { learned: ctx.learned.score } : {}), ...(ctx.faq ? { faq: ctx.faq } : {}), ...(ctx.followUp ? { followUp: true } : {}), ...(selfLearned ? { selfLearned } : {}),
+    context: !missed && ctx.searchFilters ? JSON.stringify({ t: ctx.searchBase, f: ctx.searchFilters }) : '' };
 }
 async function rjabInner(text, uiLang, user, pref, ctx) {
   const words = String(text || '').trim().split(/\s+/).length;
@@ -552,6 +557,22 @@ async function rjabInner(text, uiLang, user, pref, ctx) {
   // Politesse et petites conversations : Rjab répond comme un Tunisien bien élevé, puis revient à son rôle.
   const talk = smallTalk(text, lang, name);
   if (talk) { ctx.intent = 'talk'; return { reply: talk, listings: [], links: [] }; }
+  // Questions sur le fonctionnement de Soukna (gratuit ? supprimer ? arnaque ? livraison ?…)
+  if (!ctx.force) {
+    const fq = matchFaq(text);
+    // Jamais quand la phrase parle d'un objet (« iPhone avec livraison » reste une recherche).
+    const asks = /\?|(?<![\p{L}\d])(comment|kifech|kifeh|kifach|how|est[- ]ce|pourquoi|3lech|3leh|why|wach|famma|fama|c'?est quoi|what|can i|puis[- ]je|je peux|nnajjem|nejjem|n9der|كيفاش|علاش|فما|هل|شنوة)(?![\p{L}\d])/iu.test(text);
+    const pq = fq ? parseQuery(text) : {};
+    // « famma echange iphone » reste une recherche (objet précis) ; « vous livrez à Sfax ? » est une question.
+    const product = fq && ((!asks && pq.category) || (['exchange', 'delivery'].includes(fq.topic.id) && pq.sub));
+    const weak = !intent || ['help', 'sell', 'mine', 'price'].includes(intent);
+    if (fq && !product && ((fq.kw && weak) || fq.score >= 0.78 || (fq.score >= 0.6 && (!intent || intent === 'help')))) {
+      ctx.intent = 'faq'; ctx.faq = fq.topic.id;
+      const [fr, a, e, tnx] = fq.topic.a;
+      const L = fq.topic.link;
+      return { reply: T(fr, a, e, tnx), listings: [], links: L ? [{ href: L[0], label: T(L[1], L[2], L[3], L[4]) }] : [] };
+    }
+  }
 
   if (intent === 'alertCreate') {
     const f = parseQuery(String(text).replace(/(?<![\p{L}\d])(cr[ée]e?r?|fais|mets|ajoute|create|set|add|an?|alerte?s?|tanbih|تنبيه|pr[ée]viens[- ]moi|nabbahni|nabahni|نبهني|notify me|let me know|a3mell?i|اعمل|pour|for|quand|when|une|me)(?![\p{L}\d])/giu, ' '));
@@ -662,7 +683,24 @@ async function rjabInner(text, uiLang, user, pref, ctx) {
   }
 
   // Par défaut : recherche en langage naturel, avec plans B si rien ne correspond.
-  const f = parseQuery(text);
+  let f = parseQuery(text);
+  // Suite de la conversation : « w fi Sousse ? », « a9al men 500 », « diesel ? », « ar5es » complètent la recherche d'avant.
+  const cheaper = /(?<![\p{L}\d])(ar[5k]h?[ae]s|arkhes|a9al soum|moins cher|moins chere?s?|pas cher|le moins cher|cheaper|cheapest|ارخص|أرخص)(?![\p{L}\d])/iu.test(text);
+  if (ctx.prev && !f.category && (!f.q || cheaper || String(text).trim().split(/\s+/).length <= 4)) {
+    // Le contexte est la recherche d'avant : { t: sa phrase de départ, f: ses filtres }.
+    let pc = null; try { pc = JSON.parse(ctx.prev); } catch { pc = { t: ctx.prev, f: parseQuery(ctx.prev) }; }
+    const before = pc?.f && typeof pc.f === 'object' ? pc.f : {};
+    const baseText = String(pc?.t || '').slice(0, 200);
+    if (before.category || before.q) {
+      const both = parseQuery(baseText + ' ' + text.replace(/(?<![\p{L}\d])(w|et|and|ou|walla|fi|f|à|a|in|ar[5k]h?[ae]s|moins cher|cheaper|ارخص|أرخص)(?![\p{L}\d])/giu, ' '));
+      const g = { ...before, ...both, governorate: f.governorate || before.governorate, min: f.min ?? before.min, max: f.max ?? before.max, q: before.q };
+      if (both.attrs && Object.keys(both.attrs).length) g.attrs = { ...(before.attrs || {}), ...both.attrs };
+      if (cheaper) g.sort = 'price_asc';
+      const changed = JSON.stringify([g.governorate, g.min, g.max, g.attrs, g.sort]) !== JSON.stringify([before.governorate, before.min, before.max, before.attrs, before.sort]);
+      if (changed || cheaper) { f = g; ctx.followUp = true; ctx.searchBase = baseText; }
+    }
+  }
+  ctx.searchFilters = f; if (!ctx.searchBase) ctx.searchBase = text;
   const empty = !f.q && !f.category && !f.governorate && !f.min && !f.max;
   if (empty) { const r = await learnRetry(); if (r) return r; }
   if (empty) ctx.intent = 'none';
@@ -697,7 +735,7 @@ async function rjabInner(text, uiLang, user, pref, ctx) {
 }
 
 api.post('/assistant', limiter(60, 5), wrap(async (req, res) => {
-  const out = await rjabAnswer(str(req.body.text, 300), req.body.lang, req.user, str(req.body.pref, 4));
+  const out = await rjabAnswer(str(req.body.text, 300), req.body.lang, req.user, str(req.body.pref, 4), { prev: str(req.body.context, 1500), prevMiss: str(req.body.prevMiss, 200) });
   res.json({ filters: {}, query: '', links: [], ...out });
 }));
 
@@ -921,7 +959,7 @@ api.post('/listings/:id/report', requireUser, limiter(10, 60), wrap(async (req, 
 api.get('/admin/rjab', requireUser, requireAdmin, wrap(async (_req, res) => {
   const misses = await many(`SELECT min(id)::int id, lower(text) text, count(*)::int n, max(created_at) last FROM rjab_misses WHERE NOT handled
     GROUP BY lower(text) ORDER BY count(*) DESC, max(created_at) DESC LIMIT 60`);
-  const learned = await many(`SELECT id::int, kind, text, value, created_at FROM rjab_learned ORDER BY id DESC LIMIT 200`);
+  const learned = await many(`SELECT id::int, kind, text, value, source, created_at FROM rjab_learned ORDER BY id DESC LIMIT 200`);
   res.json({ misses, learned, intents: TEACHABLE });
 }));
 api.post('/admin/rjab/teach', requireUser, requireAdmin, wrap(async (req, res) => {

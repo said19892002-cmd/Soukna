@@ -1191,7 +1191,7 @@ route(/^\/admin$/, async (app) => {
       <h2>Apprendre un mot</h2><p class="mut">Ex : « nhabit » veut dire « vendre », « chlaka » veut dire « sandale ».</p>
       <div class="row"><input id="ww" placeholder="mot (ex : chlaka)" maxlength="40"><input id="wm" placeholder="veut dire (ex : sandale)" maxlength="60"><button class="btn small" id="wadd">Apprendre</button></div>
       <h2>Déjà appris (${learned.length})</h2>
-      ${learned.map((l) => html`<div class="row" style="justify-content:space-between"><span>${l.kind === 'word' ? `« ${l.text} » = « ${l.value} »` : `« ${l.text} » → ${IL[l.value] || l.value}`}</span><button class="btn ghost small" data-del="${l.id}">Oublier</button></div>`)}`);
+      ${learned.map((l) => html`<div class="row" style="justify-content:space-between"><span>${l.kind === 'word' ? `« ${l.text} » = « ${l.value} »` : `« ${l.text} » → ${IL[l.value] || l.value}`}${l.source === 'auto' ? ' 🤖 appris tout seul' : ''}</span><button class="btn ghost small" data-del="${l.id}">Oublier</button></div>`)}`);
     box.querySelectorAll('[data-teach]').forEach((b) => b.onclick = async () => {
       const m = misses.find((x) => String(x.id) === b.dataset.teach); const v = box.querySelector(`[data-int="${m.id}"]`).value; if (!v) return toast('Choisis ce qu\'il voulait');
       await api('/admin/rjab/teach', { method: 'POST', body: { kind: 'intent', text: m.text, value: v } }); toast('Rjab a appris ✔'); school();
@@ -1329,8 +1329,14 @@ function openRjab(prefill = '') {
   const ask = async (text) => {
     if (!text.trim()) return;
     say(text, true); input.value = '';
-    const r = await api('/assistant', { method: 'POST', body: { text, lang: state.lang, pref: localStorage.rjabLang || '' } });
+    // Rjab se souvient de la recherche en cours (pour « w fi Sousse ? ») et de la dernière phrase pas comprise (pour apprendre de la reformulation).
+    const mem = JSON.parse(sessionStorage.rjabMem || '{}');
+    const fresh = (x) => x && Date.now() - x.at < 5 * 60e3;
+    const r = await api('/assistant', { method: 'POST', body: { text, lang: state.lang, pref: localStorage.rjabLang || '', context: fresh(mem.ctx) ? mem.ctx.text : '', prevMiss: fresh(mem.miss) ? mem.miss.text : '' } });
     if (r.setLang) localStorage.rjabLang = r.setLang;
+    if (['none', 'off'].includes(r.intent)) mem.miss = { text, at: Date.now() }; else if (r.intent !== 'talk') delete mem.miss;
+    if (r.context) mem.ctx = { text: r.context, at: Date.now() };
+    sessionStorage.rjabMem = JSON.stringify(mem);
     const f = r.filters || {}; const summary = r.query ? smartLabel(f) : '';
     chat.insertAdjacentHTML('beforeend', html`<div class="bubble">${r.reply}${r.query && (summary || f.q) ? html`<small class="rj-sum">${[f.q && '« ' + f.q + ' »', summary].filter(Boolean).join(' · ')}</small>` : ''}</div>
       ${r.listings.length ? html`<div class="hrow rj-row">${r.listings.map((l) => cardTpl(l))}</div>` : ''}
