@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { migrate, q, pool } from './db.js';
 import { loadUser, sameOrigin } from './auth.js';
 import { api } from './api.js';
-import { listingPage, robots, sitemap } from './seo.js';
+import { listingPage, robots, sitemap, categoryPage, ogImage } from './seo.js';
 import { initPush } from './push.js';
 
 const app = express();
@@ -29,6 +29,9 @@ app.use('/api', sameOrigin, loadUser, api);
 app.get('/robots.txt', robots);
 app.get('/sitemap.xml', sitemap);
 app.get('/annonce/:id', listingPage);
+app.get('/annonces/:what', categoryPage);
+app.get('/annonces/:what/:where', categoryPage);
+app.get('/og/annonce/:id.jpg', ogImage);
 app.use(express.static(PUBLIC, {
   setHeaders(res, path) {
     if (path.endsWith('sw.js') || path.endsWith('.html')) res.set('Cache-Control', 'no-cache');

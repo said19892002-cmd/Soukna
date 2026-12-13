@@ -176,3 +176,6 @@ CREATE TABLE IF NOT EXISTS rjab_learned (
   value      TEXT NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Lot 2 croissance : invitations de la bêta
+ALTER TABLE users ADD COLUMN IF NOT EXISTS invited_by BIGINT REFERENCES users(id) ON DELETE SET NULL;

@@ -63,11 +63,19 @@ api.post('/auth/verify', limiter(10, 15), wrap(async (req, res) => {
   if (!user) {
     const admins = li.kind === 'email' ? (process.env.ADMIN_EMAILS || '').split(',').map(normalizeEmail).filter(Boolean)
       : (process.env.ADMIN_PHONES || '').split(',').map((p) => normalizePhone(p)).filter(Boolean);
-    user = await one(`INSERT INTO users(${li.kind}, role) VALUES ($1,$2) RETURNING *`, [li.id, admins.includes(li.id) ? 'admin' : 'user']);
+    const ref = Number(req.body.ref);
+    const inviter = Number.isSafeInteger(ref) && ref > 0 ? await one('SELECT id FROM users WHERE id=$1 AND NOT banned', [ref]) : null;
+    user = await one(`INSERT INTO users(${li.kind}, role, invited_by) VALUES ($1,$2,$3) RETURNING *`, [li.id, admins.includes(li.id) ? 'admin' : 'user', inviter?.id || null]);
   }
   if (user.banned) return res.status(403).json({ error: 'banned' });
   await createSession(res, user.id);
   res.json({ user: publicMe(user) });
+}));
+
+// Bêta : combien d'amis ont rejoint Soukna grâce à mon lien d'invitation.
+api.get('/me/invites', requireUser, wrap(async (req, res) => {
+  const r = await one('SELECT count(*)::int n FROM users WHERE invited_by=$1', [req.user.id]);
+  res.json({ count: r.n });
 }));
 
 api.post('/auth/logout', wrap(async (req, res) => { await destroySession(req, res); res.json({ ok: true }); }));
@@ -265,7 +273,7 @@ function track(userId, kind, l) {
 }
 
 // Recherche + filtres
-async function searchListings(query, user) {
+export async function searchListings(query, user) {
   const req = { query, user };
   const where = [`l.status='active'`];
   const params = [];

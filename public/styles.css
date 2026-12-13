@@ -329,3 +329,15 @@ body:has(#seeres) #rjabfab { bottom: calc(var(--tab-h) + 84px + var(--safe-b)); 
 .guessbox button { margin-inline-start: auto; }
 .school .row select { flex: 2; min-width: 0; }
 .school .row input { flex: 1; min-width: 0; }
+
+/* Lot 2 croissance : partage et invitations */
+.sharebar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.sharebar span { color: #667085; font-size: 14px; }
+.sharebar .sb { border: 1px solid #D0D5DD; background: #fff; border-radius: 999px; padding: 7px 14px; font-weight: 600; font-size: 14px; cursor: pointer; color: var(--dark, #1d2433); }
+.sharebar .sb.wa { background: #25D366; border-color: #25D366; color: #fff; }
+.sharebar .sb.fb { background: #1877F2; border-color: #1877F2; color: #fff; }
+.invite { background: #FFF8E6; border: 1px solid #F5D78E; border-radius: 14px; padding: 14px; margin: 16px 0; }
+.invite p { margin: 6px 0; }
+.btn.wa { background: #25D366; color: #fff; }
+.popular { margin: 24px 0 8px; font-size: 14px; line-height: 2; }
+.popular a { color: #475467; margin-inline-end: 12px; white-space: nowrap; }

@@ -92,6 +92,20 @@ function applyLang() {
 const routes = [];
 const route = (re, fn) => routes.push([re, fn]);
 let cleanup = null;
+// Lien d'invitation de la bêta (…/?ref=12) : on retient qui a invité, jusqu'à l'inscription.
+if (/^\d+$/.test(new URLSearchParams(location.search).get('ref') || '')) localStorage.ref = new URLSearchParams(location.search).get('ref');
+const shareUrl = (path) => location.origin + path + (state.user?.id ? '?ref=' + state.user.id : '');
+// Pages « /annonces/voitures/sfax » (lues par Google) = la recherche correspondante.
+const slug = (x) => String(x).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+function seoParams(what, where) {
+  const p = new URLSearchParams();
+  const c = state.meta.categories.find((x) => slug(x.fr) === what);
+  if (c) p.set('category', c.id);
+  else for (const [cat, subs] of Object.entries(state.meta.subcategories)) { const x = subs.find((y) => slug(y.fr) === what); if (x) { p.set('category', cat); p.set('sub', x.id); } }
+  const g = where && state.meta.governorates.find((x) => slug(x.fr) === where);
+  if (g) p.set('governorate', g.id);
+  return p;
+}
 async function render() {
   if (cleanup) { cleanup(); cleanup = null; }
   const path = location.pathname;
@@ -176,6 +190,11 @@ route(/^\/$/, async (app) => {
     <div id="h-perso"></div><div id="h-near"></div>
     <a class="sellcta" href="/sell"><b>${t('sellCtaTitle')}</b><span>${t('sellCtaText')}</span></a>
     <section class="hsec"><div class="hsec-h"><h2>${t('latest')}</h2></div><div class="grid" id="h-latest"></div><div id="h-more"></div></section>
+    <nav class="popular" aria-label="${t('popular')}"><b>${t('popular')}</b><br>${(() => {
+      const subs = Object.entries(state.meta.subcategories).flatMap(([c, l]) => l.map((x) => ({ c, ...x }))).filter((x) => ['cars', 'apartments', 'smartphones', 'motos', 'houses', 'computers'].includes(x.id));
+      const govs = state.meta.governorates.filter((g) => ['tunis', 'sfax', 'sousse'].includes(g.id));
+      return subs.flatMap((x) => govs.map((g) => html`<a href="/annonces/${slug(x.fr)}/${slug(g.fr)}">${x[state.lang]} · ${g[state.lang]}</a>`));
+    })()}</nav>
   </div>`);
   // Les icônes s'affichent tout de suite, puis sont remplacées par de vraies photos tendance.
   api('/categories').then(({ categories }) => {
@@ -368,8 +387,11 @@ const actions = {
     const { id } = await api('/conversations', { method: 'POST', body: { listingId: l.id } });
     go('/c/' + id);
   },
+  async shareWa(l) { window.open('https://wa.me/?text=' + encodeURIComponent(`${l.title} – ${fmtPrice(l.price)} sur Soukna ${shareUrl('/annonce/' + l.id)}`), '_blank', 'noopener'); },
+  async shareFb(l) { window.open('https://www.facebook.com/sharer/sharer.php?u=' + encodeURIComponent(shareUrl('/annonce/' + l.id)), '_blank', 'noopener'); },
+  async copyLink(l) { try { await navigator.clipboard.writeText(shareUrl('/annonce/' + l.id)); toast(t('linkCopied')); } catch { prompt('', shareUrl('/annonce/' + l.id)); } },
   async share(l) {
-    const url = location.origin + '/annonce/' + l.id;
+    const url = shareUrl('/annonce/' + l.id);
     const text = `${l.title} – ${fmtPrice(l.price)} sur Soukna`;
     if (navigator.share) { try { await navigator.share({ title: l.title, text, url }); } catch {} return; }
     window.open('https://wa.me/?text=' + encodeURIComponent(text + ' ' + url), '_blank', 'noopener');
@@ -463,7 +485,9 @@ function bindAttrFilters(form) {
   });
 }
 
-route(/^\/search$/, async (app, _m, params) => {
+route(/^\/annonces\/([a-z0-9-]+)(?:\/([a-z0-9-]+))?$/, (app, m) => searchPage(app, m, seoParams(m[1], m[2])));
+route(/^\/search$/, (app, m, params) => searchPage(app, m, params));
+async function searchPage(app, _m, params) {
   const f = Object.fromEntries(params);
   // Dès qu'on tape « golf 7 diesel » ou « dar s+2 fi sousse », on comprend la catégorie et on affiche ses filtres (comme Rjab).
   if (f.q && !f.category && !f.all) {
@@ -543,7 +567,7 @@ route(/^\/search$/, async (app, _m, params) => {
   };
   const { listings } = await api('/listings?' + qs);
   mount($('#res'), listings.length ? html`<div class="grid">${listings.map((l) => cardTpl(l))}</div>` : html`<p class="mut center">${t('noResults')}</p>`);
-});
+}
 
 // ---------- Détail d'une annonce ----------
 function specsTpl(l) {
@@ -567,7 +591,7 @@ route(/^\/annonce\/(\d+)/, async (app, m) => {
       <div><b>${l.seller_name || t('seller')}</b> <span class="verified">✓ ${t('verified')}</span><div class="mut">${t('memberSince')} ${fmtDate(l.seller_since)}${l.seller_count > 1 ? ` · ${l.seller_count} ${t('listingsWord')}` : ''}</div></div></div>
     ${l.is_mine ? html`
       <div class="safety">${l.views || 0} ${t('views')} · ${t('shareTip')}</div>
-      <button class="btn" data-act="share">${icon('share')} ${t('shareMine')}</button>
+<div class="sharebar"><span>${t('shareOn')}</span><button type="button" class="sb wa" data-act="shareWa">WhatsApp</button><button type="button" class="sb fb" data-act="shareFb">Facebook</button><button type="button" class="sb" data-act="copyLink">🔗 ${t('copyLink')}</button></div>
       <div class="row"><a class="btn ghost" href="/sell?edit=${l.id}">${t('edit')}</a>
       <button class="btn ghost" id="bump" ${raw(l.can_bump && l.status === 'active' ? '' : 'disabled')}>${t('bump')}</button></div>
       ${!l.can_bump ? html`<p class="mut">${t('bumpLater')}</p>` : ''}` : html`
@@ -575,6 +599,7 @@ route(/^\/annonce\/(\d+)/, async (app, m) => {
       ${l.seller_whatsapp && l.status === 'active' ? html`<button class="btn wa" data-act="whatsapp">${raw('<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm5.3 14.2c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .2-3.3-.7-2.8-1.1-4.5-4-4.7-4.2-.1-.2-1.1-1.5-1.1-2.9 0-1.4.7-2 1-2.3.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.8 2c.1.2.1.3 0 .5l-.4.6c-.1.2-.3.3-.1.6.2.3.8 1.3 1.7 2.1 1.2 1 2.1 1.3 2.4 1.5.3.1.5.1.6-.1l.9-1c.2-.3.4-.2.6-.1l1.9.9c.3.1.5.2.5.3.1.2.1.7-.1 1.4z"/></svg>')} WhatsApp</button>` : ''}
       <div class="row"><button class="btn ghost ${l.is_fav ? 'on' : ''}" data-act="fav">${icon('heart')} ${t('fav')}</button>
       <button class="btn ghost" data-act="share">${icon('share')} ${t('share')}</button></div>
+      <div class="sharebar"><span>${t('shareOn')}</span><button type="button" class="sb wa" data-act="shareWa">WhatsApp</button><button type="button" class="sb fb" data-act="shareFb">Facebook</button><button type="button" class="sb" data-act="copyLink">🔗 ${t('copyLink')}</button></div>
       <div class="safety">${t('safety')}</div>
       <button class="btn ghost small" style="margin-top:16px" data-act="report">${icon('flag')} ${t('report')}</button>`}
   </div>`);
@@ -627,7 +652,7 @@ route(/^\/login$/, async (app, _m, params) => {
     $('#f2').onsubmit = async (e) => {
       e.preventDefault();
       try {
-        const r = await api('/auth/verify', { method: 'POST', body: { ...body(), code: $('#code').value } });
+        const r = await api('/auth/verify', { method: 'POST', body: { ...body(), code: $('#code').value, ref: localStorage.ref || undefined } });
         state.user = r.user; startUnreadPolling();
         go(r.user.displayName ? next : '/me?next=' + encodeURIComponent(next));
       } catch (err) { $('#e2').textContent = err.status === 429 ? t('tooMany') : t('badCode'); }
@@ -648,6 +673,8 @@ route(/^\/me$/, async (app, _m, params) => {
       ${state.meta.governorates.map((g) => html`<option value="${g.id}" ${raw(u.governorate === g.id ? 'selected' : '')}>${g[state.lang]}</option>`)}</select>
       <div class="err" id="pe"></div><button class="btn">${t('save')}</button></form>
     ${firstTime ? '' : html`
+    <div class="invite"><b>🎁 ${t('inviteTitle')}</b><p class="mut">${t('inviteHint')}</p><p id="invn" class="mut"></p>
+      <div class="row"><button class="btn small wa" id="invwa">WhatsApp</button><button class="btn ghost small" id="invcp">🔗 ${t('copyLink')}</button></div></div>
     <h2>${t('myListings')}</h2><div id="mine"><div class="loader"></div></div>
     <h2><a href="/favorites" style="text-decoration:none">${t('favorites')} ›</a></h2>
     <h2>🔔 ${t('myAlerts')}</h2><div id="alerts"></div>
@@ -675,6 +702,10 @@ ${u.hasPhone ? html`<div class="toggle"><div><b>${t('whatsappSetting')}</b><p cl
     } catch { $('#pe').textContent = t('errorGeneric'); }
   };
   if (firstTime) return;
+  const inv = location.origin + '/?ref=' + u.id;
+  $('#invwa').onclick = () => window.open('https://wa.me/?text=' + encodeURIComponent(t('inviteMsg') + ' ' + inv), '_blank', 'noopener');
+  $('#invcp').onclick = async () => { try { await navigator.clipboard.writeText(inv); toast(t('linkCopied')); } catch { prompt('', inv); } };
+  api('/me/invites').then(({ count }) => { if (count) $('#invn').textContent = `${t('invitedCount')} ${count}`; }).catch(() => {});
   app.querySelectorAll('[data-lang]').forEach((b) => b.onclick = async () => {
     state.lang = localStorage.lang = b.dataset.lang; applyLang();
     state.user = (await api('/me', { method: 'PATCH', body: { lang: state.lang } })).user; render();
