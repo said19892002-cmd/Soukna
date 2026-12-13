@@ -144,6 +144,10 @@ test('Rjab eSamsar comprend la darija et les suggestions marchent', async () => 
   assert.match(slm.data.reply, /3alaykom essalam/);
   const tel = await anon('/assistant', { method: 'POST', body: { text: 'Behii fama teliphounet' } });
   assert.equal(tel.data.filters.category, 'phones', 'orthographe libre : « teliphounet » = téléphones');
+  for (const g of ['Salem', 'salemm', '3aslema ya Rjab', 'Sbe7 el khir', 'Bonjour']) {
+    const r = await anon('/assistant', { method: 'POST', body: { text: g } });
+    assert.doesNotMatch(r.data.reply, /compris|fhemtekch/, 'salutation comprise : ' + g);
+  }
   const lg = await anon('/assistant', { method: 'POST', body: { text: 'Ok en français' } });
   assert.equal(lg.data.setLang, 'fr');
   const pf = await anon('/assistant', { method: 'POST', body: { text: 'Lawjli 3ala karhba', pref: 'fr' } });

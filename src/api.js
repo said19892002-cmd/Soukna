@@ -373,7 +373,11 @@ const INTENTS = [
 ];
 // Hors sujet : Rjab reste dans son rôle (le site), il ne parle pas de politique, météo, devoirs, etc.
 const OFFTOPIC = /meteo|quel temps|weather|ta9es|طقس|politi|foot(ball)? score|match|recette|recipe|devoir|homework|traduis|translate|qui es[- ]tu vraiment|chatgpt|religion|bitcoin|crypto|bourse|actualite|news|horoscope|code python|programm/;
-const GREET = /^(salut|salam|slm|bonjour|bonsoir|ahla|aslema|asslema|marhba|hello|hi|cc|coucou|سلام|اهلا|أهلا|عسلامة|مرحبا)[\s!.?]*$/;
+// Salutations seules (« Salem », « 3aslema ya Rjab », « sbe7 el khir »…), même avec des lettres doublées.
+const GREET_W = new Set(('salut slt salam salem slm salamou salemou bonjour bjr bonsoir ahla ahlan aslema asslema aslama 3aslema 3asslema 3aslama marhba mar7ba merhba ' +
+  'hello hi hey yo cc coucou sbe7 sba7 sabah el l lkhir khir elkhir mse msa masa ennour nour enour ya rjab rajab 3am sidi khouya bro chef ' +
+  'سلام السلام اهلا أهلا عسلامة مرحبا صباح مساء الخير النور يا رجب عم').split(' '));
+const isGreet = (s) => { const w = s.replace(/[!.?,;:]+/g, ' ').trim().split(/\s+/).map((x) => x.replace(/(.)\1+/g, '$1')); return w.length <= 5 && w.every((x) => GREET_W.has(x) || GREET_W.has(x.replace(/(.)\1+/g, '$1'))) && !w.every((x) => /^(ya|rjab|rajab|3am|sidi)$/.test(x)); };
 const catLabel = (id, ar) => { const c = CATEGORIES.find((x) => x.id === id); return c ? (ar ? c.ar : c.fr) : ''; };
 const govLabel = (id, ar) => { const g = GOVERNORATES.find((x) => x.id === id); return g ? (ar ? g.ar : g.fr) : ''; };
 const median = (a) => { const s = [...a].sort((x, y) => x - y); const m = s.length >> 1; return s.length % 2 ? s[m] : Math.round((s[m - 1] + s[m]) / 2); };
@@ -425,15 +429,16 @@ export async function rjabAnswer(text, uiLang, user, pref) {
   const s = nrm(text).trim();
   const uid = user?.id;
   const name = user?.display_name ? ' ' + user.display_name.split(' ')[0] : '';
-  const intent = GREET.test(s) || /^(hello|hi|hey)\b/.test(s) ? 'reco' : (INTENTS.find(([, re]) => re.test(s)) || [])[0];
+  const intent = isGreet(s) || isGreet(s.replace(/(.)\1+/g, '$1')) ? 'reco' : (INTENTS.find(([, re]) => re.test(s)) || [])[0];
   const needLogin = { reply: T('Pour ça, connecte-toi d\'abord : je ne regarde que TON compte 🔒', 'لازمك تدخل لحسابك قبل، وما نشوف كان حسابك انت 🔒', 'Please log in first: I only look at YOUR account 🔒', 'Lazmek todkhel l compte mte3ek 9bal : ena ma nchouf ken compte mte3ek enti 🔒'),
     links: [{ href: '/login', label: T('Me connecter', 'ندخل', 'Log in', 'Odkhel') }], listings: [] };
   const scope = T('Moi je m\'occupe de Soukna : chercher une annonce, te proposer des affaires, estimer un prix, t\'aider à rédiger ton annonce, créer des alertes, résumer tes favoris, messages et annonces.',
     'أنا نخدم كان على سوقنا: نلوّجلك، نقترحلك، نقلّك السوم، نعاونك تكتب إعلانك، نعمللك تنبيهات، ونلخّصلك المفضّلة والميساجات والإعلانات متاعك.',
     'I take care of Soukna: finding listings, suggesting deals, estimating prices, helping you write your ad, creating alerts, and summarising your favourites, messages and ads.', 'Ena nekhdem ken 3la Soukna : nlawajlek 3al i3lanet, n9tara7lek affaires behin, n9ollek el soum, n3awnek tekteb i3lanek, na3mellek alertes, w nlakhaslek el favoris, el messages w el i3lanet mte3ek.');
 
+  const hint = T('Dis-moi par exemple « karhba fi Sfax » ou « 9addech iPhone 13 ? » 😉', 'قلّي مثلا «كرهبة في صفاقس» ولا «قداش ايفون 13؟» 😉', 'Try e.g. "car in Sfax" or "how much is an iPhone 13?" 😉', '9olli mathalan « karhba fi Sfax » walla « 9addech iPhone 13 ? » 😉');
   if (!intent && OFFTOPIC.test(s)) {
-    return { reply: T('Ça, ce n\'est pas mon rayon 😅 ', 'هاذي موش خدمتي 😅 ', 'That\'s not my department 😅 ', 'Hedhi mouch khedemti ya khouya 😅 ') + scope, listings: [], links: [] };
+    return { reply: T('Ça, ce n\'est pas mon rayon 😅 ', 'هاذي موش خدمتي 😅 ', 'That\'s not my department 😅 ', 'Hedhi mouch khedemti ya khouya 😅 ') + hint, listings: [], links: [] };
   }
   if (intent === 'help') return { reply: scope, listings: [], links: [] };
   // Politesse et petites conversations : Rjab répond comme un Tunisien bien élevé, puis revient à son rôle.
@@ -534,13 +539,13 @@ export async function rjabAnswer(text, uiLang, user, pref) {
   // Par défaut : recherche en langage naturel, avec plans B si rien ne correspond.
   const f = parseQuery(text);
   const empty = !f.q && !f.category && !f.governorate && !f.min && !f.max;
-  if (empty) return { filters: f, query: '', reply: T('Je n\'ai pas bien compris 🤔 ', 'ما فهمتكش مليح 🤔 ', 'I didn\'t quite get that 🤔 ', 'Ma fhemtekch mli7 🤔 ') + scope, listings: [] };
+  if (empty) return { filters: f, query: '', reply: T('Je n\'ai pas bien compris 🤔 ', 'ما فهمتكش مليح 🤔 ', 'I didn\'t quite get that 🤔 ', 'Ma fhemtekch mli7 🤔 ') + hint, listings: [] };
   let query = toQuery(f);
   let listings = await searchListings(Object.fromEntries(new URLSearchParams(query)), user);
   let reply = replyFor(f, lang, listings.length);
   // Phrase sans rien de reconnaissable (ni catégorie, ni ville, ni prix) et aucun résultat : sûrement hors sujet.
   if (!listings.length && !f.category && !f.governorate && !f.min && !f.max) {
-    return { filters: f, query: '', reply: T('Je n\'ai pas bien compris, ou ce n\'est pas mon rayon 😅 ', 'ما فهمتكش، ولا هاذي موش خدمتي 😅 ', 'I didn\'t get that, or it\'s not my department 😅 ', 'Ma fhemtekch, walla hedhi mouch khedemti 😅 ') + scope, listings: [], links: [] };
+    return { filters: f, query: '', reply: T('Je n\'ai pas bien compris 😅 ', 'ما فهمتكش 😅 ', 'I didn\'t get that 😅 ', 'Ma fhemtekch 😅 ') + hint, listings: [], links: [] };
   }
   if (!listings.length && f.q && f.category) {
     const keep = [];
