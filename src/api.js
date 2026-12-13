@@ -6,6 +6,7 @@ import { q, one, many } from './db.js';
 import { CATEGORIES, GOVERNORATES, isCategory, isGovernorate } from './catalog.js';
 import { expandQuery } from './search.js';
 import { sendSms } from './sms.js';
+import { sendMail, normalizeEmail } from './mail.js';
 import { processPhoto } from './images.js';
 import sharp from 'sharp';
 import { notifyUser, pushKey } from './push.js';
@@ -23,30 +24,38 @@ const bad = (res, error) => res.status(400).json({ error });
 api.get('/meta', (_req, res) => res.json({ categories: CATEGORIES, governorates: GOVERNORATES, demoCodes: process.env.DEMO_SHOW_CODE === 'true' }));
 
 // ---------- Connexion par SMS ----------
+// Identifiant de connexion : une adresse e-mail (gratuit) ou un numéro de téléphone (SMS).
+function loginId(b) {
+  if (b.email !== undefined) { const e = normalizeEmail(b.email); return e ? { kind: 'email', id: e } : null; }
+  const p = normalizePhone(b.phone, b.country); return p ? { kind: 'phone', id: p } : null;
+}
 api.post('/auth/request-code', limiter(5, 15), wrap(async (req, res) => {
-  const phone = normalizePhone(req.body.phone, req.body.country);
-  if (!phone) return bad(res, 'bad_phone');
-  const recent = await one(`SELECT count(*)::int n FROM otp_codes WHERE phone=$1 AND created_at>now()-interval '1 hour'`, [phone]);
+  const li = loginId(req.body);
+  if (!li) return bad(res, li === null && req.body.email !== undefined ? 'bad_email' : 'bad_phone');
+  const recent = await one(`SELECT count(*)::int n FROM otp_codes WHERE phone=$1 AND created_at>now()-interval '1 hour'`, [li.id]);
   if (recent.n >= 5) return res.status(429).json({ error: 'too_many' });
   const code = String(crypto.randomInt(0, 1e6)).padStart(6, '0');
-  await q(`INSERT INTO otp_codes(phone, code_hash, expires_at) VALUES ($1,$2, now()+interval '5 minutes')`, [phone, hashCode(phone, code)]);
-  await sendSms(phone, `Soukna : ton code est ${code}. Ne le partage avec personne.`);
+  await q(`INSERT INTO otp_codes(phone, code_hash, expires_at) VALUES ($1,$2, now()+interval '10 minutes')`, [li.id, hashCode(li.id, code)]);
+  if (li.kind === 'email') await sendMail(li.id, `Soukna : ton code ${code}`, `Ahla ! Ton code de connexion Soukna est ${code}.\nIl est valable 10 minutes. Ne le partage avec personne.\n\nSi ce n'est pas toi, ignore simplement ce message.`);
+  else await sendSms(li.id, `Soukna : ton code est ${code}. Ne le partage avec personne.`);
   res.json({ ok: true, ...(process.env.DEMO_SHOW_CODE === 'true' ? { demoCode: code } : {}) });
 }));
 
 api.post('/auth/verify', limiter(10, 15), wrap(async (req, res) => {
-  const phone = normalizePhone(req.body.phone, req.body.country);
+  const li = loginId(req.body);
   const code = str(req.body.code, 6);
-  if (!phone || !/^\d{6}$/.test(code)) return bad(res, 'bad_code');
-  const otp = await one(`SELECT * FROM otp_codes WHERE phone=$1 AND expires_at>now() ORDER BY created_at DESC LIMIT 1`, [phone]);
+  if (!li || !/^\d{6}$/.test(code)) return bad(res, 'bad_code');
+  const otp = await one(`SELECT * FROM otp_codes WHERE phone=$1 AND expires_at>now() ORDER BY created_at DESC LIMIT 1`, [li.id]);
   if (!otp || otp.attempts >= 5) return bad(res, 'bad_code');
-  const ok = crypto.timingSafeEqual(Buffer.from(otp.code_hash), Buffer.from(hashCode(phone, code)));
+  const ok = crypto.timingSafeEqual(Buffer.from(otp.code_hash), Buffer.from(hashCode(li.id, code)));
   if (!ok) { await q('UPDATE otp_codes SET attempts=attempts+1 WHERE id=$1', [otp.id]); return bad(res, 'bad_code'); }
-  await q('DELETE FROM otp_codes WHERE phone=$1', [phone]);
-  let user = await one('SELECT * FROM users WHERE phone=$1', [phone]);
+  await q('DELETE FROM otp_codes WHERE phone=$1', [li.id]);
+  const col = li.kind === 'email' ? 'lower(email)' : 'phone';
+  let user = await one(`SELECT * FROM users WHERE ${col}=$1`, [li.id]);
   if (!user) {
-    const admins = (process.env.ADMIN_PHONES || '').split(',').map(normalizePhone).filter(Boolean);
-    user = await one('INSERT INTO users(phone, role) VALUES ($1,$2) RETURNING *', [phone, admins.includes(phone) ? 'admin' : 'user']);
+    const admins = li.kind === 'email' ? (process.env.ADMIN_EMAILS || '').split(',').map(normalizeEmail).filter(Boolean)
+      : (process.env.ADMIN_PHONES || '').split(',').map((p) => normalizePhone(p)).filter(Boolean);
+    user = await one(`INSERT INTO users(${li.kind}, role) VALUES ($1,$2) RETURNING *`, [li.id, admins.includes(li.id) ? 'admin' : 'user']);
   }
   if (user.banned) return res.status(403).json({ error: 'banned' });
   await createSession(res, user.id);
@@ -57,7 +66,7 @@ api.post('/auth/logout', wrap(async (req, res) => { await destroySession(req, re
 
 const publicMe = (u) => u && ({
   id: u.id, displayName: u.display_name, governorate: u.governorate, lang: u.lang,
-  personalize: u.personalize, notify: u.notify, whatsapp: u.whatsapp, role: u.role, phoneEnd: u.phone.slice(-2),
+  personalize: u.personalize, notify: u.notify, whatsapp: u.whatsapp, role: u.role, phoneEnd: u.phone ? u.phone.slice(-2) : null, email: u.email ? u.email.replace(/^(.).*?@/, '$1•••@') : null, hasPhone: !!u.phone,
 });
 
 api.get('/me', (req, res) => res.json({ user: publicMe(req.user) }));
@@ -70,7 +79,7 @@ api.patch('/me', requireUser, wrap(async (req, res) => {
   const lang = ['fr', 'ar'].includes(b.lang) ? b.lang : req.user.lang;
   const personalize = typeof b.personalize === 'boolean' ? b.personalize : req.user.personalize;
   const notify = typeof b.notify === 'boolean' ? b.notify : req.user.notify;
-  const whatsapp = typeof b.whatsapp === 'boolean' ? b.whatsapp : req.user.whatsapp;
+  const whatsapp = (typeof b.whatsapp === 'boolean' ? b.whatsapp : req.user.whatsapp) && !!req.user.phone; // WhatsApp seulement avec un numéro
   // Désactiver la personnalisation efface immédiatement l'historique utilisé pour le feed.
   if (!personalize) await q('DELETE FROM interest_events WHERE user_id=$1', [req.user.id]);
   const u = await one(`UPDATE users SET display_name=$2, governorate=$3, lang=$4, personalize=$5, notify=$6, whatsapp=$7 WHERE id=$1 RETURNING *`,
@@ -82,7 +91,7 @@ api.patch('/me', requireUser, wrap(async (req, res) => {
 api.get('/me/export', requireUser, wrap(async (req, res) => {
   const id = req.user.id;
   const data = {
-    compte: { ...publicMe(req.user), phone: req.user.phone, createdAt: req.user.created_at },
+    compte: { ...publicMe(req.user), phone: req.user.phone, email: req.user.email, createdAt: req.user.created_at },
     annonces: await many('SELECT id,title,description,price,category,governorate,city,status,created_at FROM listings WHERE user_id=$1', [id]),
     favoris: await many('SELECT listing_id, created_at FROM favorites WHERE user_id=$1', [id]),
     messages: await many('SELECT conversation_id, body, created_at FROM messages WHERE sender_id=$1', [id]),
@@ -561,6 +570,7 @@ api.get('/listings/:id/whatsapp', requireUser, limiter(30, 60), wrap(async (req,
     WHERE l.id=$1 AND l.status='active' AND u.whatsapp`, [Number(req.params.id)]);
   if (!r) return res.sendStatus(404);
   const text = `Salam, je suis intéressé(e) par ton annonce « ${r.title} » sur Soukna : ${process.env.PUBLIC_URL || ''}/annonce/${r.id}`;
+  if (!r.phone) return res.sendStatus(404);
   res.json({ url: `https://wa.me/${r.phone.replace('+', '')}?text=${encodeURIComponent(text)}` });
 }));
 

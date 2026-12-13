@@ -50,6 +50,20 @@ test('connexion par SMS : mauvais code refusé, bon code accepté, numéros étr
   assert.equal(fr.phoneEnd, '78');
 });
 
+test('connexion gratuite par e-mail : téléphone facultatif, pas de WhatsApp sans numéro', async () => {
+  const c = client();
+  assert.equal((await c('/auth/request-code', { method: 'POST', body: { email: 'pas-un-mail' } })).data.error, 'bad_email');
+  const r = await c('/auth/request-code', { method: 'POST', body: { email: 'Amine@Exemple.tn ' } });
+  assert.equal(r.status, 200);
+  const v = await c('/auth/verify', { method: 'POST', body: { email: 'amine@exemple.tn', code: r.data.demoCode } });
+  assert.equal(v.status, 200); assert.equal(v.data.user.hasPhone, false); assert.match(v.data.user.email, /^a•••@exemple\.tn$/);
+  const w = await c('/me', { method: 'PATCH', body: { displayName: 'Amine', whatsapp: true } });
+  assert.equal(w.data.user.whatsapp, false, 'WhatsApp impossible sans numéro');
+  const r2 = await c('/auth/request-code', { method: 'POST', body: { email: 'amine@exemple.tn' } });
+  const v2 = await c('/auth/verify', { method: 'POST', body: { email: 'AMINE@exemple.tn', code: r2.data.demoCode } });
+  assert.equal(v2.data.user.id, v.data.user.id, 'même compte à la reconnexion');
+});
+
 test('publication : photo obligatoire, validation, puis annonce visible', async () => {
   assert.equal((await seller('/listings', { method: 'POST', body: { title: 'Vélo', category: 'leisure', governorate: 'tunis', photos: [] } })).status, 400);
   assert.equal((await seller('/listings', { method: 'POST', body: { title: 'Vélo', category: 'nope', governorate: 'tunis', photos: [1] } })).status, 400);

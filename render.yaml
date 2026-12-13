@@ -21,6 +21,16 @@ services:
         value: "true"
       - key: ADMIN_PHONES
         sync: false
+      - key: NEON_DATABASE_URL     # base Neon gratuite (prioritaire sur DATABASE_URL)
+        sync: false
+      - key: MAIL_PROVIDER         # console (test) ou brevo
+        value: console
+      - key: BREVO_API_KEY
+        sync: false
+      - key: MAIL_FROM             # adresse d'envoi validée chez Brevo
+        sync: false
+      - key: ADMIN_EMAILS
+        sync: false
 databases:
   - name: soukna-db
     plan: free

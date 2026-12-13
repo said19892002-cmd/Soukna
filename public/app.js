@@ -453,35 +453,44 @@ route(/^\/annonce\/(\d+)/, async (app, m) => {
 // ---------- Connexion ----------
 route(/^\/login$/, async (app, _m, params) => {
   const next = params.get('next') || '/';
-  let phone = '', country = localStorage.cc || '216';
+  let mode = localStorage.loginMode || 'email', phone = '', email = '', country = localStorage.cc || '216';
+  const body = () => (mode === 'email' ? { email } : { phone, country });
   const step1 = () => {
-    mount(app, html`<div class="page"><h1>${t('loginTitle')}</h1><p class="mut">${t('loginIntro')}</p>
-      <form id="f1"><label for="ph">${t('phone')}</label>
+    mount(app, html`<div class="page"><h1>${t('loginTitle')}</h1><p class="mut">${t('loginIntroEmail')}</p>
+      <div class="seg" role="tablist"><button type="button" data-mode="email" class="${mode === 'email' ? 'on' : ''}">✉️ ${t('email')}</button><button type="button" data-mode="phone" class="${mode === 'phone' ? 'on' : ''}">📱 SMS</button></div>
+      <form id="f1">${mode === 'email' ? html`<label for="em">${t('email')}</label>
+        <input id="em" type="email" inputmode="email" autocomplete="email" maxlength="254" placeholder="nom@exemple.com" dir="ltr" required value="${email}">`
+      : html`<label for="ph">${t('phone')}</label>
       <div class="row" style="align-items:center"><select id="cc" aria-label="Pays" dir="ltr" style="flex:0 0 auto;width:auto">
         ${[['216', 'Tunisie'], ['33', 'France'], ['32', 'Belgique'], ['41', 'Suisse'], ['49', 'Allemagne'], ['39', 'Italie'], ['1', 'Canada'], ['44', 'Royaume-Uni']].map(([c, n]) => html`<option value="${c}">${n} +${c}</option>`)}</select>
-      <input id="ph" name="phone" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="16" placeholder="XX XXX XXX" dir="ltr" required></div>
+      <input id="ph" name="phone" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="16" placeholder="XX XXX XXX" dir="ltr" required></div>`}
       <div class="err" id="e1"></div><button class="btn">${t('sendCode')}</button></form></div>`);
-    $('#cc').value = country;
-    $('#ph').placeholder = country === '216' ? 'XX XXX XXX' : '6 12 34 56 78';
-    $('#cc').onchange = () => { $('#ph').placeholder = $('#cc').value === '216' ? 'XX XXX XXX' : '6 12 34 56 78'; };
+    app.querySelectorAll('[data-mode]').forEach((b) => b.onclick = () => { mode = localStorage.loginMode = b.dataset.mode; step1(); });
+    if (mode === 'phone') {
+      $('#cc').value = country;
+      $('#ph').placeholder = country === '216' ? 'XX XXX XXX' : '6 12 34 56 78';
+      $('#cc').onchange = () => { $('#ph').placeholder = $('#cc').value === '216' ? 'XX XXX XXX' : '6 12 34 56 78'; };
+    }
     $('#f1').onsubmit = async (e) => {
-      e.preventDefault(); phone = $('#ph').value; country = localStorage.cc = $('#cc').value;
-      try { const r = await api('/auth/request-code', { method: 'POST', body: { phone, country } }); step2(r.demoCode); }
-      catch (err) { $('#e1').textContent = err.code === 'bad_phone' ? t('badPhone') : err.status === 429 ? t('tooMany') : t('errorGeneric'); }
+      e.preventDefault();
+      if (mode === 'email') email = $('#em').value.trim(); else { phone = $('#ph').value; country = localStorage.cc = $('#cc').value; }
+      try { const r = await api('/auth/request-code', { method: 'POST', body: body() }); step2(r.demoCode); }
+      catch (err) { $('#e1').textContent = err.code === 'bad_phone' ? t('badPhone') : err.code === 'bad_email' ? t('badEmail') : err.status === 429 ? t('tooMany') : t('errorGeneric'); }
     };
   };
   const step2 = (demo) => {
     mount(app, html`<div class="page"><h1>${t('code')}</h1>
+      <p class="mut">${mode === 'email' ? t('codeSentEmail') + ' ' : ''}<b dir="ltr">${mode === 'email' ? email : ''}</b></p>
       ${demo ? html`<div class="safety">${t('demoCode')} <b dir="ltr">${demo}</b></div>` : ''}
       <form id="f2"><input id="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="\\d{6}" dir="ltr" style="font-size:28px;letter-spacing:8px;text-align:center;margin-top:16px" required>
       <div class="err" id="e2"></div><button class="btn">${t('verify')}</button>
-      <button type="button" class="btn ghost" id="chg">${t('changeNumber')}</button></form></div>`);
+      <button type="button" class="btn ghost" id="chg">${mode === 'email' ? t('changeEmail') : t('changeNumber')}</button></form></div>`);
     $('#code').focus();
     $('#chg').onclick = step1;
     $('#f2').onsubmit = async (e) => {
       e.preventDefault();
       try {
-        const r = await api('/auth/verify', { method: 'POST', body: { phone, country, code: $('#code').value } });
+        const r = await api('/auth/verify', { method: 'POST', body: { ...body(), code: $('#code').value } });
         state.user = r.user; startUnreadPolling();
         go(r.user.displayName ? next : '/me?next=' + encodeURIComponent(next));
       } catch (err) { $('#e2').textContent = err.status === 429 ? t('tooMany') : t('badCode'); }
@@ -510,8 +519,8 @@ route(/^\/me$/, async (app, _m, params) => {
       <button data-lang="fr" class="${state.lang === 'fr' ? 'on' : ''}">Français</button><button data-lang="ar" class="${state.lang === 'ar' ? 'on' : ''}">العربية</button></div></div>
     <div class="toggle"><div><b>${t('personalize')}</b><p class="mut" style="margin:6px 0 0">${t('personalizeHint')}</p></div>
       <input type="checkbox" id="pers" ${raw(u.personalize ? 'checked' : '')} aria-label="${t('personalize')}"></div>
-    <div class="toggle"><div><b>${t('whatsappSetting')}</b><p class="mut" style="margin:6px 0 0">${t('whatsappHint')}</p></div>
-      <input type="checkbox" id="wa" ${raw(u.whatsapp ? 'checked' : '')} aria-label="WhatsApp"></div>
+${u.hasPhone ? html`<div class="toggle"><div><b>${t('whatsappSetting')}</b><p class="mut" style="margin:6px 0 0">${t('whatsappHint')}</p></div>
+      <input type="checkbox" id="wa" ${raw(u.whatsapp ? 'checked' : '')} aria-label="WhatsApp"></div>` : ''}
     ${pushSupported() ? html`<div class="toggle"><div><b>${t('notifications')}</b><p class="mut" style="margin:6px 0 0">${t('notifHint')}</p></div>
       <input type="checkbox" id="notif" ${raw(u.notify && Notification.permission === 'granted' ? 'checked' : '')} aria-label="${t('notifications')}"></div>` : ''}
     ${u.role === 'admin' ? html`<a class="btn blue" href="/admin">${t('moderation')}</a>` : ''}
@@ -533,7 +542,7 @@ route(/^\/me$/, async (app, _m, params) => {
     state.lang = localStorage.lang = b.dataset.lang; applyLang();
     state.user = (await api('/me', { method: 'PATCH', body: { lang: state.lang } })).user; render();
   });
-  $('#wa').onchange = async (e) => { state.user = (await api('/me', { method: 'PATCH', body: { whatsapp: e.target.checked } })).user; toast(t('saved')); };
+  if ($('#wa')) $('#wa').onchange = async (e) => { state.user = (await api('/me', { method: 'PATCH', body: { whatsapp: e.target.checked } })).user; toast(t('saved')); };
   api('/alerts').then(({ alerts }) => {
     const box = $('#alerts'); if (!box) return;
     mount(box, alerts.length ? html`${alerts.map((a) => html`<div class="conv"><div class="cb"><b>${recentLabel(new URLSearchParams(Object.entries({ q: a.q, category: a.category, governorate: a.governorate }).filter(([, v]) => v)).toString())}</b>

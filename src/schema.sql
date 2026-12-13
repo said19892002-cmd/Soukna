@@ -146,3 +146,8 @@ CREATE TABLE IF NOT EXISTS saved_searches (
   created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS saved_searches_user_idx ON saved_searches(user_id);
+
+-- Lot 9 : connexion par e-mail (gratuite) ; le téléphone devient facultatif
+ALTER TABLE users ADD COLUMN IF NOT EXISTS email TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS users_email_idx ON users(lower(email));
+ALTER TABLE users ALTER COLUMN phone DROP NOT NULL;

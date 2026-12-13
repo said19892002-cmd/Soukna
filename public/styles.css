@@ -256,3 +256,6 @@ textarea { min-height: 120px; resize: vertical; }
 .rj-tip-x { position: absolute; top: 4px; inset-inline-end: 6px; border: 0; background: none; color: #888; font-size: 12px; cursor: pointer; padding: 4px; }
 @keyframes rjpop { from { opacity: 0; transform: translateY(8px) scale(.9); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .rj-fab, .rj-tip { animation: none; } }
+.seg { display: flex; gap: 6px; background: var(--ink2); border-radius: 12px; padding: 4px; margin: 12px 0 4px; }
+.seg button { flex: 1; border: 0; background: none; color: var(--mut, #aaa); padding: 10px; border-radius: 9px; font: inherit; font-weight: 700; cursor: pointer; }
+.seg button.on { background: var(--white, #fff); color: #111; }
