@@ -838,7 +838,8 @@ function openRjab(prefill = '') {
   const ask = async (text) => {
     if (!text.trim()) return;
     say(text, true); input.value = '';
-    const r = await api('/assistant', { method: 'POST', body: { text, lang: state.lang } });
+    const r = await api('/assistant', { method: 'POST', body: { text, lang: state.lang, pref: localStorage.rjabLang || '' } });
+    if (r.setLang) localStorage.rjabLang = r.setLang;
     const f = r.filters || {}; const summary = r.query ? smartLabel(f) : '';
     chat.insertAdjacentHTML('beforeend', html`<div class="bubble">${r.reply}${r.query && (summary || f.q) ? html`<small class="rj-sum">${[f.q && '« ' + f.q + ' »', summary].filter(Boolean).join(' · ')}</small>` : ''}</div>
       ${r.listings.length ? html`<div class="hrow rj-row">${r.listings.map((l) => cardTpl(l))}</div>` : ''}

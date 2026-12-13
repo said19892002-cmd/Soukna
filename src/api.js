@@ -367,7 +367,7 @@ const INTENTS = [
   ['alerts', /alerte|tanbih|تنبيه|my alerts|\balerts?\b/],
   ['messages', /message|\bmsg\b|mesaj|رسائل|ميساج|conversation|repondu|jaweb|inbox/],
   ['mine', /mes annonces|mon annonce|i3lanet|i3lenet|annonces? mte3i|إعلاناتي|اعلاناتي|ma vente|statistique|\bvues\b|my (ads|listings)|my stats/],
-  ['sell', /vendre|je vends|nbi3|نبيع|publier|n7ot i3lan|mettre en vente|deposer|\bsell\b|selling/],
+  ['sell', /vendre|je vends|nbi3|nebi3|nbe3|نبيع|publier|n7ot i3lan|mettre en vente|deposer|\bsell\b|selling/],
   ['price', /bon prix|prix correct|juste prix|combien (vaut|coute|ca vaut|ça vaut)|9addech|qaddech|9adech|قداش|\bsoum\b|سوم|prix moyen|cher ou pas|how much|good price|worth|price of/],
   ['reco', /propos|conseil|suggere|suggest|recommend|quoi de neuf|nouveaut|chnowa fama|chnoua fama|chnowa jdid|اقترح|pour moi|surprends|3jebni|what's new|whats new/],
 ];
@@ -398,8 +398,27 @@ function toQuery(f) {
     delivery: f.delivery ? '1' : '', exchange: f.exchange ? '1' : '' }).filter(([, v]) => v)).toString();
 }
 
-export async function rjabAnswer(text, uiLang, user) {
-  const lang = detectLang(text, uiLang);
+// « Parle-moi en français », « bil tounsi », « in English »… : Rjab change de langue et s'en souvient.
+const LANG_ASK = [
+  ['fr', /fran[cç]ais|fransi|fransawi|francais|french|فرنساوي|بالفرنسي/],
+  ['en', /anglais|english|ingliz|engliz|inglizi|انقليزي|انجليزي/],
+  ['tn', /tounsi|tunisien|tunisian|darja|derja|darija|دارجة|تونسي/],
+  ['ar', /arabe|3arbi|arabic|عربي|بالعربي/],
+];
+const LANG_OK = {
+  fr: 'Avec plaisir, on continue en français 😊 Dis-moi ce que tu cherches !',
+  en: 'Sure, let\'s switch to English 😊 What are you looking for?',
+  tn: 'Behi, n7kiw bel tounsi 😎 9olli chnowa tlawej !',
+  ar: 'باهي، نحكيو بالعربي 😊 قلّي شنوة تلوّج!',
+};
+export async function rjabAnswer(text, uiLang, user, pref) {
+  const words = String(text || '').trim().split(/\s+/).length;
+  if (words <= 7) {
+    const low = String(text || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const hit = LANG_ASK.find(([, re]) => re.test(low));
+    if (hit && !/annonce|i3lan|cours|prof|livre|book|ktab/.test(low)) return { reply: LANG_OK[hit[0]], listings: [], links: [], setLang: hit[0] };
+  }
+  const lang = ['fr', 'en', 'tn', 'ar'].includes(pref) ? pref : detectLang(text, uiLang);
   const ar = lang === 'ar', en = lang === 'en', tn = lang === 'tn';
   // tn = darija écrite en lettres latines (« 3arbi bel 7rouf ») : Rjab répond pareil.
   const T = (fr, a, e, t) => (ar ? a : en ? (e || fr) : tn ? (t || fr) : fr);
@@ -539,7 +558,7 @@ export async function rjabAnswer(text, uiLang, user) {
 }
 
 api.post('/assistant', limiter(60, 5), wrap(async (req, res) => {
-  const out = await rjabAnswer(str(req.body.text, 300), req.body.lang, req.user);
+  const out = await rjabAnswer(str(req.body.text, 300), req.body.lang, req.user, str(req.body.pref, 4));
   res.json({ filters: {}, query: '', links: [], ...out });
 }));
 

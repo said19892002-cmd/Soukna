@@ -142,6 +142,12 @@ test('Rjab eSamsar comprend la darija et les suggestions marchent', async () => 
   assert.match(tn.data.reply, /l9itlek|i3lan/, 'écrit en darija latine : Rjab répond en darija latine');
   const slm = await anon('/assistant', { method: 'POST', body: { text: 'Salam 3alaykom 3am Rjab' } });
   assert.match(slm.data.reply, /3alaykom essalam/);
+  const tel = await anon('/assistant', { method: 'POST', body: { text: 'Behii fama teliphounet' } });
+  assert.equal(tel.data.filters.category, 'phones', 'orthographe libre : « teliphounet » = téléphones');
+  const lg = await anon('/assistant', { method: 'POST', body: { text: 'Ok en français' } });
+  assert.equal(lg.data.setLang, 'fr');
+  const pf = await anon('/assistant', { method: 'POST', body: { text: 'Lawjli 3ala karhba', pref: 'fr' } });
+  assert.match(pf.data.reply, /annonce/, 'langue choisie : Rjab garde le français');
   const frq = await anon('/assistant', { method: 'POST', body: { text: 'je cherche une Golf' } });
   assert.match(frq.data.reply, /annonce/, 'en français : réponse en français (avec une touche de darija)');
   const odd = await anon('/assistant', { method: 'POST', body: { text: 'karhba golf zarga mezyena' } });

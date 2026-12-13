@@ -7,7 +7,7 @@ const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-
 
 const CAT_WORDS = {
   vehicles: ['car', 'cars', 'motorbike', 'motorcycle', 'truck', 'karhba', 'karehba', 'kar7ba', 'كرهبة', 'سيارة', 'voiture', 'auto', 'moto', 'motor', 'موتور', 'scooter', 'camion', 'polo', 'golf', 'clio', 'picanto', 'kia', 'peugeot', 'renault', 'bmw', 'mercedes'],
-  phones: ['phone', 'smartphone', 'mobile', 'computer', 'tablet', 'telephone', 'tilifoun', 'tel', 'portable', 'تليفون', 'هاتف', 'iphone', 'ايفون', 'samsung', 'xiaomi', 'redmi', 'oppo', 'huawei', 'pc', 'laptop', 'ordinateur', 'ordi', 'tablette', 'ipad', 'playstation', 'ps5', 'ps4', 'tv', 'tele'],
+  phones: ['phone', 'smartphone', 'mobile', 'computer', 'tablet', 'telephone', 'tilifoun', 'telifoun', 'tilifoune', 'teliphone', 'hatif', 'tel', 'portable', 'gsm', 'تليفون', 'هاتف', 'iphone', 'ايفون', 'samsung', 'xiaomi', 'redmi', 'oppo', 'huawei', 'pc', 'laptop', 'ordinateur', 'ordi', 'tablette', 'ipad', 'playstation', 'ps5', 'ps4', 'tv', 'tele'],
   realestate: ['house', 'apartment', 'flat', 'rent', 'rental', 'land', 'office', 'dar', 'دار', 'appartement', 'appart', 'شقة', 'maison', 'villa', 'studio', 'terrain', 'ard', 'ارض', 'kra', 'kira', 'كراء', 'location', 's+1', 's+2', 's+3', 's+4', 'local', 'bureau'],
   home: ['furniture', 'fridge', 'sofa', 'bed', 'washing', 'oven', 'meuble', 'meubles', 'salon', 'صالون', 'frigo', 'thalaja', 'ثلاجة', 'تلاجة', 'clim', 'climatiseur', 'machine', 'lit', 'table', 'chaise', 'cuisine', 'four'],
   fashion: ['clothes', 'shoes', 'dress', 'jacket', 'bag', 'watch', 'vetement', 'habits', 'hwayej', '7wayej', 'حوايج', 'robe', 'veste', 'chaussure', 'sabbat', 'صباط', 'sac', 'montre', 'parfum', 'jebba', 'جبة'],
@@ -24,7 +24,7 @@ GOV_WORDS.benarous.push('ben arous', 'mourouj', 'megrine', 'rades'); GOV_WORDS.m
 const GENERIC = new Set(['car', 'cars', 'phone', 'smartphone', 'house', 'apartment', 'flat', 'rent', 'rental', 'furniture', 'clothes', 'work', 'karhba', 'karehba', 'kar7ba', 'كرهبة', 'سيارة', 'voiture', 'auto', 'telephone', 'tilifoun', 'tel', 'portable', 'تليفون', 'هاتف',
   'dar', 'دار', 'kra', 'kira', 'كراء', 'location', 'louer', 'maison', 'appartement', 'appart', 'شقة', 'meuble', 'meubles', 'vetement', 'habits', 'hwayej', '7wayej', 'حوايج',
   'travail', 'emploi', 'job', 'khedma', '5edma', 'خدمة', 'شغل', 'sport']);
-const STOP = new Set(('nheb n7eb nhab je cherche cherche veux voudrais un une des de du le la les l fi f b bi a à au aux dans pour avec sans ' +
+const STOP = new Set(('nbi3 nebi3 nbe3 tbi3 nbiw mezyena mezyen mizyena zarga nheb n7eb nhab je cherche cherche veux voudrais un une des de du le la les l fi f b bi a à au aux dans pour avec sans ' +
   'men mta3 mte3 3la ala w et ou chay haja 7aja خاطر نحب في ب من على و ال انا ena ani nlawej nlawjou 3andek 3andkom svp stp ' +
   'pas cher moins plus max maximum minimum min taht fouk akther a9al akal budget prix dt dinars dinar د ت alf alef ألف الف mille melyoun million k ' +
   'livraison twassel توصيل echange tbadel troc تبديل neuf jdid جديد occasion تحت فوق مليون اقل اكثر ' +
@@ -33,13 +33,33 @@ const STOP = new Set(('nheb n7eb nhab je cherche cherche veux voudrais un une de
   'rani راني bghit 7ajti hajti 7aja حاجة fama famma فما chnowa chnoua شنوة chay عندك aandek 3andkom svp stp merci barcha yaychek يعيشك ' +
   'delivery deliver swap exchange trade rent rental for of to is are i im want need looking for find me show get the an any some cheap my please hello hi hey in with near around moi me m mi ni tu toi stp please plz ki kif ywalli yji yjini tji yousel ywsel nechri nechriw nchri chri nchouf 3andi andi lel bel taw tawa tawwa fissa3 barcha chwaya behi bahi mezyen mliha mli7a mli7 yesser yasser kifeh mta3ha mte3ha mta3ou elli illi li w nabbahni nabahni 3ala 3al el bech bach ken win wein kifech على').split(' '));
 
+// Orthographe libre de la darija : « teliphounet », « behii », « karhbet », « tilifounet »…
+// On compare le « squelette » des mots (consonnes, lettres doublées fusionnées, ph=f, ou=u, pluriel -et/-at retiré).
+const skel = (w) => w.replace(/ph/g, 'f').replace(/ou/g, 'u').replace(/q/g, 'k').replace(/(.)\1+/g, '$1').replace(/[aeiouy]/g, '');
+const VOCAB = new Map();
+function addVocab(w) {
+  w = norm(w); if (w.length < 5 || /[^a-z0-9]/.test(w)) return;
+  const k = skel(w); if (k.length >= 3 && !VOCAB.has(k)) VOCAB.set(k, w);
+}
+export function fixSpelling(text) {
+  return norm(text).split(' ').map((w) => {
+    if (!w || /^\d/.test(w) || /[^a-z0-9]/.test(w)) return w;
+    if (STOP.has(w) || KNOWN.has(w)) return w;
+    const d = w.replace(/(.)\1+/g, '$1'); // behii → behi, karhbaa → karhba
+    if (STOP.has(d) || KNOWN.has(d)) return d;
+    if (w.length < 5) return w;
+    for (const c of [w, w.replace(/(et|at|ett|s)$/, ''), w.replace(/(ouet|wet|wat|ouat)$/, '')]) { const hit = VOCAB.get(skel(c)); if (hit) return hit; }
+    return w;
+  }).join(' ');
+}
+
 export function parseQuery(text) {
-  const raw = String(text || '').slice(0, 300);
+  const raw = fixSpelling(String(text || '').slice(0, 300));
   let s = ' ' + norm(raw) + ' ';
   const out = { q: '', category: null, governorate: null, min: null, max: null, delivery: false, exchange: false };
 
   // Prix : « 30 melyoun » (= 30 000 DT), « 20 alf », « 30k », « 30 000 dt », « moins de / taht / max » ou « plus de / fouk ».
-  const priceRe = /(less than|under|below|cheaper than|more than|over|above|moins de|max|maximum|taht|ta7t|a9al men|akal men|اقل من|تحت|budget|jusqu a|plus de|fouk|akther men|aktar men|اكثر من|فوق|min|minimum|b|bi|a|à|ب)?\s*(\d[\d\s.,]*?)\s*(melyoun|million|malayen|مليون|alf|alef|ألف|الف|mille|k|dt|dinars?|د ت)?(?=\s|$)/gu;
+  const priceRe = /(?<![\p{L}\d])(less than|under|below|cheaper than|more than|over|above|moins de|max|maximum|taht|ta7t|a9al men|akal men|اقل من|تحت|budget|jusqu a|plus de|fouk|akther men|aktar men|اكثر من|فوق|min|minimum|b|bi|a|à|ب)?\s*(\d[\d\s.,]*?)\s*(melyoun|million|malayen|مليون|alf|alef|ألف|الف|mille|k|dt|dinars?|د ت)?(?=\s|$)/gu;
   let m; const prices = [];
   while ((m = priceRe.exec(s))) {
     const n = Number(m[2].replace(/[\s.,]/g, '')); if (!n) continue;
@@ -108,3 +128,6 @@ export function detectLang(text, uiLang) {
   if ((tn >= 2 && tn > fr) || (tn >= 1 && !fr && !en && words <= 3)) return 'tn';
   return 'fr';
 }
+
+const KNOWN = new Set([...Object.values(CAT_WORDS).flat().map(norm), ...Object.values(GOV_WORDS).flat()]);
+for (const w of [...Object.values(CAT_WORDS).flat(), ...Object.values(GOV_WORDS).flat()]) addVocab(w);
