@@ -5,10 +5,8 @@ import { gzipSync } from 'node:zlib';
 import { q, one, many } from './db.js';
 import { r2On, putObject, listObjects, delObject } from './storage.js';
 
-export async function backupIfDue() {
-  if (!r2On()) return;
-  const last = await one(`SELECT value FROM settings WHERE key='last_backup'`);
-  if (last && Date.now() - Number(last.value) < 23 * 3600e3) return;
+// Photographie complète de la base (sans les octets des photos), réutilisée par restore.js.
+export async function makeDump() {
   const tables = (await many(`SELECT tablename FROM pg_tables WHERE schemaname='public' ORDER BY tablename`)).map((r) => r.tablename);
   const dump = { at: new Date().toISOString(), tables: {} };
   for (const t of tables) {
@@ -16,6 +14,14 @@ export async function backupIfDue() {
       .filter((c) => c.data_type !== 'bytea').map((c) => `"${c.column_name}"`);
     dump.tables[t] = await many(`SELECT ${cols.join(', ')} FROM "${t}"`);
   }
+  return dump;
+}
+
+export async function backupIfDue() {
+  if (!r2On()) return;
+  const last = await one(`SELECT value FROM settings WHERE key='last_backup'`);
+  if (last && Date.now() - Number(last.value) < 23 * 3600e3) return;
+  const dump = await makeDump();
   const day = dump.at.slice(0, 10);
   await putObject(`backups/soukna-${day}.json.gz`, gzipSync(JSON.stringify(dump)), 'application/gzip');
   await q(`INSERT INTO settings(key, value) VALUES ('last_backup', $1) ON CONFLICT (key) DO UPDATE SET value=$1`, [String(Date.now())]);

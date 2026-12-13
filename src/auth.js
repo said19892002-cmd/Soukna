@@ -62,7 +62,7 @@ export async function loadUser(req, _res, next) {
     if (t) {
       req.user = await one(
         `SELECT u.* FROM sessions s JOIN users u ON u.id=s.user_id
-         WHERE s.token_hash=$1 AND s.expires_at>now() AND NOT u.banned`, [sha(t)]);
+         WHERE s.token_hash=$1 AND s.expires_at>now() AND NOT u.banned AND (u.suspended_until IS NULL OR u.suspended_until<now())`, [sha(t)]);
     }
     next();
   } catch (e) { next(e); }

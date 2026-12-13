@@ -2,7 +2,7 @@ import express from 'express';
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import { fileURLToPath } from 'node:url';
-import { migrate, q, pool } from './db.js';
+import { migrate, q, many, pool } from './db.js';
 import { loadUser, sameOrigin } from './auth.js';
 import { api } from './api.js';
 import { listingPage, robots, sitemap, categoryPage, ogImage } from './seo.js';
@@ -49,11 +49,18 @@ async function cleanup() {
   await q(`DELETE FROM otp_codes WHERE expires_at < now() - interval '1 day'`);
   await q(`DELETE FROM sessions WHERE expires_at < now()`);
   await q(`DELETE FROM interest_events WHERE created_at < now() - interval '90 days'`);
+  const { dropPhotoFiles } = await import('./storage.js');
+  await dropPhotoFiles(await many(`SELECT storage_key FROM photos WHERE listing_id IS NULL AND created_at < now() - interval '1 day'`));
   await q(`DELETE FROM photos WHERE listing_id IS NULL AND created_at < now() - interval '1 day'`);
+  // Annonces supprimées depuis plus de 30 jours : effacées pour de bon, avec leurs photos et conversations.
+  const old = `SELECT id FROM listings WHERE status='deleted' AND coalesce(deleted_at, created_at) < now() - interval '30 days'`;
+  await dropPhotoFiles(await many(`SELECT storage_key FROM photos WHERE listing_id IN (${old})`));
+  await q(`DELETE FROM listings WHERE id IN (${old})`);
 }
 
 await migrate();
 await import('./rjab-learn.js').then((m) => m.loadLearned());
+await import('./profanity.js').then((m) => m.loadBadWords());
 import('./move-photos.js').then((m) => m.movePhotosToR2()).catch((e) => console.error('R2', e.message));
 import('./backup.js').then((m) => m.startBackups());
 await import('./backfill.js').then((m) => m.backfillSubcategories()).catch((e) => console.error('backfill', e.message));

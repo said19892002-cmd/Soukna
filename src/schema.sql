@@ -192,3 +192,26 @@ CREATE TABLE IF NOT EXISTS reviews (
   UNIQUE (listing_id, reviewer_id)
 );
 CREATE INDEX IF NOT EXISTS reviews_seller_idx ON reviews(seller_id, created_at DESC);
+
+-- Administration (bêta) : vérification, suspension, journal des actions des admins.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS verified BOOLEAN NOT NULL DEFAULT FALSE;   -- « Vérifié par Soukna »
+ALTER TABLE users ADD COLUMN IF NOT EXISTS suspended_until TIMESTAMPTZ;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS mod_note TEXT;                             -- raison de la dernière sanction
+CREATE TABLE IF NOT EXISTS admin_log (
+  id          BIGSERIAL PRIMARY KEY,
+  admin_id    BIGINT REFERENCES users(id) ON DELETE SET NULL,
+  action      TEXT NOT NULL,
+  target_type TEXT NOT NULL,          -- user | listing | report
+  target_id   BIGINT,
+  details     TEXT,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS admin_log_idx ON admin_log(created_at DESC);
+ALTER TABLE listings ADD COLUMN IF NOT EXISTS mod_note TEXT;   -- message de l'équipe au vendeur (annonce « à corriger »)
+-- Suppressions faites par les membres (RGPD / INPDP) : messages effacés, conversations retirées de sa liste, annonces purgées après 30 jours.
+ALTER TABLE messages ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ;
+ALTER TABLE conversations ADD COLUMN IF NOT EXISTS hidden_buyer BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE conversations ADD COLUMN IF NOT EXISTS hidden_seller BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE listings ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ;
+-- Mots interdits ajoutés par l'admin (en plus de la liste intégrée du filtre anti-grossièretés).
+CREATE TABLE IF NOT EXISTS bad_words (word TEXT PRIMARY KEY, created_at TIMESTAMPTZ NOT NULL DEFAULT now());

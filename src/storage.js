@@ -42,3 +42,12 @@ export async function listObjects(prefix) {
   const xml = await (await r2('GET', '', null, undefined, query)).text();
   return [...xml.matchAll(/<Key>([^<]+)<\/Key>/g)].map((m) => m[1]);
 }
+
+// Efface de R2 les fichiers des photos choisies (avant de supprimer les lignes en base). Sans R2 : rien à faire.
+export async function dropPhotoFiles(rows) {
+  if (!r2On()) return;
+  for (const p of rows) if (p.storage_key) {
+    await delObject(`${p.storage_key}/full.webp`).catch(() => {});
+    await delObject(`${p.storage_key}/thumb.webp`).catch(() => {});
+  }
+}

@@ -452,3 +452,69 @@ html, body { overflow-x: clip; }
   #rjabfab { bottom: 24px; }
 }
 @media (min-width: 1400px) { .hrow { grid-auto-columns: calc((100% - 5 * 16px) / 6); } .d-more .grid { grid-template-columns: repeat(6, 1fr); } }
+
+/* ---------- Administration ---------- */
+.page.adm { max-width: 1100px; }
+.adm-head h1 { margin: 4px 0 10px; }
+.adm-tabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 14px; scrollbar-width: none; }
+.adm-tabs a { flex: none; text-decoration: none; padding: 8px 12px; border-radius: 999px; background: #fff; border: 1px solid var(--line); font-weight: 600; font-size: 14px; color: var(--dark); }
+.adm-tabs a.on { background: var(--red); border-color: var(--red); color: #fff; }
+.adm-kpis { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 14px; }
+.adm-kpi { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 14px; text-decoration: none; color: var(--dark); display: flex; flex-direction: column; gap: 2px; }
+.adm-kpi b { font-size: 26px; font-weight: 900; }
+.adm-kpi span { font-size: 13px; color: #6B7280; }
+.adm-card { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin: 10px 0 16px; }
+.adm-card h2 { margin: 0 0 10px; font-size: 18px; }
+.adm-chart { display: flex; align-items: flex-end; gap: 4px; height: 120px; }
+.adm-chart .bar { flex: 1; height: 100%; display: flex; align-items: flex-end; gap: 1px; position: relative; padding-bottom: 16px; }
+.adm-chart .bar i { flex: 1; border-radius: 3px 3px 0 0; min-height: 2px; }
+.adm-chart small { position: absolute; bottom: 0; left: 0; right: 0; text-align: center; font-size: 10px; color: #9CA3AF; }
+.adm-chart .u, .dot.u { background: var(--red); } .adm-chart .l, .dot.l { background: #2563EB; }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; vertical-align: middle; }
+.adm-search { display: flex; gap: 8px; margin-bottom: 10px; }
+.adm-search input { flex: 1; min-width: 0; }
+.adm-list { display: flex; flex-direction: column; gap: 8px; }
+.adm-row { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 6px; text-decoration: none; color: var(--dark); }
+.adm-row.link:hover { border-color: var(--red); }
+.adm-row .rs { width: 100%; }
+.adm-row .row.wrap, .row.wrap { flex-wrap: wrap; gap: 6px; }
+.adm-lr { display: flex; gap: 10px; align-items: flex-start; }
+.adm-lr img { width: 64px; height: 64px; object-fit: cover; border-radius: 10px; flex: none; background: #EEE; }
+.adm-lr > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.adm-note { background: #FFF7ED; border-radius: 8px; padding: 4px 8px; font-size: 13px; }
+.adm-u { display: flex; gap: 12px; align-items: center; }
+.adm-u h2 { margin: 0 0 4px; font-size: 18px; }
+.adm-dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 12px 0; font-size: 14px; }
+.adm-dl dt { color: #6B7280; } .adm-dl dd { margin: 0; overflow-wrap: anywhere; }
+.adm-actions { border-top: 1px solid var(--line); padding-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+.adm-photos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.adm-photos a { position: relative; display: block; }
+.adm-photos img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; display: block; background: #EEE; }
+.adm-photos em { position: absolute; left: 4px; bottom: 4px; font-style: normal; font-size: 11px; background: rgba(0,0,0,.7); color: #fff; border-radius: 6px; padding: 1px 6px; }
+.tag.ok { background: #ECFDF5; color: #047857; } .tag.bad { background: #FEF2F2; color: #B91C1C; } .tag.warn { background: #FFF7ED; color: #C2410C; } .tag.blue { background: #EFF6FF; color: #1D4ED8; }
+.adm .tag { position: static; display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 999px; font-weight: 700; }
+.btn.danger { color: #B91C1C; border-color: #FECACA; } .btn.small.danger:not(.ghost) { background: #B91C1C; color: #fff; }
+.small { font-size: 13px; }
+.trusted.blue { background: #EFF6FF; color: #1D4ED8; }
+@media (min-width: 700px) { .adm-kpis { grid-template-columns: repeat(3, 1fr); } .adm-photos { grid-template-columns: repeat(6, 1fr); } }
+
+/* Annonce à corriger, vérification de Rjab, suppression de messages */
+.fixnote { background: #FFF7ED; border: 1px solid #FED7AA; border-radius: 12px; padding: 10px 12px; margin: 8px 0; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.fixnote .btn { align-self: flex-start; }
+.rjabcheck { display: flex; gap: 10px; background: #F0F9FF; border: 1px solid #BAE6FD; border-radius: 14px; padding: 12px; margin: 10px 0 4px; font-size: 14px; }
+.rjabcheck.ok { background: #ECFDF5; border-color: #A7F3D0; align-items: center; }
+.rjabcheck img { width: 44px; height: 44px; border-radius: 50%; flex: none; }
+.rjabcheck p { margin: 8px 0 4px; } .rjabcheck ul { margin: 6px 0 0; padding-inline-start: 18px; } .rjabcheck li { margin: 3px 0; }
+.rjabcheck .meter { height: 6px; background: #E0F2FE; border-radius: 99px; margin-top: 6px; overflow: hidden; }
+.rjabcheck .meter i { display: block; height: 100%; background: linear-gradient(90deg, #F59E0B, #10B981); }
+.bubble { position: relative; }
+.bubble .mdel { position: absolute; top: -8px; inset-inline-start: -8px; width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--line); background: #fff; color: #6B7280; font-size: 11px; line-height: 1; cursor: pointer; opacity: .85; }
+.bubble.gone { font-style: italic; opacity: .6; }
+.chat .head .delconv { margin-inline-start: auto; background: none; font-size: 18px; width: 40px; height: 40px; }
+.adm .pills { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+.adm .pill { text-decoration: none; padding: 6px 12px; border-radius: 999px; background: #fff; border: 1px solid var(--line); font-size: 14px; font-weight: 600; color: var(--dark); cursor: pointer; }
+.adm .pill.on { background: var(--dark); border-color: var(--dark); color: #fff; }
+.adm .row.wrap > .btn, .adm .row.wrap > select { flex: 0 0 auto; width: auto; white-space: nowrap; padding: 8px 12px; }
+.adm .row.wrap > select { min-width: 100px; }
+.adm-lr a, .adm-row > a { text-decoration: none; color: var(--dark); }
+.rjabcheck #rjc { display: block; margin-top: 4px; color: var(--red); font-weight: 700; }

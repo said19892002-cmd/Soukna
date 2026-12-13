@@ -13,9 +13,10 @@ import { processPhoto } from './images.js';
 import sharp from 'sharp';
 import { notifyUser, pushKey } from './push.js';
 import { parseQuery, replyFor, detectLang, LEARNED_SYN } from './assistant.js';
-import { r2On, putPhoto, getPhoto } from './storage.js';
+import { r2On, putPhoto, getPhoto, dropPhotoFiles } from './storage.js';
 import { guessIntent, logMiss, loadLearned, TEACHABLE } from './rjab-learn.js';
 import { smallTalk, hello, flavor } from './rjab-voice.js';
+import { findBadWord, addBadWord, delBadWord, customWords } from './profanity.js';
 import { normalizePhone, hashCode, createSession, destroySession, requireUser, requireAdmin } from './auth.js';
 
 export const api = express.Router();
@@ -23,7 +24,9 @@ const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 12 
 const limiter = (max, minutes) => rateLimit({ windowMs: minutes * 60e3, limit: max, standardHeaders: true, legacyHeaders: false, skip: () => process.env.NODE_ENV === 'test' });
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 const str = (v, max) => String(v ?? '').trim().slice(0, max);
-const bad = (res, error) => res.status(400).json({ error });
+const bad = (res, error, extra = {}) => res.status(400).json({ error, ...extra });
+// Refuse poliment un texte grossier, en disant quel mot pose problème.
+const rude = (res, ...texts) => { const w = findBadWord(...texts); if (w) { bad(res, 'bad_words', { word: w }); return true; } return false; };
 
 // ---------- Infos générales ----------
 api.get('/meta', (_req, res) => res.json({ categories: CATEGORIES, subcategories: SUBCATEGORIES, models: MODELS, governorates: GOVERNORATES, demoCodes: process.env.DEMO_SHOW_CODE === 'true', smsLogin: smsOn() }));
@@ -68,6 +71,7 @@ api.post('/auth/verify', limiter(10, 15), wrap(async (req, res) => {
     user = await one(`INSERT INTO users(${li.kind}, role, invited_by) VALUES ($1,$2,$3) RETURNING *`, [li.id, admins.includes(li.id) ? 'admin' : 'user', inviter?.id || null]);
   }
   if (user.banned) return res.status(403).json({ error: 'banned' });
+  if (user.suspended_until && new Date(user.suspended_until) > new Date()) return res.status(403).json({ error: 'suspended', until: user.suspended_until });
   await createSession(res, user.id);
   res.json({ user: publicMe(user) });
 }));
@@ -91,6 +95,7 @@ api.patch('/me', requireUser, wrap(async (req, res) => {
   const b = req.body;
   const name = b.displayName !== undefined ? str(b.displayName, 40) : req.user.display_name;
   if (b.displayName !== undefined && name.length < 2) return bad(res, 'bad_name');
+  if (b.displayName !== undefined && rude(res, name)) return;
   const gov = b.governorate !== undefined ? (isGovernorate(b.governorate) ? b.governorate : null) : req.user.governorate;
   const lang = ['fr', 'ar', 'en'].includes(b.lang) ? b.lang : req.user.lang;
   const personalize = typeof b.personalize === 'boolean' ? b.personalize : req.user.personalize;
@@ -118,6 +123,8 @@ api.get('/me/export', requireUser, wrap(async (req, res) => {
 
 // Droit à l'effacement : supprime le compte et tout ce qui y est lié.
 api.delete('/me', requireUser, wrap(async (req, res) => {
+  // Droit à l'effacement : compte, annonces, photos (aussi sur R2), messages, favoris, alertes, avis donnés… tout part.
+  await dropPhotoFiles(await many('SELECT storage_key FROM photos WHERE user_id=$1 AND storage_key IS NOT NULL', [req.user.id]));
   await q('DELETE FROM users WHERE id=$1', [req.user.id]);
   await destroySession(req, res);
   res.json({ ok: true });
@@ -161,9 +168,9 @@ api.get('/photos/:id/:size', wrap(async (req, res) => {
 }));
 
 // ---------- Annonces ----------
-const LISTING_COLS = `l.id, l.title, l.description, l.price, l.category, l.subcategory, l.attrs, l.governorate, l.city, l.status,
+const LISTING_COLS = `l.id, l.title, l.description, l.mod_note, l.price, l.category, l.subcategory, l.attrs, l.governorate, l.city, l.status,
   l.negotiable, l.exchange, l.delivery, l.condition, u.whatsapp AS seller_whatsapp,
-  l.created_at, l.user_id, l.user_id AS seller_id, u.display_name AS seller_name, u.created_at AS seller_since,
+  l.created_at, l.user_id, l.user_id AS seller_id, u.display_name AS seller_name, u.created_at AS seller_since, u.verified AS seller_verified,
   (SELECT count(*)::int FROM listings x WHERE x.user_id=l.user_id AND x.status='active') AS seller_count,
   (SELECT round(avg(rating)::numeric, 1)::float FROM reviews r WHERE r.seller_id=l.user_id) AS seller_rating,
   (SELECT count(*)::int FROM reviews r WHERE r.seller_id=l.user_id) AS seller_reviews,
@@ -199,7 +206,9 @@ api.post('/listings', requireUser, limiter(20, 60), wrap(async (req, res) => {
   if (!req.user.display_name) return bad(res, 'profile_needed');
   const v = validListing(req.body);
   if (v.error) return bad(res, v.error);
+  if (rude(res, v.title, v.description, v.city)) return;
   if (!Array.isArray(req.body.photos) || req.body.photos.length === 0) return bad(res, 'photo_needed');
+  if (v.description.length < 20) return bad(res, 'desc_short');
   const l = await one(`INSERT INTO listings(user_id,title,description,price,category,governorate,city,condition,negotiable,exchange,delivery,subcategory,attrs)
     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`,
     [req.user.id, v.title, v.description, v.price, v.category, v.governorate, v.city, v.condition, v.negotiable, v.exchange, v.delivery, v.subcategory, JSON.stringify(v.attrs)]);
@@ -217,16 +226,22 @@ api.patch('/listings/:id', requireUser, wrap(async (req, res) => {
   if (!l) return res.sendStatus(404);
   if (req.body.status) {
     if (!['active', 'sold'].includes(req.body.status)) return bad(res, 'bad_status');
-    if (l.status === 'hidden') return res.status(403).json({ error: 'moderated' });
+    if (l.status === 'hidden' || l.status === 'fix') return res.status(403).json({ error: 'moderated' });
     await q('UPDATE listings SET status=$2 WHERE id=$1', [l.id, req.body.status]);
     return res.json({ ok: true });
   }
   const v = validListing({ ...l, ...req.body });
   if (v.error) return bad(res, v.error);
+  if (rude(res, v.title, v.description, v.city)) return;
   await q(`UPDATE listings SET title=$2,description=$3,price=$4,category=$5,governorate=$6,city=$7,condition=$8,negotiable=$9,exchange=$10,delivery=$11,subcategory=$12,attrs=$13 WHERE id=$1`,
     [l.id, v.title, v.description, v.price, v.category, v.governorate, v.city, v.condition, v.negotiable, v.exchange, v.delivery, v.subcategory, JSON.stringify(v.attrs)]);
   if (req.body.photos) await attachPhotos(req.user.id, l.id, req.body.photos);
-  res.json({ ok: true });
+  // Annonce renvoyée « à corriger » : une fois modifiée par le vendeur, elle revient en ligne (et c'est noté au journal).
+  if (l.status === 'fix') {
+    await q(`UPDATE listings SET status='active', mod_note=NULL, bumped_at=now() WHERE id=$1`, [l.id]);
+    await q(`INSERT INTO admin_log(admin_id, action, target_type, target_id, details) VALUES ($1,'fixed','listing',$2,'corrigée par le vendeur')`, [req.user.id, l.id]);
+  }
+  res.json({ ok: true, status: l.status === 'fix' ? 'active' : l.status });
 }));
 
 // Remonter son annonce en tête du fil, gratuitement une fois tous les 7 jours.
@@ -252,7 +267,8 @@ api.get('/listings/:id/similar', wrap(async (req, res) => {
 }));
 
 api.delete('/listings/:id', requireUser, wrap(async (req, res) => {
-  await q(`UPDATE listings SET status='deleted' WHERE id=$1 AND user_id=$2`, [Number(req.params.id), req.user.id]);
+  // L'annonce disparaît tout de suite ; elle et ses photos sont effacées pour de bon après 30 jours (temps de traiter un litige).
+  await q(`UPDATE listings SET status='deleted', deleted_at=now() WHERE id=$1 AND user_id=$2`, [Number(req.params.id), req.user.id]);
   res.json({ ok: true });
 }));
 
@@ -260,7 +276,7 @@ api.get('/listings/:id', wrap(async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isSafeInteger(id)) return res.sendStatus(404);
   const l = await one(`SELECT ${LISTING_COLS} ${favCol(req.user?.id)} FROM listings l JOIN users u ON u.id=l.user_id
-    WHERE l.id=$1 AND (l.status IN ('active','sold') OR l.user_id=$2)`, [id, req.user?.id || 0]);
+    WHERE l.id=$1 AND (l.status IN ('active','sold') OR l.user_id=$2 OR $3)`, [id, req.user?.id || 0, req.user?.role === 'admin']);
   if (!l) return res.sendStatus(404);
   if (req.user?.id !== l.user_id) {
     await q('UPDATE listings SET views=views+1 WHERE id=$1', [id]);
@@ -294,7 +310,7 @@ export async function searchListings(query, user) {
   if (req.query.exchange === '1') where.push('l.exchange');
   if (req.query.min) where.push(`l.price>=${add(Number(req.query.min) || 0)}`);
   if (req.query.max) where.push(`l.price<=${add(Number(req.query.max) || 0)}`);
-  if (req.query.mine === '1' && req.user) { where[0] = `l.status IN ('active','sold','hidden')`; where.push(`l.user_id=${add(req.user.id)}`); }
+  if (req.query.mine === '1' && req.user) { where[0] = `l.status IN ('active','sold','hidden','fix')`; where.push(`l.user_id=${add(req.user.id)}`); }
   for (const group of expandQuery(req.query.q)) {
     const ors = group.map((w) => `unaccent(lower(l.title || ' ' || l.description || ' ' || l.city)) LIKE '%' || unaccent(${add(w)}) || '%'`);
     where.push('(' + ors.join(' OR ') + ')');
@@ -329,7 +345,8 @@ api.get('/guess', limiter(120, 60), wrap(async (req, res) => {
   }
   const category = isCategory(req.query.category) ? req.query.category : parseQuery(title).category;
   if (!category) return res.json({});
-  const g = guessAttrs(category, title, title);
+  const desc = str(req.query.desc, 3000);
+  const g = guessAttrs(category, desc ? `${title}\n${desc}` : title, title);
   res.json({ category, sub: g.sub, attrs: g.attrs });
 }));
 
@@ -606,7 +623,7 @@ async function rjabInner(text, uiLang, user, pref, ctx) {
   if (intent === 'mine') {
     if (!uid) return needLogin;
     const rows = await many(`SELECT l.id, l.title, l.views, l.price, l.status, l.bumped_at, (SELECT count(*)::int FROM photos p WHERE p.listing_id=l.id) np,
-      (SELECT count(*)::int FROM favorites f WHERE f.listing_id=l.id) nfav FROM listings l WHERE l.user_id=$1 AND l.status IN ('active','hidden') ORDER BY l.bumped_at DESC LIMIT 10`, [uid]);
+      (SELECT count(*)::int FROM favorites f WHERE f.listing_id=l.id) nfav FROM listings l WHERE l.user_id=$1 AND l.status IN ('active','hidden','fix') ORDER BY l.bumped_at DESC LIMIT 10`, [uid]);
     if (!rows.length) return { reply: T('Tu n\'as pas encore d\'annonce. On en publie une ensemble ? Ça prend 2 minutes 😉', 'ما عندك حتى إعلان. نحطو واحد مع بعضنا؟ دقيقتين برك 😉', 'No ads yet. Shall we post one together? It takes 2 minutes 😉', 'Ma 3andek 7atta i3lan. Na7otou wa7ed m3a b3adhna ? D9i9tin bark 😉'), listings: [], links: [{ href: '/sell', label: T('Publier une annonce', 'نحط إعلان', 'Post an ad', 'Na7ot i3lan') }] };
     const tips = [];
     for (const l of rows) {
@@ -795,10 +812,10 @@ api.get('/conversations', requireUser, wrap(async (req, res) => {
   const rows = await many(`SELECT c.id, c.last_at, l.id AS listing_id, l.title, l.price,
       (SELECT p.id FROM photos p WHERE p.listing_id=l.id ORDER BY p.position LIMIT 1) AS photo,
       CASE WHEN c.buyer_id=$1 THEN s.display_name ELSE b.display_name END AS other_name,
-      (SELECT body FROM messages m WHERE m.conversation_id=c.id ORDER BY id DESC LIMIT 1) AS last_body,
+      (SELECT CASE WHEN deleted_at IS NULL THEN body ELSE '🚫' END FROM messages m WHERE m.conversation_id=c.id ORDER BY id DESC LIMIT 1) AS last_body,
       (SELECT count(*)::int FROM messages m WHERE m.conversation_id=c.id AND m.sender_id<>$1 AND m.read_at IS NULL) AS unread
     FROM conversations c JOIN listings l ON l.id=c.listing_id JOIN users s ON s.id=c.seller_id JOIN users b ON b.id=c.buyer_id
-    WHERE (c.buyer_id=$1 OR c.seller_id=$1) AND EXISTS(SELECT 1 FROM messages m WHERE m.conversation_id=c.id)
+    WHERE ((c.buyer_id=$1 AND NOT c.hidden_buyer) OR (c.seller_id=$1 AND NOT c.hidden_seller)) AND EXISTS(SELECT 1 FROM messages m WHERE m.conversation_id=c.id)
     ORDER BY c.last_at DESC LIMIT 100`, [req.user.id]);
   res.json({ conversations: rows });
 }));
@@ -824,8 +841,8 @@ api.get('/conversations/:id', requireUser, wrap(async (req, res) => {
   const c = await myConversation(req);
   if (!c) return res.sendStatus(404);
   const after = Number(req.query.after) || 0;
-  const msgs = await many(`SELECT id, body, created_at, sender_id=$2 AS mine FROM messages WHERE conversation_id=$1 AND id>$3 ORDER BY id LIMIT 200`, [c.id, req.user.id, after]);
-  for (const m of msgs) if (!m.mine && isRisky(m.body)) m.risky = true;
+  const msgs = await many(`SELECT id, body, created_at, sender_id=$2 AS mine, deleted_at IS NOT NULL AS deleted FROM messages WHERE conversation_id=$1 AND id>$3 ORDER BY id LIMIT 200`, [c.id, req.user.id, after]);
+  for (const m of msgs) if (!m.mine && !m.deleted && isRisky(m.body)) m.risky = true;
   await q('UPDATE messages SET read_at=now() WHERE conversation_id=$1 AND sender_id<>$2 AND read_at IS NULL', [c.id, req.user.id]);
   // L'acheteur peut noter le vendeur une fois qu'ils se sont vraiment écrit (chacun au moins un message).
   let canReview = false;
@@ -842,11 +859,30 @@ api.post('/conversations/:id/messages', requireUser, limiter(60, 5), wrap(async 
   if (!c) return res.sendStatus(404);
   const body = str(req.body.body, 2000);
   if (!body) return bad(res, 'empty');
+  if (rude(res, body)) return;
   const m = await one('INSERT INTO messages(conversation_id, sender_id, body) VALUES ($1,$2,$3) RETURNING id, body, created_at, true AS mine', [c.id, req.user.id, body]);
-  await q('UPDATE conversations SET last_at=now() WHERE id=$1', [c.id]);
+  await q('UPDATE conversations SET last_at=now(), hidden_buyer=FALSE, hidden_seller=FALSE WHERE id=$1', [c.id]);
   const other = c.buyer_id === req.user.id ? c.seller_id : c.buyer_id;
   notifyUser(other, { title: `${req.user.display_name} · ${c.title}`, body: body.slice(0, 120), url: `/c/${c.id}`, tag: `conv-${c.id}` }).catch(() => {});
   res.json({ message: m });
+}));
+
+// Effacer un de ses messages : le texte est supprimé pour de bon, les deux voient « Message supprimé ».
+api.delete('/conversations/:id/messages/:mid', requireUser, wrap(async (req, res) => {
+  const c = await myConversation(req);
+  if (!c) return res.sendStatus(404);
+  const m = await one(`UPDATE messages SET body='', deleted_at=now() WHERE id=$1 AND conversation_id=$2 AND sender_id=$3 RETURNING id`, [Number(req.params.mid) || 0, c.id, req.user.id]);
+  if (!m) return res.sendStatus(404);
+  res.json({ ok: true });
+}));
+// Supprimer une conversation de sa liste. Quand les deux l'ont supprimée, elle est effacée pour de bon.
+api.delete('/conversations/:id', requireUser, wrap(async (req, res) => {
+  const c = await myConversation(req);
+  if (!c) return res.sendStatus(404);
+  await q(`UPDATE conversations SET ${c.buyer_id === req.user.id ? 'hidden_buyer' : 'hidden_seller'}=TRUE WHERE id=$1`, [c.id]);
+  await q('UPDATE messages SET read_at=now() WHERE conversation_id=$1 AND sender_id<>$2 AND read_at IS NULL', [c.id, req.user.id]);
+  await q('DELETE FROM conversations WHERE id=$1 AND hidden_buyer AND hidden_seller', [c.id]);
+  res.json({ ok: true });
 }));
 
 // ---------- Avis ----------
@@ -907,14 +943,145 @@ api.delete('/admin/rjab/learned/:id', requireUser, requireAdmin, wrap(async (req
   res.json({ ok: true });
 }));
 
+// ---------- Administration (réservée aux comptes admin ; chaque action est journalisée) ----------
+const alog = (req, action, type, id, details) => q('INSERT INTO admin_log(admin_id, action, target_type, target_id, details) VALUES ($1,$2,$3,$4,$5)',
+  [req.user.id, action, type, id ?? null, details ? String(details).slice(0, 500) : null]);
+
+api.get('/admin/stats', requireUser, requireAdmin, wrap(async (_req, res) => {
+  const s = await one(`SELECT
+    (SELECT count(*)::int FROM users) users,
+    (SELECT count(*)::int FROM users WHERE created_at > now() - interval '7 days') users7,
+    (SELECT count(*)::int FROM users WHERE created_at > now() - interval '1 day') users1,
+    (SELECT count(DISTINCT user_id)::int FROM sessions WHERE created_at > now() - interval '7 days') active7,
+    (SELECT count(*)::int FROM listings WHERE status='active') listings,
+    (SELECT count(*)::int FROM listings WHERE created_at > now() - interval '7 days' AND status<>'deleted') listings7,
+    (SELECT count(*)::int FROM messages WHERE created_at > now() - interval '7 days') messages7,
+    (SELECT count(*)::int FROM reports WHERE status='open') reports,
+    (SELECT count(*)::int FROM users WHERE banned OR suspended_until > now()) blocked`);
+  const days = await many(`SELECT to_char(g.day, 'DD/MM') d,
+      (SELECT count(*)::int FROM users WHERE created_at::date = g.day::date) u,
+      (SELECT count(*)::int FROM listings WHERE created_at::date = g.day::date) l
+    FROM generate_series(current_date - 13, current_date, interval '1 day') g(day) ORDER BY g.day`);
+  res.json({ stats: s, days });
+}));
+
+const USER_COLS = `u.id, u.display_name, u.email, u.phone, u.governorate, u.role, u.banned, u.verified, u.suspended_until, u.mod_note, u.created_at,
+  (SELECT count(*)::int FROM listings l WHERE l.user_id=u.id AND l.status<>'deleted') listings,
+  (SELECT count(*)::int FROM reports r JOIN listings l ON l.id=r.listing_id WHERE l.user_id=u.id) reports,
+  (SELECT max(created_at) FROM sessions s WHERE s.user_id=u.id) last_login`;
+
+api.get('/admin/users', requireUser, requireAdmin, wrap(async (req, res) => {
+  const qs = str(req.query.q, 80);
+  const f = String(req.query.f || 'all');
+  const where = [], args = [];
+  if (qs) { args.push(`%${qs.toLowerCase()}%`); const n = Number(qs.replace(/^#/, '')); args.push(Number.isSafeInteger(n) ? n : 0);
+    where.push(`(lower(coalesce(u.display_name,'')) LIKE $1 OR lower(coalesce(u.email,'')) LIKE $1 OR coalesce(u.phone,'') LIKE $1 OR u.id=$2)`); }
+  if (f === 'blocked') where.push('(u.banned OR u.suspended_until > now())');
+  if (f === 'verified') where.push('u.verified');
+  if (f === 'admin') where.push(`u.role='admin'`);
+  if (f === 'reported') where.push(`EXISTS (SELECT 1 FROM reports r JOIN listings l ON l.id=r.listing_id WHERE l.user_id=u.id)`);
+  const page = Math.max(0, Number(req.query.page) || 0);
+  const rows = await many(`SELECT ${USER_COLS} FROM users u ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY u.created_at DESC LIMIT 51 OFFSET ${page * 50}`, args);
+  res.json({ users: rows.slice(0, 50), more: rows.length > 50 });
+}));
+
+api.get('/admin/users/:id', requireUser, requireAdmin, wrap(async (req, res) => {
+  const id = Number(req.params.id) || 0;
+  const user = await one(`SELECT ${USER_COLS}, (SELECT display_name FROM users i WHERE i.id=u.invited_by) invited_by_name FROM users u WHERE u.id=$1`, [id]);
+  if (!user) return res.sendStatus(404);
+  const [listings, reports, log] = await Promise.all([
+    many(`SELECT id, title, price, status, views, created_at FROM listings WHERE user_id=$1 ORDER BY created_at DESC LIMIT 100`, [id]),
+    many(`SELECT r.id, r.reason, r.status, r.created_at, l.id listing_id, l.title FROM reports r JOIN listings l ON l.id=r.listing_id WHERE l.user_id=$1 ORDER BY r.created_at DESC LIMIT 50`, [id]),
+    many(`SELECT g.action, g.details, g.created_at, a.display_name admin FROM admin_log g LEFT JOIN users a ON a.id=g.admin_id WHERE g.target_type='user' AND g.target_id=$1 ORDER BY g.created_at DESC LIMIT 30`, [id]),
+  ]);
+  res.json({ user, listings, reports, log });
+}));
+
+api.post('/admin/users/:id', requireUser, requireAdmin, wrap(async (req, res) => {
+  const id = Number(req.params.id) || 0;
+  const { action } = req.body;
+  const reason = str(req.body.reason, 300);
+  const u = await one('SELECT id, role FROM users WHERE id=$1', [id]);
+  if (!u) return res.sendStatus(404);
+  if (['ban', 'suspend'].includes(action) && (u.id === req.user.id || u.role === 'admin')) return bad(res, 'not_on_admin');
+  if (action === 'ban') {
+    await q('UPDATE users SET banned=TRUE, mod_note=$2 WHERE id=$1', [id, reason]);
+    await q(`UPDATE listings SET status='suspended' WHERE user_id=$1 AND status='active'`, [id]);
+    await q('DELETE FROM sessions WHERE user_id=$1', [id]);
+  } else if (action === 'unban') {
+    await q('UPDATE users SET banned=FALSE, suspended_until=NULL WHERE id=$1', [id]);
+    await q(`UPDATE listings SET status='active' WHERE user_id=$1 AND status='suspended'`, [id]);
+  } else if (action === 'suspend') {
+    const days = Math.min(365, Math.max(1, Number(req.body.days) || 7));
+    await q(`UPDATE users SET suspended_until=now() + make_interval(days => $2), mod_note=$3 WHERE id=$1`, [id, days, reason]);
+    await q('DELETE FROM sessions WHERE user_id=$1', [id]);
+  } else if (action === 'verify' || action === 'unverify') {
+    await q('UPDATE users SET verified=$2 WHERE id=$1', [id, action === 'verify']);
+  } else return bad(res, 'bad_action');
+  await alog(req, action, 'user', id, [action === 'suspend' ? `${Math.min(365, Math.max(1, Number(req.body.days) || 7))} j` : '', reason].filter(Boolean).join(' · '));
+  res.json({ ok: true });
+}));
+
 api.get('/admin/reports', requireUser, requireAdmin, wrap(async (_req, res) => {
-  res.json({ reports: await many(`SELECT r.id, r.reason, r.created_at, l.id AS listing_id, l.title, l.status
-    FROM reports r JOIN listings l ON l.id=r.listing_id WHERE r.status='open' ORDER BY r.created_at DESC LIMIT 200`) });
+  res.json({ reports: await many(`SELECT r.id, r.reason, r.created_at, l.id AS listing_id, l.title, l.status, l.user_id, u.display_name AS seller_name,
+      (SELECT count(*)::int FROM reports x WHERE x.listing_id=l.id AND x.status='open') n
+    FROM reports r JOIN listings l ON l.id=r.listing_id JOIN users u ON u.id=l.user_id WHERE r.status='open' ORDER BY r.created_at DESC LIMIT 200`) });
+}));
+api.get('/admin/listings', requireUser, requireAdmin, wrap(async (req, res) => {
+  const qs = str(req.query.q, 80).toLowerCase();
+  const st = ['active', 'fix', 'hidden', 'deleted', 'sold', 'suspended'].includes(req.query.st) ? req.query.st : null;
+  const args = [], where = [];
+  if (st) { args.push(st); where.push(`l.status=$${args.length}`); } else where.push(`l.status<>'deleted'`);
+  if (qs) { args.push(`%${qs}%`); const n = Number(qs.replace(/^#/, '')); args.push(Number.isSafeInteger(n) ? n : 0);
+    where.push(`(lower(l.title || ' ' || l.description) LIKE $${args.length - 1} OR l.id=$${args.length})`); }
+  res.json({ listings: await many(`SELECT l.id, l.title, l.price, l.status, l.mod_note, l.category, l.views, l.created_at, l.user_id, u.display_name seller_name,
+      length(l.description) desc_len, (SELECT count(*)::int FROM photos p WHERE p.listing_id=l.id) np,
+      (SELECT id FROM photos p WHERE p.listing_id=l.id ORDER BY position LIMIT 1) photo,
+      (SELECT count(*)::int FROM reports r WHERE r.listing_id=l.id AND r.status='open') reports
+    FROM listings l JOIN users u ON u.id=l.user_id WHERE ${where.join(' AND ')} ORDER BY l.created_at DESC LIMIT 100`, args) });
 }));
 api.post('/admin/listings/:id', requireUser, requireAdmin, wrap(async (req, res) => {
   const action = req.body.action;
-  if (!['hide', 'restore'].includes(action)) return bad(res, 'bad_action');
-  await q(`UPDATE listings SET status=$2 WHERE id=$1`, [Number(req.params.id), action === 'hide' ? 'hidden' : 'active']);
-  await q(`UPDATE reports SET status='done' WHERE listing_id=$1`, [Number(req.params.id)]);
+  const STATUS = { hide: 'hidden', restore: 'active', delete: 'deleted', fix: 'fix' };
+  if (!STATUS[action] && action !== 'dismiss') return bad(res, 'bad_action');
+  const id = Number(req.params.id) || 0;
+  const reason = str(req.body.reason, 500);
+  if (action === 'fix' && reason.length < 5) return bad(res, 'reason_needed');
+  const l = await one(`SELECT l.id, l.title, l.user_id, u.email, u.lang FROM listings l JOIN users u ON u.id=l.user_id WHERE l.id=$1`, [id]);
+  if (!l) return res.sendStatus(404);
+  if (STATUS[action]) await q(`UPDATE listings SET status=$2, mod_note=$3, deleted_at=CASE WHEN $2='deleted' THEN now() END WHERE id=$1`, [id, STATUS[action], action === 'restore' ? null : reason || null]);
+  await q(`UPDATE reports SET status='done' WHERE listing_id=$1 AND status='open'`, [id]);
+  await alog(req, action, 'listing', id, reason);
+  // On prévient le vendeur (notification + e-mail) quand on touche à son annonce.
+  const MSG = {
+    fix: [`Ton annonce « ${l.title} » est à corriger`, `L'équipe Soukna te demande une petite correction : ${reason}\nTon annonce est en pause. Corrige-la ici, elle reviendra en ligne tout de suite :`],
+    hide: [`Ton annonce « ${l.title} » a été masquée`, `Elle ne respecte pas les règles de Soukna${reason ? ' : ' + reason : '.'}\nTu peux répondre à ce message si tu penses que c'est une erreur.`],
+    delete: [`Ton annonce « ${l.title} » a été retirée`, `Elle ne respecte pas les règles de Soukna${reason ? ' : ' + reason : '.'}`],
+  }[action];
+  if (MSG) {
+    const url = action === 'fix' ? `/sell?edit=${id}` : '/me';
+    notifyUser(l.user_id, { title: MSG[0], body: reason || MSG[1].split('\n')[0], url, tag: `mod-${id}` }).catch(() => {});
+    if (l.email && process.env.NODE_ENV !== 'test') sendMail(l.email, `Soukna : ${MSG[0]}`, `Ahla,\n\n${MSG[1]}${action === 'fix' ? `\n${process.env.PUBLIC_URL || 'https://soukna-h19h.onrender.com'}${url}` : ''}\n\nL'équipe Soukna`).catch(() => {});
+  }
   res.json({ ok: true });
+}));
+api.get('/admin/words', requireUser, requireAdmin, wrap(async (_req, res) => res.json({ words: customWords() })));
+api.post('/admin/words', requireUser, requireAdmin, wrap(async (req, res) => {
+  const w = str(req.body.word, 40).toLowerCase();
+  if (w.length < 2) return bad(res, 'bad_word');
+  if (req.body.remove) await delBadWord(w); else await addBadWord(w);
+  await alog(req, req.body.remove ? 'word_del' : 'word_add', 'word', null, w);
+  res.json({ words: customWords() });
+}));
+// Dernières photos publiées, pour un coup d'œil rapide (modération des images sans IA payante).
+api.get('/admin/photos', requireUser, requireAdmin, wrap(async (req, res) => {
+  const before = Number(req.query.before) || 0;
+  res.json({ photos: await many(`SELECT p.id, p.listing_id, l.title, l.status FROM photos p JOIN listings l ON l.id=p.listing_id
+    WHERE l.status IN ('active','fix','hidden') ${before ? 'AND p.id < $1' : 'AND $1=0'} ORDER BY p.id DESC LIMIT 60`, [before]) });
+}));
+api.get('/admin/log', requireUser, requireAdmin, wrap(async (_req, res) => {
+  res.json({ log: await many(`SELECT g.id, g.action, g.target_type, g.target_id, g.details, g.created_at, a.display_name admin,
+      CASE WHEN g.target_type='user' THEN (SELECT coalesce(display_name, '#' || id) FROM users WHERE id=g.target_id)
+           WHEN g.target_type='listing' THEN (SELECT title FROM listings WHERE id=g.target_id) END target
+    FROM admin_log g LEFT JOIN users a ON a.id=g.admin_id ORDER BY g.created_at DESC LIMIT 100`) });
 }));

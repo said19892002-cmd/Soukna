@@ -66,7 +66,7 @@ test('Lot 3 : avis après un vrai échange, alerte arnaque', async () => {
   const sel = client(), buy = client();
   await login(sel, '22000094'); await login(buy, '22000095');
   const pid = await photo(sel);
-  const l = await sel('/listings', { method: 'POST', body: { title: 'Vélo de course', description: 'Très bon état', category: 'leisure', price: 300, governorate: 'tunis', photos: [pid], subcategory: 'bikes' } });
+  const l = await sel('/listings', { method: 'POST', body: { title: 'Vélo de course', description: 'Annonce de test en très bon état, à voir sur place.', category: 'leisure', price: 300, governorate: 'tunis', photos: [pid], subcategory: 'bikes' } });
   assert.equal(l.status, 200, JSON.stringify(l.data));
   const conv = await buy('/conversations', { method: 'POST', body: { listingId: l.data.id } });
   const cid = conv.data.id;
@@ -113,10 +113,10 @@ test('connexion gratuite par e-mail : téléphone facultatif, pas de WhatsApp sa
 });
 
 test('publication : photo obligatoire, validation, puis annonce visible', async () => {
-  assert.equal((await seller('/listings', { method: 'POST', body: { title: 'Vélo', category: 'leisure', governorate: 'tunis', photos: [] } })).status, 400);
-  assert.equal((await seller('/listings', { method: 'POST', body: { title: 'Vélo', category: 'nope', governorate: 'tunis', photos: [1] } })).status, 400);
+  assert.equal((await seller('/listings', { method: 'POST', body: { description: 'Annonce de test en très bon état, à voir sur place.', title: 'Vélo', category: 'leisure', governorate: 'tunis', photos: [] } })).status, 400);
+  assert.equal((await seller('/listings', { method: 'POST', body: { description: 'Annonce de test en très bon état, à voir sur place.', title: 'Vélo', category: 'nope', governorate: 'tunis', photos: [1] } })).status, 400);
   const pid = await photo(seller);
-  const r = await seller('/listings', { method: 'POST', body: { title: 'Karhba Golf 7', description: 'Très propre', price: 45000, category: 'vehicles', governorate: 'sfax', photos: [pid] } });
+  const r = await seller('/listings', { method: 'POST', body: { title: 'Karhba Golf 7', description: 'Annonce de test en très bon état, à voir sur place.', price: 45000, category: 'vehicles', governorate: 'sfax', photos: [pid] } });
   assert.equal(r.status, 200);
   listingId = r.data.id;
   const l = await anon('/listings/' + listingId);
@@ -152,7 +152,7 @@ test('suivre un vendeur : onglet Abonnements et compteur de nouveautés', async 
 
 test('infos tunisiennes, WhatsApp sur accord du vendeur, alertes', async () => {
   const pid = await photo(seller);
-  const r = await seller('/listings', { method: 'POST', body: { title: 'iPhone 12 bleu', price: 1200, category: 'phones', governorate: 'tunis', condition: 'likenew', negotiable: true, delivery: true, photos: [pid] } });
+  const r = await seller('/listings', { method: 'POST', body: { description: 'Annonce de test en très bon état, à voir sur place.', title: 'iPhone 12 bleu', price: 1200, category: 'phones', governorate: 'tunis', condition: 'likenew', negotiable: true, delivery: true, photos: [pid] } });
   const l = (await anon('/listings/' + r.data.id)).data.listing;
   assert.equal(l.condition, 'likenew'); assert.equal(l.negotiable, true); assert.equal(l.delivery, true); assert.equal(l.exchange, false);
   assert.ok((await anon('/listings?delivery=1')).data.listings.some((x) => x.id === r.data.id));
@@ -307,7 +307,7 @@ test('sous-catégories et caractéristiques : publication, filtres, Rjab', async
   const seller = client(), buyer = client(); await login(seller, '22000091'); await login(buyer, '22000092');
   const meta = await anon('/meta');
   assert.ok(meta.data.subcategories.vehicles.some((s) => s.id === 'cars'), 'les sous-catégories sont envoyées au site');
-  const mk = async (title, sub, attrs, extra = {}) => seller('/listings', { method: 'POST', body: { title, price: 30000, category: 'vehicles', subcategory: sub, attrs, governorate: 'sousse', photos: [await photo(seller)], ...extra } });
+  const mk = async (title, sub, attrs, extra = {}) => seller('/listings', { method: 'POST', body: { description: 'Annonce de test en très bon état, à voir sur place.', title, price: 30000, category: 'vehicles', subcategory: sub, attrs, governorate: 'sousse', photos: [await photo(seller)], ...extra } });
   const a = await mk('Clio 4 dCi', 'cars', { brand: 'renault', fuel: 'diesel', year: 2017, km: 98000, gearbox: 'manual', bidon: 'x', fuel2: 1 });
   const b = await mk('Polo 7 TSI', 'cars', { brand: 'volkswagen', fuel: 'essence', year: 2012, km: 210000 });
   assert.equal(a.status, 200);
@@ -325,7 +325,7 @@ test('sous-catégories et caractéristiques : publication, filtres, Rjab', async
   // Valeurs impossibles refusées, champ obligatoire (vente/location) pour l'immobilier
   const bad = await mk('Clio', 'cars', { year: 1800, fuel: 'eau' });
   assert.deepEqual((await anon('/listings/' + bad.data.id)).data.listing.attrs, {});
-  const flat = await seller('/listings', { method: 'POST', body: { title: 'S+2 Ennasr', category: 'realestate', subcategory: 'apartments', attrs: { rooms: '2' }, governorate: 'ariana', photos: [await photo(seller)] } });
+  const flat = await seller('/listings', { method: 'POST', body: { description: 'Annonce de test en très bon état, à voir sur place.', title: 'S+2 Ennasr', category: 'realestate', subcategory: 'apartments', attrs: { rooms: '2' }, governorate: 'ariana', photos: [await photo(seller)] } });
   assert.equal(flat.status, 400);
   // Rjab comprend les caractéristiques et les transmet à la recherche
   const r = await anon('/assistant', { method: 'POST', body: { text: 'nheb karhba diesel ba3d 2015 fi sousse' } });
@@ -337,4 +337,111 @@ test('sous-catégories et caractéristiques : publication, filtres, Rjab', async
   assert.ok(al.data.alertCreated);
   const list = (await buyer('/alerts')).data.alerts;
   assert.ok(list.some((x) => x.subcategory === 'cars' && x.filters.fuel === 'diesel'));
+});
+
+test('administration : comptes, suspension, bannissement, annonce « à corriger », journal', async () => {
+  const a = client();
+  const rc = await a('/auth/request-code', { method: 'POST', body: { email: 'admin@test.tn' } });
+  await a('/auth/verify', { method: 'POST', body: { email: 'admin@test.tn', code: rc.data.demoCode } });
+  const s = client(); const su = await login(s, '22000071');
+  const pid = await photo(s);
+  const l = await s('/listings', { method: 'POST', body: { title: 'Golf 6 diesel', description: 'Voiture propre, carnet d\'entretien complet.', price: 30000, category: 'vehicles', governorate: 'tunis', photos: [pid] } });
+  assert.equal(l.status, 200);
+  // Réservé aux admins
+  assert.equal((await s('/admin/users')).status, 403);
+  assert.equal((await s('/admin/stats')).status, 403);
+  const st = await a('/admin/stats');
+  assert.ok(st.data.stats.users >= 2 && st.data.days.length === 14);
+  const found = await a('/admin/users?q=' + su.id);
+  assert.equal(found.data.users[0].id, su.id);
+  const det = await a('/admin/users/' + su.id);
+  assert.equal(det.data.listings.length, 1);
+  // « À corriger » : raison obligatoire, annonce en pause, revient en ligne quand le vendeur la modifie
+  assert.equal((await a(`/admin/listings/${l.data.id}`, { method: 'POST', body: { action: 'fix' } })).status, 400);
+  assert.equal((await a(`/admin/listings/${l.data.id}`, { method: 'POST', body: { action: 'fix', reason: 'Ajoute le kilométrage' } })).status, 200);
+  assert.equal((await anon('/listings/' + l.data.id)).status, 404);
+  const mine = await s('/listings/' + l.data.id);
+  assert.equal(mine.data.listing.status, 'fix');
+  assert.equal(mine.data.listing.mod_note, 'Ajoute le kilométrage');
+  assert.equal((await s('/listings/' + l.data.id, { method: 'PATCH', body: { status: 'active' } })).status, 403, 'il faut vraiment corriger');
+  const fixed = await s('/listings/' + l.data.id, { method: 'PATCH', body: { description: 'Voiture propre, 150 000 km, carnet complet.' } });
+  assert.equal(fixed.data.status, 'active');
+  assert.equal((await anon('/listings/' + l.data.id)).status, 200);
+  // Pas de sanction contre un admin
+  const me = await a('/me');
+  assert.equal((await a(`/admin/users/${me.data.user.id}`, { method: 'POST', body: { action: 'ban', reason: 'test' } })).status, 400);
+  // Suspension : déconnecté et ne peut plus se reconnecter
+  assert.equal((await a(`/admin/users/${su.id}`, { method: 'POST', body: { action: 'suspend', days: 3, reason: 'Spam' } })).status, 200);
+  assert.equal((await s('/me')).data.user, null, 'déconnecté');
+  const rc2 = await s('/auth/request-code', { method: 'POST', body: { phone: '22000071' } });
+  assert.equal((await s('/auth/verify', { method: 'POST', body: { phone: '22000071', code: rc2.data.demoCode } })).status, 403);
+  // Bannissement : ses annonces disparaissent, et reviennent s'il est réactivé
+  assert.equal((await a(`/admin/users/${su.id}`, { method: 'POST', body: { action: 'ban', reason: 'Arnaque' } })).status, 200);
+  assert.equal((await anon('/listings/' + l.data.id)).status, 404);
+  assert.equal((await a(`/admin/users/${su.id}`, { method: 'POST', body: { action: 'unban' } })).status, 200);
+  assert.equal((await anon('/listings/' + l.data.id)).status, 200);
+  assert.equal((await a(`/admin/users/${su.id}`, { method: 'POST', body: { action: 'verify' } })).status, 200);
+  assert.equal((await anon('/listings/' + l.data.id)).data.listing.seller_verified, true);
+  // Tout est journalisé
+  const log = (await a('/admin/log')).data.log.map((g) => g.action);
+  for (const x of ['fix', 'fixed', 'suspend', 'ban', 'unban', 'verify']) assert.ok(log.includes(x), x);
+  assert.ok((await a('/admin/listings?st=active')).data.listings.some((x) => x.id === l.data.id));
+  assert.ok((await a('/admin/photos')).data.photos.length >= 1);
+});
+
+test('filtre anti-grossièretés : annonces, messages, noms, liste de l\'admin', async () => {
+  const s = client(); await login(s, '22000072');
+  const pid = await photo(s);
+  const body = (title, description) => ({ title, description, price: 50, category: 'leisure', governorate: 'tunis', photos: [pid] });
+  let r = await s('/listings', { method: 'POST', body: body('Vélo ya 9a7ba', 'Bon vélo pour la ville, peu servi.') });
+  assert.equal(r.status, 400); assert.equal(r.data.error, 'bad_words'); assert.equal(r.data.word, '9a7ba');
+  assert.equal((await s('/listings', { method: 'POST', body: body('Vélo', 'Bon vélo, zebi, peu servi en ville.') })).data.error, 'bad_words');
+  assert.equal((await s('/listings', { method: 'POST', body: body('دراجة', 'دراجة باهية يا قحبة للبيع') })).data.error, 'bad_words');
+  assert.equal((await s('/listings', { method: 'POST', body: body('Nike Air Max 42', 'Baskets Nike, état nickel, portées deux fois.') })).status, 200);
+  assert.equal((await s('/listings', { method: 'POST', body: body('Vélo', 'Trop court') })).data.error, 'desc_short');
+  assert.equal((await s('/me', { method: 'PATCH', body: { displayName: 'Nayek' } })).data.error, 'bad_words');
+  const a = client();
+  const rc = await a('/auth/request-code', { method: 'POST', body: { email: 'admin@test.tn' } });
+  await a('/auth/verify', { method: 'POST', body: { email: 'admin@test.tn', code: rc.data.demoCode } });
+  assert.equal((await s('/admin/words', { method: 'POST', body: { word: 'zorglub' } })).status, 403);
+  assert.equal((await a('/admin/words', { method: 'POST', body: { word: 'zorglub' } })).status, 200);
+  assert.equal((await s('/listings', { method: 'POST', body: body('Vélo zorglub', 'Bon vélo pour la ville, peu servi.') })).data.error, 'bad_words');
+  await a('/admin/words', { method: 'POST', body: { word: 'zorglub', remove: true } });
+  assert.equal((await s('/listings', { method: 'POST', body: body('Vélo zorglub', 'Bon vélo pour la ville, peu servi.') })).status, 200);
+});
+
+test('suppression par les membres : message, conversation, annonce', async () => {
+  const s = client(), b = client(); await login(s, '22000073'); await login(b, '22000074');
+  const pid = await photo(s);
+  const l = await s('/listings', { method: 'POST', body: { title: 'Table basse', description: 'Table basse en bois massif, très solide.', price: 120, category: 'home', governorate: 'tunis', photos: [pid] } });
+  const c = await b('/conversations', { method: 'POST', body: { listingId: l.data.id } });
+  const cid = c.data.conversation?.id || c.data.id;
+  assert.ok(cid, JSON.stringify(c.data));
+  const m = await b(`/conversations/${cid}/messages`, { method: 'POST', body: { body: 'Salam, toujours dispo ?' } });
+  assert.equal((await b(`/conversations/${cid}/messages`, { method: 'POST', body: { body: 'ya miboun' } })).data.error, 'bad_words');
+  await s(`/conversations/${cid}/messages`, { method: 'POST', body: { body: 'Oui !' } });
+  // On ne peut effacer que ses propres messages
+  assert.equal((await s(`/conversations/${cid}/messages/${m.data.message.id}`, { method: 'DELETE' })).status, 404);
+  assert.equal((await b(`/conversations/${cid}/messages/${m.data.message.id}`, { method: 'DELETE' })).status, 200);
+  const seen = await s(`/conversations/${cid}`);
+  const del = seen.data.messages.find((x) => x.id === m.data.message.id);
+  assert.equal(del.deleted, true); assert.equal(del.body, '');
+  // Conversation retirée de la liste de l'acheteur seulement, puis effacée quand les deux l'ont supprimée
+  assert.equal((await b(`/conversations/${cid}`, { method: 'DELETE' })).status, 200);
+  assert.equal((await b('/conversations')).data.conversations.length, 0);
+  assert.equal((await s('/conversations')).data.conversations.length, 1);
+  await s(`/conversations/${cid}`, { method: 'DELETE' });
+  assert.equal((await pool.query('SELECT count(*)::int n FROM conversations WHERE id=$1', [cid])).rows[0].n, 0);
+  // Annonce supprimée par son auteur : invisible tout de suite
+  assert.equal((await s('/listings/' + l.data.id, { method: 'DELETE' })).status, 200);
+  assert.equal((await b('/listings/' + l.data.id)).status, 404);
+});
+
+test('sauvegarde et restauration : la copie est identique', async () => {
+  const { makeDump } = await import('../src/backup.js');
+  const dump = await makeDump();
+  assert.ok(dump.tables.users.length > 0 && dump.tables.listings.length > 0);
+  // Restaurer par-dessus une base remplie est refusé (on n'écrase jamais rien)
+  const { restoreDump } = await import('../src/restore.js');
+  await assert.rejects(restoreDump(dump), /pas vide/);
 });

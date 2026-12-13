@@ -64,7 +64,7 @@ async function api(path, opts = {}) {
   let res;
   try { res = await fetch('/api' + path, init); } catch { toast(t('offline')); throw new Error('offline'); }
   const data = res.headers.get('content-type')?.includes('json') ? await res.json() : {};
-  if (!res.ok) { const e = new Error(data.error || 'http_' + res.status); e.status = res.status; e.code = data.error; throw e; }
+  if (!res.ok) { const e = new Error(data.error || 'http_' + res.status); e.status = res.status; e.code = data.error; e.data = data; throw e; }
   return data;
 }
 
@@ -422,7 +422,7 @@ const actions = {
 function cardTpl(l, extra = '') {
   return html`<a class="card" href="/annonce/${l.id}">
     <img src="${l.photos[0] ? photo(l.photos[0], 'thumb') : ''}" alt="" loading="lazy">
-    ${l.status === 'sold' ? html`<span class="tag">${t('sold')}</span>` : l.status === 'hidden' ? html`<span class="tag">${t('hidden')}</span>` : ''}
+    ${l.status === 'sold' ? html`<span class="tag">${t('sold')}</span>` : l.status === 'hidden' ? html`<span class="tag">${t('hidden')}</span>` : l.status === 'fix' ? html`<span class="tag warn">${t('toFix')}</span>` : ''}
     <div class="ct"><b>${fmtPrice(l.price)}${l.negotiable ? html` <small class="neg">${t('negShort')}</small>` : ''}</b><span>${l.title}</span>${attrSummary(l) ? html`<span class="attrs">${attrSummary(l)}</span>` : ''}<span>${[l.city, govName(l.governorate)].filter(Boolean).join(', ')}</span>
     ${l.delivery || l.exchange ? html`<span class="badges">${l.delivery ? html`<i>${t('deliveryShort')}</i>` : ''}${l.exchange ? html`<i>${t('exchangeShort')}</i>` : ''}</span>` : ''}</div>${raw(extra)}</a>`;
 }
@@ -595,6 +595,7 @@ route(/^\/annonce\/(\d+)/, async (app, m) => {
     ...(l.governorate ? [[govName(l.governorate), `/search?category=${l.category}${l.subcategory ? '&sub=' + l.subcategory : ''}&governorate=${l.governorate}`]] : [])];
   mount(app, html`<div class="page detail">
     <div class="topbar"><button data-back aria-label="${t('back')}">${icon('back', 'flip')}</button></div>
+    ${l.is_mine && l.status === 'fix' ? html`<div class="fixnote"><b>${t('fixBanner')}</b> ${l.mod_note || ''}<a class="btn small" href="/sell?edit=${l.id}">✏️ ${t('fixNow')}</a></div>` : ''}
     <nav class="crumbs" aria-label="breadcrumb">${crumbs.map(([n, h], i) => html`${i ? html`<span aria-hidden="true">›</span>` : ''}<a href="${h}">${n}</a>`)}</nav>
     <div class="d-main">
       <div class="gallery" id="gal">${l.photos.map((p) => html`<img src="${photo(p)}" alt="${l.title}">`)}</div>
@@ -615,7 +616,7 @@ route(/^\/annonce\/(\d+)/, async (app, m) => {
       </div>
       <div class="bb-actions">
     <div class="seller"><div class="avatar">${(l.seller_name || '?')[0].toUpperCase()}</div>
-      <div><b>${l.seller_name || t('seller')}</b> <span class="verified">✓ ${t('verified')}</span>${l.seller_reviews >= 3 && l.seller_rating >= 4.5 ? html` <span class="trusted">🏅 ${t('trusted')}</span>` : ''}${l.seller_reviews ? html`<div class="rating"><button type="button" class="linkbtn" id="seerev">★ ${String(l.seller_rating).replace('.', ',')} · ${l.seller_reviews} ${t('reviewsWord')}</button></div>` : ''}<div class="mut">${t('memberSince')} ${fmtDate(l.seller_since)}${l.seller_count > 1 ? ` · ${l.seller_count} ${t('listingsWord')}` : ''}</div></div></div>
+      <div><b>${l.seller_name || t('seller')}</b> <span class="verified">✓ ${t('verified')}</span>${l.seller_verified ? html` <span class="trusted blue">☑️ ${t('soukVerified')}</span>` : ''}${l.seller_reviews >= 3 && l.seller_rating >= 4.5 ? html` <span class="trusted">🏅 ${t('trusted')}</span>` : ''}${l.seller_reviews ? html`<div class="rating"><button type="button" class="linkbtn" id="seerev">★ ${String(l.seller_rating).replace('.', ',')} · ${l.seller_reviews} ${t('reviewsWord')}</button></div>` : ''}<div class="mut">${t('memberSince')} ${fmtDate(l.seller_since)}${l.seller_count > 1 ? ` · ${l.seller_count} ${t('listingsWord')}` : ''}</div></div></div>
     ${l.is_mine ? html`
       <div class="safety">${l.views || 0} ${t('views')} · ${t('shareTip')}</div>
 <div class="sharebar"><span>${t('shareOn')}</span><button type="button" class="sb wa" data-act="shareWa">WhatsApp</button><button type="button" class="sb fb" data-act="shareFb">Facebook</button><button type="button" class="sb" data-act="copyLink">🔗 ${t('copyLink')}</button></div>
@@ -739,7 +740,7 @@ ${u.hasPhone ? html`<div class="toggle"><div><b>${t('whatsappSetting')}</b><p cl
       const r = await api('/me', { method: 'PATCH', body: { displayName: $('#dn').value, governorate: $('#gv').value } });
       state.user = r.user; toast(t('saved'));
       if (params.get('next')) go(params.get('next')); else if (firstTime) render();
-    } catch { $('#pe').textContent = t('errorGeneric'); }
+    } catch (err) { $('#pe').textContent = err.code === 'bad_words' ? t('badWords').replace('%s', err.data?.word || '') : t('errorGeneric'); }
   };
   if (firstTime) return;
   const inv = location.origin + '/?ref=' + u.id;
@@ -769,7 +770,8 @@ ${u.hasPhone ? html`<div class="toggle"><div><b>${t('whatsappSetting')}</b><p cl
   const { listings } = await api('/listings?mine=1');
   const mine = $('#mine');
   mount(mine, listings.length ? html`<div class="grid">${listings.map((l) => html`<div>${cardTpl(l)}
-      <div class="row" style="margin-top:6px">${l.status !== 'hidden' ? html`<button class="btn ghost small" data-st="${l.id}" data-to="${l.status === 'sold' ? 'active' : 'sold'}">${l.status === 'sold' ? t('markActive') : t('markSold')}</button>` : ''}
+      ${l.status === 'fix' ? html`<div class="fixnote"><b>${t('fixBanner')}</b> ${l.mod_note || ''}<a class="btn small" href="/sell?edit=${l.id}">✏️ ${t('fixNow')}</a></div>` : ''}
+      <div class="row" style="margin-top:6px">${!['hidden', 'fix'].includes(l.status) ? html`<button class="btn ghost small" data-st="${l.id}" data-to="${l.status === 'sold' ? 'active' : 'sold'}">${l.status === 'sold' ? t('markActive') : t('markSold')}</button>` : ''}
       <button class="btn ghost small" data-del="${l.id}">${t('delete')}</button></div></div>`)}</div>` : html`<p class="mut">${t('noListings')}</p>`);
   mine.querySelectorAll('[data-st]').forEach((b) => b.onclick = async () => { await api('/listings/' + b.dataset.st, { method: 'PATCH', body: { status: b.dataset.to } }); render(); });
   mine.querySelectorAll('[data-del]').forEach((b) => b.onclick = async () => { if (!confirm(t('confirmDelete'))) return; await api('/listings/' + b.dataset.del, { method: 'DELETE' }); render(); });
@@ -879,7 +881,8 @@ route(/^\/sell$/, async (app, _m, params) => {
       let gt; const guess = async () => {
         const title = $('#ti')?.value.trim(); const box = $('#guess'); if (!box) return;
         if (!title || title.length < 4) { box.innerHTML = ''; return; }
-        let g; try { g = await api('/guess?title=' + encodeURIComponent(title) + (d.category ? '&category=' + d.category : '')); } catch { return; }
+        const desc = ($('#de')?.value || '').slice(0, 1500);
+        let g; try { g = await api('/guess?title=' + encodeURIComponent(title) + (d.category ? '&category=' + d.category : '') + (desc ? '&desc=' + encodeURIComponent(desc) : '')); } catch { return; }
         if (!g.category) { box.innerHTML = ''; return; }
         const sameCat = g.category === d.category;
         const sub = g.sub && (!sameCat || !d.subcategory || d.subcategory === g.sub) ? g.sub : null;
@@ -901,6 +904,7 @@ route(/^\/sell$/, async (app, _m, params) => {
         };
       };
       $('#ti').oninput = () => { clearTimeout(gt); gt = setTimeout(guess, 500); };
+      $('#de').oninput = () => { clearTimeout(gt); gt = setTimeout(guess, 900); };
       if (d.title) guess();
       $('#bk').onclick = () => { save(); step = 1; draw(); };
       $('#nx').onclick = () => {
@@ -910,10 +914,11 @@ route(/^\/sell$/, async (app, _m, params) => {
         if (subsOf(d.category).length && !d.subcategory) return ($('#er').textContent = t('needSub'));
         const miss = fieldsOf(d.category, d.subcategory).find((x) => x.required && (d.attrs[x.id] == null || d.attrs[x.id] === ''));
         if (miss) return ($('#er').textContent = t('needField') + ' ' + miss[state.lang]);
+        if (d.description.trim().length < 20) return ($('#er').textContent = t('needDesc'));
         step = 3; draw();
       };
     } else {
-      mount(app, html`<div class="page">${stepsBar()}<h1>${t('whereStep')}</h1>
+      mount(app, html`<div class="page">${stepsBar()}${d.status === 'fix' && d.mod_note ? html`<div class="fixnote"><b>${t('fixBanner')}</b> ${d.mod_note}</div>` : ''}<div id="rcheck"></div><h1>${t('whereStep')}</h1>
         <label for="pr">${t('price')}</label><input id="pr" type="number" inputmode="numeric" min="0" placeholder="${t('pricePh')}" value="${d.price}">
         <label for="go">${t('governorate')}</label><select id="go"><option value=""></option>
           ${state.meta.governorates.map((g) => html`<option value="${g.id}" ${raw(d.governorate === g.id ? 'selected' : '')}>${g[state.lang]}</option>`)}</select>
@@ -924,6 +929,7 @@ route(/^\/sell$/, async (app, _m, params) => {
         <div class="err" id="er"></div><div class="row"><button class="btn ghost" id="bk">${t('back')}</button><button class="btn" id="pub">${editId ? t('save') : t('publish')}</button></div></div>`);
       const save = () => { d.price = $('#pr').value; d.governorate = $('#go').value; d.city = $('#ci').value; d.negotiable = $('#fneg').checked; d.exchange = $('#fexc').checked; d.delivery = $('#fdel').checked; };
       $('#bk').onclick = () => { save(); step = 2; draw(); };
+      rjabCheck();
       $('#pub').onclick = async (e) => {
         save();
         if (!d.governorate) return ($('#er').textContent = t('needGov'));
@@ -931,11 +937,48 @@ route(/^\/sell$/, async (app, _m, params) => {
         const body = { subcategory: d.subcategory || null, attrs: d.attrs, condition: d.condition, negotiable: d.negotiable, exchange: d.exchange, delivery: d.delivery, title: d.title, description: d.description, category: d.category, price: d.price === '' ? null : Math.round(Number(d.price)), governorate: d.governorate, city: d.city, photos: d.photos };
         try {
           const id = editId ? (await api('/listings/' + editId, { method: 'PATCH', body }), editId) : (await api('/listings', { method: 'POST', body })).id;
-          toast(editId ? t('saved') : t('published')); go('/annonce/' + id);
-        } catch { e.target.disabled = false; $('#er').textContent = t('errorGeneric'); }
+          toast(editId ? (d.status === 'fix' ? t('fixedBack') : t('saved')) : t('published')); go('/annonce/' + id);
+        } catch (err) {
+          e.target.disabled = false;
+          $('#er').textContent = err.code === 'bad_words' ? t('badWords').replace('%s', err.data?.word || '') : err.code === 'desc_short' ? t('needDesc') : err.code === 'photo_needed' ? t('needPhoto') : t('errorGeneric');
+        }
       };
     }
   };
+  // 3am Rjab relit l'annonce avant publication : il propose ce qu'il a trouvé dans le texte (ajouté si le vendeur dit oui)
+  // et rappelle ce qui manque pour vendre plus vite. Rien n'est imposé, sauf les champs obligatoires déjà vérifiés.
+  let rjabSkip = false;
+  async function rjabCheck() {
+    const box = $('#rcheck'); if (!box || !d.category) return;
+    const fields = fieldsOf(d.category, d.subcategory);
+    const empty = (id) => d.attrs[id] == null || d.attrs[id] === '' || (Array.isArray(d.attrs[id]) && !d.attrs[id].length);
+    let found = [];
+    if (!rjabSkip && d.subcategory) {
+      try {
+        const g = await api('/guess?title=' + encodeURIComponent(d.title) + '&category=' + d.category + '&desc=' + encodeURIComponent(d.description.slice(0, 1500)));
+        found = Object.entries(g.attrs || {}).filter(([k, v]) => v != null && v !== '' && empty(k) && fields.some((f) => f.id === k));
+      } catch { /* hors ligne : pas grave */ }
+    }
+    const missing = fields.filter((f) => f.filter && empty(f.id) && !found.some(([k]) => k === f.id)).slice(0, 4);
+    const tips = [];
+    if (d.photos.length < 3) tips.push(t('tipPhotos'));
+    if (d.price === '' || d.price == null) tips.push(t('tipPrice'));
+    if (d.description.trim().length < 60) tips.push(t('tipDesc'));
+    if (!['jobs', 'realestate'].includes(d.category) && !d.condition) tips.push(t('tipCond'));
+    const checks = [d.photos.length >= 3, d.price !== '' && d.price != null, d.description.trim().length >= 60, ...fields.filter((f) => f.filter).map((f) => !empty(f.id))];
+    const score = Math.round(checks.filter(Boolean).length / checks.length * 100);
+    if (!found.length && !missing.length && !tips.length) { mount(box, html`<div class="rjabcheck ok"><img src="/icons/rjab.webp" alt=""><div><b>${t('rjabAllGood')}</b></div></div>`); return; }
+    mount(box, html`<div class="rjabcheck"><img src="/icons/rjab.webp" alt=""><div><b>${t('rjabCheck')}</b> <span class="mut">· ${t('scoreLabel')} ${score} %</span>
+      <div class="meter"><i style="width:${score}%"></i></div>
+      ${found.length ? html`<p>${t('rjabFound')} <b>${found.map(([k, v]) => { const f = fields.find((x) => x.id === k); return `${f[state.lang]} : ${attrValue(f, v)}`; }).join(' · ')}</b>. ${t('rjabAddQ')}</p>
+        <div class="row"><button type="button" class="btn small" id="rjy">${t('yesAdd')}</button><button type="button" class="btn ghost small" id="rjn">${t('noThanks')}</button></div>` : ''}
+      ${missing.length ? html`<p>${t('rjabMissing')} <b>${missing.map((f) => f[state.lang]).join(', ')}</b> <button type="button" class="linkbtn" id="rjc">${t('complete')}</button></p>` : ''}
+      ${tips.length ? html`<ul>${tips.map((x) => html`<li>${x}</li>`)}</ul>` : ''}</div></div>`);
+    const keep = () => { d.price = $('#pr').value; d.governorate = $('#go').value; d.city = $('#ci').value; d.negotiable = $('#fneg').checked; d.exchange = $('#fexc').checked; d.delivery = $('#fdel').checked; };
+    if ($('#rjy')) $('#rjy').onclick = () => { keep(); for (const [k, v] of found) d.attrs[k] = v; toast(t('added')); draw(); };
+    if ($('#rjn')) $('#rjn').onclick = () => { rjabSkip = true; keep(); draw(); };
+    if ($('#rjc')) $('#rjc').onclick = () => { keep(); step = 2; draw(); };
+  }
   draw();
 });
 
@@ -958,19 +1001,26 @@ route(/^\/c\/(\d+)$/, async (app, m) => {
   const c = first.conversation;
   mount(app, html`<div class="chat">
     <div class="head"><button class="ibtn" style="background:none;width:40px;height:40px" data-back="/messages" aria-label="${t('back')}">${icon('back', 'flip')}</button>
-      <a href="/annonce/${c.listingId}"><b>${c.otherName || '?'}</b><small>${c.title} · ${fmtPrice(c.price)}</small></a></div>
+      <a href="/annonce/${c.listingId}"><b>${c.otherName || '?'}</b><small>${c.title} · ${fmtPrice(c.price)}</small></a>
+      <button class="ibtn delconv" id="dconv" aria-label="${t('delConv')}" title="${t('delConv')}">🗑</button></div>
     <div class="msgs" id="msgs"><div class="safety" style="align-self:stretch;margin:0 0 10px">${t('safety')}</div></div>
     <form id="mf"><input id="mi" autocomplete="off" maxlength="2000" placeholder="${t('writeMsg')}" aria-label="${t('writeMsg')}"><button aria-label="${t('send')}">${icon('send', 'flip')}</button></form></div>`);
   const box = $('#msgs');
   const add = (list) => {
     for (const msg of list) {
       if (msg.id <= last) continue; last = msg.id;
-      box.insertAdjacentHTML('beforeend', html`<div class="bubble ${msg.mine ? 'mine' : ''}">${msg.body}<time>${fmtTime(msg.created_at)}</time></div>${msg.risky ? html`<div class="riskwarn">⚠️ ${t('riskWarn')}</div>` : ''}`.s);
+      box.insertAdjacentHTML('beforeend', html`<div class="bubble ${msg.mine ? 'mine' : ''} ${msg.deleted ? 'gone' : ''}" data-mid="${msg.id}">${msg.deleted ? html`🚫 ${t('msgDeleted')}` : msg.body}<time>${fmtTime(msg.created_at)}</time>${msg.mine && !msg.deleted ? html`<button class="mdel" data-mdel="${msg.id}" aria-label="${t('delete')}">✕</button>` : ''}</div>${msg.risky ? html`<div class="riskwarn">⚠️ ${t('riskWarn')}</div>` : ''}`.s);
     }
     box.scrollTop = box.scrollHeight;
   };
   add(first.messages);
   refreshUnread();
+  box.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-mdel]'); if (!b) return;
+    if (!confirm(t('delMsgQ'))) return;
+    try { await api(`/conversations/${id}/messages/${b.dataset.mdel}`, { method: 'DELETE' }); const el = b.closest('.bubble'); el.classList.add('gone'); el.innerHTML = `🚫 ${t('msgDeleted')}`; } catch { toast(t('errorGeneric')); }
+  });
+  $('#dconv').onclick = async () => { if (!confirm(t('delConvQ'))) return; await api(`/conversations/${id}`, { method: 'DELETE' }); refreshUnread(); go('/messages'); };
   // Après un vrai échange, l'acheteur peut noter le vendeur (étoiles + petit mot).
   if (c.canReview) {
     let stars = 0;
@@ -985,7 +1035,10 @@ route(/^\/c\/(\d+)$/, async (app, m) => {
     e.preventDefault();
     const body = $('#mi').value.trim(); if (!body) return;
     $('#mi').value = '';
-    const r = await api(`/conversations/${id}/messages`, { method: 'POST', body: { body } });
+    let r;
+    try { r = await api(`/conversations/${id}/messages`, { method: 'POST', body: { body } }); } catch (err) {
+      $('#mi').value = body; return toast(err.code === 'bad_words' ? t('badWords').replace('%s', err.data?.word || '') : t('errorGeneric'));
+    }
     add([r.message]);
     askPush('message');
   };
@@ -996,15 +1049,135 @@ route(/^\/c\/(\d+)$/, async (app, m) => {
   return () => clearInterval(timer);
 });
 
-// ---------- Modération (admin) ----------
+// ---------- Administration (réservée aux comptes admin, en français) ----------
+const ADM_TABS = [['dash', '📊 Tableau de bord'], ['reports', '🚩 Signalements'], ['listings', '📦 Annonces'], ['photos', '🖼 Photos'], ['users', '👥 Comptes'], ['words', '🤬 Mots interdits'], ['log', '📜 Journal'], ['rjab', '🎓 Rjab']];
+const ADM_ACT = { ban: '⛔ Banni', unban: '✅ Débanni / réactivé', suspend: '⏸ Suspendu', verify: '☑️ Vérifié', unverify: 'Vérification retirée', hide: '🙈 Annonce masquée', fix: '↩️ Renvoyée au vendeur pour correction', fixed: '✏️ Corrigée par le vendeur', word_add: '🤬 Mot interdit ajouté', word_del: 'Mot interdit retiré', restore: '👁 Annonce remise en ligne', delete: '🗑 Annonce supprimée', dismiss: '👌 Signalement classé' };
+const ST_LABEL = { fix: 'À corriger', active: 'En ligne', sold: 'Vendue', hidden: 'Masquée', deleted: 'Supprimée', suspended: 'Suspendue (compte banni)' };
+const dt = (d) => d ? new Date(d).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—';
+const userState = (u) => u.banned ? html`<span class="tag bad">Banni</span>` : u.suspended_until && new Date(u.suspended_until) > new Date() ? html`<span class="tag warn">Suspendu jusqu'au ${dt(u.suspended_until)}</span>` : html`<span class="tag ok">Actif</span>`;
+function admHead(app, tab) {
+  return html`<div class="adm-head"><h1>Administration</h1><nav class="adm-tabs">${ADM_TABS.map(([k, n]) => html`<a href="/admin?t=${k}" class="${tab === k ? 'on' : ''}">${n}</a>`)}</nav></div>`;
+}
+// Une ligne « annonce » avec les actions de modération (même présentation partout dans l'admin).
+const admLRow = (l, extra = '') => html`<div class="adm-row" data-row="${l.id}">
+  <div class="adm-lr">${l.photo ? html`<img src="${photo(l.photo, 'thumb')}" alt="" loading="lazy">` : ''}<div><a href="/annonce/${l.id}"><b>${l.title}</b></a>
+    <span class="mut">#${l.id}${l.price != null ? ` · ${Number(l.price).toLocaleString('fr-FR')} DT` : ''} · ${ST_LABEL[l.status] || l.status}${l.np != null ? ` · ${l.np} photo(s) · description ${l.desc_len} car.` : ''}${l.views != null ? ` · ${l.views} vues` : ''}${l.reports ? ` · 🚩 ${l.reports}` : ''}</span>
+    ${l.seller_name || l.user_id ? html`<span class="mut">Vendeur : <a href="/admin/u/${l.user_id}">${l.seller_name || '#' + l.user_id}</a>${l.created_at ? ` · ${dt(l.created_at)}` : ''}</span>` : ''}
+    ${l.mod_note ? html`<span class="adm-note">💬 ${l.mod_note}</span>` : ''}${raw(extra)}</div></div>
+  ${l.status !== 'deleted' ? html`<input class="rs" maxlength="500" placeholder="Message au vendeur (ex : ajoute le kilométrage)">` : ''}
+  <div class="row wrap">${['active', 'hidden'].includes(l.status) ? html`<button class="btn small" data-la="fix" data-id="${l.id}">↩️ À corriger</button>` : ''}
+    ${l.status === 'active' || l.status === 'fix' ? html`<button class="btn ghost small" data-la="hide" data-id="${l.id}">🙈 Masquer</button>` : ''}
+    ${['hidden', 'deleted', 'fix'].includes(l.status) ? html`<button class="btn ghost small" data-la="restore" data-id="${l.id}">👁 Remettre en ligne</button>` : ''}
+    ${l.status !== 'deleted' ? html`<button class="btn ghost small danger" data-la="delete" data-id="${l.id}">🗑 Supprimer</button>` : ''}
+    ${l.reports ? html`<button class="btn ghost small" data-la="dismiss" data-id="${l.id}">👌 Classer les signalements</button>` : ''}</div></div>`;
+function bindLActions(root) {
+  root.querySelectorAll('[data-la]').forEach((b) => b.onclick = () => {
+    const a = b.dataset.la, reason = b.closest('[data-row]')?.querySelector('.rs')?.value.trim() || '';
+    if (a === 'fix' && reason.length < 5) return toast('Écris au vendeur ce qu\'il doit corriger');
+    if (a === 'delete' && !confirmBox('Supprimer cette annonce ?')) return;
+    admAct('/admin/listings/' + b.dataset.id, { action: a, reason }, ADM_ACT[a]);
+  });
+}
+async function admAct(url, body, msg) {
+  try { await api(url, { method: 'POST', body }); toast(msg || 'Fait ✔'); render(); } catch (e) { toast(e.message === 'not_on_admin' ? 'Impossible sur un compte admin' : 'Erreur : ' + e.message); }
+}
+route(/^\/admin\/u\/(\d+)$/, async (app, m) => {
+  if (state.user?.role !== 'admin') return go('/');
+  const { user: u, listings, reports, log } = await api('/admin/users/' + m[1]);
+  const isAdm = u.role === 'admin';
+  mount(app, html`<div class="page adm">${admHead(app, 'users')}
+    <a class="linkbtn" href="/admin?t=users">← Tous les comptes</a>
+    <div class="adm-card"><div class="adm-u"><span class="avatar">${(u.display_name || '?')[0].toUpperCase()}</span><div>
+      <h2>${u.display_name || 'Sans nom'} <span class="mut">#${u.id}</span> ${u.verified ? html`<span class="tag blue">☑️ Vérifié</span>` : ''} ${isAdm ? html`<span class="tag">Admin</span>` : ''}</h2>
+      <div>${userState(u)}</div></div></div>
+      <dl class="adm-dl"><dt>E-mail</dt><dd>${u.email || '—'}</dd><dt>Téléphone</dt><dd>${u.phone || '—'}</dd><dt>Gouvernorat</dt><dd>${u.governorate || '—'}</dd>
+        <dt>Inscrit le</dt><dd>${dt(u.created_at)}</dd><dt>Dernière connexion</dt><dd>${dt(u.last_login)}</dd><dt>Invité par</dt><dd>${u.invited_by_name || '—'}</dd>
+        <dt>Annonces</dt><dd>${u.listings}</dd><dt>Signalements reçus</dt><dd>${u.reports}</dd>${u.mod_note ? html`<dt>Dernière raison</dt><dd>${u.mod_note}</dd>` : ''}</dl>
+      ${isAdm ? html`<p class="mut">Compte administrateur : on ne peut pas le suspendre ni le bannir.</p>` : html`<div class="adm-actions">
+        <input id="reason" placeholder="Raison (gardée dans le journal)" maxlength="300">
+        <div class="row wrap">${u.banned || (u.suspended_until && new Date(u.suspended_until) > new Date()) ? html`<button class="btn small" data-ua="unban">✅ Réactiver le compte</button>` : html`
+          <select id="days"><option value="1">1 jour</option><option value="3">3 jours</option><option value="7" selected>7 jours</option><option value="30">30 jours</option></select>
+          <button class="btn ghost small" data-ua="suspend">⏸ Suspendre</button><button class="btn small danger" data-ua="ban">⛔ Bannir</button>`}
+          <button class="btn ghost small" data-ua="${u.verified ? 'unverify' : 'verify'}">${u.verified ? 'Retirer « Vérifié »' : '☑️ Marquer vérifié'}</button></div>
+        <p class="mut small">Bannir = déconnexion immédiate et toutes ses annonces sont cachées (elles reviennent si tu le réactives). Suspendre = il ne peut plus se connecter pendant la durée choisie.</p></div>`}</div>
+    <h2>Annonces (${listings.length})</h2>
+    ${listings.length ? html`<div class="adm-list">${listings.map((l) => admLRow(l))}</div>` : html`<p class="mut">Aucune annonce.</p>`}
+    ${reports.length ? html`<h2>Signalements sur ses annonces</h2><div class="adm-list">${reports.map((r) => html`<div class="adm-row"><b>${r.title}</b><span>« ${r.reason} »</span><span class="mut">${r.status === 'open' ? 'À traiter' : 'Traité'} · ${dt(r.created_at)}</span></div>`)}</div>` : ''}
+    <h2>Historique des actions</h2>
+    ${log.length ? html`<div class="adm-list">${log.map((g) => html`<div class="adm-row"><span>${ADM_ACT[g.action] || g.action}${g.details ? ` · ${g.details}` : ''}</span><span class="mut">par ${g.admin || '?'} · ${dt(g.created_at)}</span></div>`)}</div>` : html`<p class="mut">Aucune action pour l'instant.</p>`}</div>`);
+  app.querySelectorAll('[data-ua]').forEach((b) => b.onclick = () => {
+    const a = b.dataset.ua, reason = $('#reason')?.value.trim() || '';
+    if ((a === 'ban' || a === 'suspend') && !reason) return toast('Écris une raison avant');
+    if (a === 'ban' && !confirmBox('Bannir ce compte ?')) return;
+    admAct('/admin/users/' + u.id, { action: a, reason, days: $('#days')?.value }, ADM_ACT[a]);
+  });
+  bindLActions(app);
+});
+// Petite confirmation sans boîte « confirm() » du navigateur : second clic dans les 4 secondes.
+let pendingConfirm = 0;
+function confirmBox(msg) { if (Date.now() - pendingConfirm < 4000) { pendingConfirm = 0; return true; } pendingConfirm = Date.now(); toast(msg + ' Appuie encore pour confirmer.'); return false; }
+
 route(/^\/admin$/, async (app) => {
   if (state.user?.role !== 'admin') return go('/');
-  const { reports } = await api('/admin/reports');
-  mount(app, html`<div class="page"><h1>${t('moderation')}</h1>
-    ${reports.length ? reports.map((r) => html`<div class="seller" style="display:block"><a href="/annonce/${r.listing_id}"><b>${r.title}</b></a> <span class="mut">(${r.status})</span>
-      <p>${r.reason}</p><div class="row"><button class="btn small" data-a="hide" data-id="${r.listing_id}">Masquer</button>
-      <button class="btn ghost small" data-a="restore" data-id="${r.listing_id}">Garder en ligne</button></div></div>`) : html`<p class="mut">Aucun signalement en attente.</p>`}</div>`);
-  app.querySelectorAll('[data-a]').forEach((b) => b.onclick = async () => { await api('/admin/listings/' + b.dataset.id, { method: 'POST', body: { action: b.dataset.a } }); render(); });
+  const sp = new URLSearchParams(location.search);
+  const tab = sp.get('t') || 'dash';
+  if (tab === 'dash') {
+    const { stats: s, days } = await api('/admin/stats');
+    const max = Math.max(1, ...days.map((d) => Math.max(d.u, d.l)));
+    const k = (n, label, href) => html`<a class="adm-kpi" href="${href || '#'}"><b>${n}</b><span>${label}</span></a>`;
+    mount(app, html`<div class="page adm">${admHead(app, tab)}
+      <div class="adm-kpis">${k(s.users, `comptes · +${s.users7} en 7 j`, '/admin?t=users')}${k(s.active7, 'connectés en 7 j', '/admin?t=users')}
+        ${k(s.listings, `annonces en ligne · +${s.listings7} en 7 j`)}${k(s.messages7, 'messages en 7 j')}
+        ${k(s.reports, 'signalements à traiter', '/admin?t=reports')}${k(s.blocked, 'comptes bloqués', '/admin?t=users&f=blocked')}</div>
+      <div class="adm-card"><h2>14 derniers jours</h2><div class="adm-chart">${days.map((d) => html`<div class="bar" title="${d.d} : ${d.u} inscrits, ${d.l} annonces">
+        <i class="u" style="height:${Math.round(d.u / max * 100)}%"></i><i class="l" style="height:${Math.round(d.l / max * 100)}%"></i><small>${d.d.slice(0, 2)}</small></div>`)}</div>
+        <p class="mut small"><i class="dot u"></i> nouveaux comptes &nbsp; <i class="dot l"></i> nouvelles annonces</p></div></div>`);
+  } else if (tab === 'users') {
+    const qv = sp.get('q') || '', f = sp.get('f') || 'all';
+    const { users, more } = await api(`/admin/users?q=${encodeURIComponent(qv)}&f=${f}`);
+    const F = [['all', 'Tous'], ['blocked', 'Bloqués'], ['reported', 'Signalés'], ['verified', 'Vérifiés'], ['admin', 'Admins']];
+    mount(app, html`<div class="page adm">${admHead(app, tab)}
+      <form id="usf" class="adm-search"><input name="q" type="search" value="${qv}" placeholder="Nom, e-mail, téléphone ou n°"><button class="btn small">Chercher</button></form>
+      <div class="pills">${F.map(([v, n]) => html`<a class="pill ${f === v ? 'on' : ''}" href="/admin?t=users&f=${v}${qv ? '&q=' + encodeURIComponent(qv) : ''}">${n}</a>`)}</div>
+      <div class="adm-list">${users.length ? users.map((u) => html`<a class="adm-row link" href="/admin/u/${u.id}"><span><b>${u.display_name || 'Sans nom'}</b> <span class="mut">#${u.id}</span> ${u.verified ? '☑️' : ''} ${u.role === 'admin' ? html`<span class="tag">Admin</span>` : ''}</span>
+        <span class="mut">${u.email || u.phone || ''}</span><span>${userState(u)} <span class="mut">· ${u.listings} annonce(s)${u.reports ? ` · 🚩 ${u.reports}` : ''} · inscrit ${dt(u.created_at)}</span></span></a>`) : html`<p class="mut">Aucun compte trouvé.</p>`}</div>
+      ${more ? html`<p class="mut">Seuls les 50 plus récents sont affichés : affine la recherche.</p>` : ''}</div>`);
+    $('#usf').onsubmit = (e) => { e.preventDefault(); go(`/admin?t=users&f=${f}&q=${encodeURIComponent(e.target.q.value.trim())}`); };
+  } else if (tab === 'reports') {
+    const { reports } = await api('/admin/reports');
+    mount(app, html`<div class="page adm">${admHead(app, tab)}
+      ${reports.length ? html`<div class="adm-list">${reports.map((r) => admLRow({ id: r.listing_id, title: r.title, status: r.status, user_id: r.user_id, seller_name: r.seller_name, reports: r.n }, html`<span class="adm-note">🚩 « ${r.reason} » · ${dt(r.created_at)}</span>`.s))}</div>` : html`<p class="mut">Aucun signalement en attente 👌</p>`}</div>`);
+    bindLActions(app);
+  } else if (tab === 'listings') {
+    const qv = sp.get('q') || '', st = sp.get('st') || '';
+    const { listings } = await api(`/admin/listings?q=${encodeURIComponent(qv)}&st=${st}`);
+    const F = [['', 'Toutes'], ['active', 'En ligne'], ['fix', 'À corriger'], ['hidden', 'Masquées'], ['sold', 'Vendues'], ['deleted', 'Supprimées']];
+    mount(app, html`<div class="page adm">${admHead(app, tab)}
+      <form id="lsf" class="adm-search"><input name="q" type="search" value="${qv}" placeholder="Titre, mot ou n° d'annonce"><button class="btn small">Chercher</button></form>
+      <div class="pills">${F.map(([v, n]) => html`<a class="pill ${st === v ? 'on' : ''}" href="/admin?t=listings&st=${v}${qv ? '&q=' + encodeURIComponent(qv) : ''}">${n}</a>`)}</div>
+      <p class="mut small">« À corriger » met l'annonce en pause et envoie ton message au vendeur (notification + e-mail). Dès qu'il la modifie, elle revient en ligne.</p>
+      <div class="adm-list">${listings.length ? listings.map((l) => admLRow(l)) : html`<p class="mut">Aucune annonce.</p>`}</div></div>`);
+    $('#lsf').onsubmit = (e) => { e.preventDefault(); go(`/admin?t=listings&st=${st}&q=${encodeURIComponent(e.target.q.value.trim())}`); };
+    bindLActions(app);
+  } else if (tab === 'photos') {
+    const { photos } = await api('/admin/photos');
+    mount(app, html`<div class="page adm">${admHead(app, tab)}<p class="mut">Les 60 dernières photos publiées. Touche une photo choquante pour ouvrir l'annonce, puis masque-la ou supprime-la.</p>
+      <div class="adm-photos">${photos.map((p) => html`<a href="/annonce/${p.listing_id}" title="${p.title}"><img src="${photo(p.id, 'thumb')}" alt="" loading="lazy">${p.status !== 'active' ? html`<em>${ST_LABEL[p.status]}</em>` : ''}</a>`)}</div></div>`);
+  } else if (tab === 'words') {
+    const { words } = await api('/admin/words');
+    mount(app, html`<div class="page adm">${admHead(app, tab)}
+      <p class="mut">Soukna bloque déjà les grossièretés courantes en darija (même écrites avec 3, 7, 9…), en arabe, en français et en anglais, dans les annonces, les messages et les noms. Ajoute ici les mots que tu veux bloquer en plus.</p>
+      <form id="wf" class="adm-search"><input name="w" maxlength="40" placeholder="Mot à bloquer"><button class="btn small">Ajouter</button></form>
+      <div class="pills">${words.length ? words.map((w) => html`<button class="pill" data-wdel="${w}">${w} ✕</button>`) : html`<span class="mut">Aucun mot ajouté pour l'instant.</span>`}</div></div>`);
+    $('#wf').onsubmit = async (e) => { e.preventDefault(); const w = e.target.w.value.trim(); if (!w) return; await api('/admin/words', { method: 'POST', body: { word: w } }); toast('Mot ajouté ✔'); render(); };
+    app.querySelectorAll('[data-wdel]').forEach((b) => b.onclick = async () => { await api('/admin/words', { method: 'POST', body: { word: b.dataset.wdel, remove: true } }); render(); });
+  } else if (tab === 'log') {
+    const { log } = await api('/admin/log');
+    mount(app, html`<div class="page adm">${admHead(app, tab)}<p class="mut">Toutes les actions faites depuis l'administration, les plus récentes d'abord.</p>
+      ${log.length ? html`<div class="adm-list">${log.map((g) => html`<div class="adm-row"><span>${ADM_ACT[g.action] || g.action} : ${g.target_type === 'user' ? html`<a href="/admin/u/${g.target_id}">${g.target || '#' + g.target_id}</a>` : g.target_type === 'listing' ? html`<a href="/annonce/${g.target_id}">${g.target || '#' + g.target_id}</a>` : ''}</span>
+        ${g.details ? html`<span>${g.details}</span>` : ''}<span class="mut">par ${g.admin || '?'} · ${dt(g.created_at)}</span></div>`)}</div>` : html`<p class="mut">Rien pour l'instant.</p>`}</div>`);
+  } else {
+    mount(app, html`<div class="page adm">${admHead(app, tab)}</div>`);
   // École de Rjab : ce qu'il n'a pas compris (anonyme) et ce qu'on lui apprend.
   const box = document.createElement('div'); box.className = 'page school'; app.appendChild(box);
   const IL = { sell: 'Vendre / publier', price: 'Prix (combien ça vaut)', alertCreate: 'Créer une alerte', favorites: 'Mes favoris', alerts: 'Mes alertes', messages: 'Mes messages', mine: 'Mes annonces', reco: 'Propositions', help: 'Aide', title: 'Aide au titre' };
@@ -1031,6 +1204,7 @@ route(/^\/admin$/, async (app) => {
     };
   };
   school();
+  }
 });
 
 // ---------- Pages légales ----------
