@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300"><defs>
+  <radialGradient id="skin" cx="45%" cy="40%" r="65%"><stop offset="0" stop-color="#E8B58C"/><stop offset=".7" stop-color="#D49A70"/><stop offset="1" stop-color="#B97F57"/></radialGradient>
+  <linearGradient id="hat" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#E0283F"/><stop offset="1" stop-color="#A30D24"/></linearGradient>
+  <linearGradient id="lens" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3B2F2A" stop-opacity=".92"/><stop offset="1" stop-color="#7A5A44" stop-opacity=".78"/></linearGradient>
+  <linearGradient id="bgA" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2F6BFF"/><stop offset="1" stop-color="#1E3FAF"/></linearGradient>
+</defs>
+  <circle cx="150" cy="150" r="146" fill="#E70013"/>
+  <!-- buste -->
+  <path d="M70 300c4-46 38-68 80-68s76 22 80 68z" fill="#F5F5F4"/>
+  <path d="M126 236c6 14 14 20 24 20s18-6 24-20" fill="#C98F66"/>
+  <path d="M120 236l30 34 30-34" fill="none" stroke="#fff" stroke-width="6" opacity=".9"/>
+  <!-- cou -->
+  <path d="M126 205h48v34c-8 8-40 8-48 0z" fill="#C98F66"/>
+  <!-- oreilles -->
+  <path d="M90 150c-14-4-20 8-16 22 3 12 12 20 22 16z" fill="#CF9369"/><path d="M84 160c4 2 6 8 6 14" stroke="#A86E48" stroke-width="2.5" fill="none"/>
+  <path d="M210 150c14-4 20 8 16 22-3 12-12 20-22 16z" fill="#CF9369"/><path d="M216 160c-4 2-6 8-6 14" stroke="#A86E48" stroke-width="2.5" fill="none"/>
+  <!-- tête -->
+  <path d="M92 130c0-34 26-56 58-56s58 22 58 56v34c0 38-26 64-58 64s-58-26-58-64z" fill="url(#skin)"/>
+  <!-- cheveux gris sur les tempes -->
+  <path d="M92 126c2 14 4 22 8 30l6-26zM208 126c-2 14-4 22-8 30l-6-26z" fill="#D6D3D1"/>
+  <!-- rides du front -->
+  <path d="M122 118q28-6 56 0M128 126q22-4 44 0" stroke="#B57D55" stroke-width="2" fill="none" opacity=".6" stroke-linecap="round"/>
+  <!-- sourcils gris épais -->
+  <path d="M106 134q16-10 34-3" stroke="#E7E5E4" stroke-width="7" fill="none" stroke-linecap="round"/><path d="M160 131q18-7 34 3" stroke="#E7E5E4" stroke-width="7" fill="none" stroke-linecap="round"/>
+  <path d="M116 158q8-7 16 0M168 158q8-7 16 0" stroke="#3B2314" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+  <path d="M106 160l-6 3M106 165l-5 5M194 160l6 3M194 165l5 5" stroke="#A86E48" stroke-width="2" stroke-linecap="round" opacity=".8"/>
+  <!-- lunettes aviateur dorées, verres teintés -->
+  <g opacity="1">
+    <path d="M102 150c0-6 4-9 11-9h24c6 0 9 3 9 9 0 15-9 26-22 26-15 0-22-13-22-26z" fill="url(#lens)" stroke="#C9A227" stroke-width="3"/>
+    <path d="M154 150c0-6 3-9 9-9h24c7 0 11 3 11 9 0 13-7 26-22 26-13 0-22-11-22-26z" fill="url(#lens)" stroke="#C9A227" stroke-width="3"/>
+    <path d="M146 148q4-4 8 0" stroke="#C9A227" stroke-width="3" fill="none"/><path d="M102 148h-10M198 148h10" stroke="#C9A227" stroke-width="3"/>
+    <path d="M110 150l14-6M162 150l14-6" stroke="#fff" stroke-width="3" opacity=".35" stroke-linecap="round"/>
+  </g>
+  <!-- nez -->
+  <path d="M150 156c-3 14-8 22-8 28 0 5 4 7 8 7s8-2 8-7c0-6-5-14-8-28z" fill="#C98A5F" opacity=".55"/>
+  <path d="M141 186q-4 4 0 7M159 186q4 4 0 7" stroke="#9A6340" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+  <!-- joues et rides du sourire -->
+  <ellipse cx="114" cy="190" rx="12" ry="8" fill="#E7836B" opacity=".25"/><ellipse cx="186" cy="190" rx="12" ry="8" fill="#E7836B" opacity=".25"/>
+  <path d="M120 194q-6 14 4 26M180 194q6 14-4 26" stroke="#A86E48" stroke-width="2.5" fill="none" opacity=".55" stroke-linecap="round"/>
+  <!-- barbe grise de quelques jours -->
+  <path d="M104 190c2 30 22 46 46 46s44-16 46-46c-6 14-24 26-46 26s-40-12-46-26z" fill="#A8A29E" opacity=".35"/>
+  <!-- grosse moustache grise -->
+  <path d="M112 200c10-10 24-12 38-6 14-6 28-4 38 6-6 6-16 8-24 6-6-1-10-4-14-6-4 2-8 5-14 6-8 2-18 0-24-6z" fill="#F5F5F4"/>
+  <path d="M120 200c8-4 18-5 30-2M150 198c12-3 22-2 30 2" stroke="#D6D3D1" stroke-width="2" fill="none"/>
+  <path d="M130 210q20 18 40 0z" fill="#6B1F1F"/><path d="M134 211h32v5q-16 4-32 0z" fill="#fff"/>
+  <!-- kabbous -->
+  <path d="M92 124c0-40 26-60 58-60s58 20 58 60z" fill="url(#hat)"/>
+  <path d="M100 112c4-26 22-40 50-42" stroke="#F0596D" stroke-width="4" fill="none" opacity=".5" stroke-linecap="round"/>
+  <path d="M90 118h120v10c-40 6-80 6-120 0z" fill="#8F0B20"/>
+  <path d="M150 64c10-6 18-2 20 6l-4 34c-2 6-8 6-10 0z" fill="#151515"/><path d="M156 70l2 32M162 70l0 30" stroke="#3F3F46" stroke-width="1.5"/>
+  <!-- machmoum -->
+  <g transform="translate(212 136)"><path d="M4 16 Q-2 38 -8 50" stroke="#4D7C0F" stroke-width="3" fill="none"/>
+    <circle r="7" fill="#fff"/><circle cx="11" cy="5" r="6.5" fill="#fff"/><circle cx="3" cy="13" r="6.5" fill="#fff"/><circle cx="-8" cy="6" r="6" fill="#FAFAF9"/><circle cx="12" cy="-6" r="5.5" fill="#fff"/>
+    <circle cx="2" cy="4" r="3" fill="#FACC15"/><circle cx="12" cy="5" r="2" fill="#FDE68A"/></g>
+  </svg>

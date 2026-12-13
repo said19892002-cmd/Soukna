@@ -207,5 +207,36 @@ textarea { min-height: 120px; resize: vertical; }
 .cats span { position: relative; overflow: hidden; }
 .cats a.ph span { width: 68px; height: 68px; border-radius: 18px; border: 2px solid var(--line); }
 .cats span img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.cats span em { position: absolute; bottom: 3px; inset-inline-end: 3px; font-style: normal; font-size: 10px; font-weight: 800; background: var(--red); color: #fff; border-radius: 6px; padding: 1px 4px; }
+.cats span em { display: none;  position: absolute; bottom: 3px; inset-inline-end: 3px; font-style: normal; font-size: 10px; font-weight: 800; background: var(--red); color: #fff; border-radius: 6px; padding: 1px 4px; }
 .cats a:first-child.ph span { border-color: var(--red); }
+
+/* Lot 6 : filtres, suggestions, Rjab eSamsar */
+.hsearch-wrap { display: flex; gap: 8px; align-items: stretch; position: relative; }
+.hsearch-wrap .hsearch { flex: 1; }
+.hfilter { border: 0; background: #F4F4F5; color: var(--ink); border-radius: 10px; width: 40px; height: 40px; display: grid; place-items: center; cursor: pointer; flex: 0 0 auto; }
+.hfilter svg { width: 20px; height: 20px; color: var(--ink); }
+.rjab-btn { flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; border: 2px solid var(--red); background: var(--ink2); border-radius: 14px; width: 62px; cursor: pointer; padding: 2px; }
+.rjab-btn img { width: 36px; height: 36px; } .rjab-btn span { font-size: 10px; font-weight: 800; }
+.suggest { position: absolute; z-index: 40; inset-inline: 16px; margin-top: 6px; background: #fff; color: var(--ink); border-radius: 14px; box-shadow: 0 12px 30px rgba(0,0,0,.4); overflow: hidden; max-width: 608px; }
+.suggest button { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; background: none; padding: 12px 14px; text-align: start; cursor: pointer; border-bottom: 1px solid #F4F4F5; color: var(--ink); }
+.suggest button:hover { background: #F4F4F5; }
+.suggest svg { width: 18px; height: 18px; color: #71717A; flex: 0 0 auto; }
+.suggest img { width: 28px; height: 28px; flex: 0 0 auto; }
+.suggest small { display: block; color: #71717A; font-size: 12px; }
+.sheet-bg { position: fixed; inset: 0; z-index: 120; background: rgba(0,0,0,0); transition: background .25s; display: flex; align-items: flex-end; justify-content: center; }
+.sheet-bg.open { background: rgba(0,0,0,.6); }
+.sheet { width: 100%; max-width: 640px; max-height: 88dvh; overflow-y: auto; background: var(--ink); border-radius: 22px 22px 0 0; padding: 8px 16px calc(20px + var(--safe-b)); transform: translateY(100%); transition: transform .3s ease-out; }
+.sheet-bg.open .sheet { transform: none; }
+.grab { width: 44px; height: 5px; border-radius: 3px; background: var(--line); margin: 4px auto 10px; }
+.rjab-head { display: flex; align-items: center; gap: 12px; }
+.rjab-head img { width: 56px; height: 56px; }
+.rjab-head small { display: block; color: var(--mut); }
+.rjab-chat { display: flex; flex-direction: column; gap: 8px; min-height: 40dvh; max-height: 58dvh; overflow-y: auto; padding: 12px 0; }
+.rjab-chat .chips button { font-size: 13px; }
+.rj-sum { display: block; margin-top: 4px; opacity: .75; font-size: 12px; }
+.rj-row { margin: 0; padding: 0; grid-auto-columns: 40%; }
+.rj-actions { gap: 8px; } .rj-actions > * { flex: 0 0 auto; }
+.rjab-form { display: flex; gap: 8px; }
+.rjab-form input { border-radius: 24px; }
+.rjab-form button { flex: 0 0 auto; width: 52px; height: 52px; border-radius: 50%; border: 0; background: var(--red); color: #fff; display: grid; place-items: center; cursor: pointer; }
+.rjab-form button svg { width: 22px; height: 22px; }

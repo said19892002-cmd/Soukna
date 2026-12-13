@@ -52,6 +52,7 @@ const ICON = {
   flag: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
   back: '<path d="M15 18l-6-6 6-6"/>',
   send: '<path d="M4 12l16-8-6 16-2.5-6.5z"/>',
+  sliders: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
 };
 const icon = (n, cls = '') => raw(`<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[n]}</svg>`);
 
@@ -139,7 +140,9 @@ route(/^\/$/, async (app) => {
   mount(app, html`<div class="page home">
     <div class="home-head"><a class="brand" href="/">Souk<b>na</b></a>
       <a class="disc" href="/decouvrir">${raw('<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8 5v14l11-7z"/></svg>')} ${t('discoverMode')}</a></div>
-    <form id="hs" class="hsearch" role="search">${icon('search')}<input name="q" type="search" placeholder="${t('searchPh')}" enterkeyhint="search" aria-label="${t('search')}"></form>
+    <div class="hsearch-wrap"><form id="hs" class="hsearch" role="search">${icon('search')}<input name="q" type="search" autocomplete="off" placeholder="${t('searchPh')}" enterkeyhint="search" aria-label="${t('search')}">
+      <button type="button" class="hfilter" id="hfilter" aria-label="${t('filters')}">${icon('sliders')}</button></form>
+      <button type="button" class="rjab-btn" id="rjabbtn" aria-label="Rjab eSamsar"><img src="/icons/rjab.svg" alt=""><span>Rjab</span></button></div>
     <div class="cats" id="cats">${state.meta.categories.map((c) => html`<a href="/search?category=${c.id}"><span>${catIcon(c.id)}</span>${c[state.lang]}</a>`)}</div>
     ${recents.length ? html`<section class="hsec"><div class="hsec-h"><h2>${t('recentSearches')}</h2></div>
       <div class="chips">${recents.map((r) => html`<a class="chip" href="/search?${r}">${icon('search')} ${recentLabel(r)}</a>`)}</div></section>` : ''}
@@ -151,9 +154,12 @@ route(/^\/$/, async (app) => {
   api('/categories').then(({ categories }) => {
     const el = $('#cats'); if (!el) return;
     mount(el, html`${categories.map((c) => html`<a href="/search?category=${c.id}" class="${c.photo ? 'ph' : ''}">
-      <span>${c.photo ? html`<img src="${photo(c.photo, 'thumb')}" alt="" loading="lazy">` : catIcon(c.id)}${c.fresh ? html`<em>+${c.fresh}</em>` : ''}</span>${catName(c.id)}</a>`)}`);
+      <span>${c.photo ? html`<img src="${photo(c.photo, 'thumb')}" alt="" loading="lazy">` : catIcon(c.id)}</span>${catName(c.id)}</a>`)}`);
   }).catch(() => {});
   $('#hs').onsubmit = (e) => { e.preventDefault(); const v = e.target.q.value.trim(); go('/search' + (v ? '?q=' + encodeURIComponent(v) : '')); };
+  attachSuggest($('#hs').q);
+  $('#hfilter').onclick = () => openFilters({ q: $('#hs').q.value.trim() });
+  $('#rjabbtn').onclick = () => openRjab();
   const fill = async (sel, title, more, url) => {
     try { const { listings } = await api(url); const el = $(sel); if (el) mount(el, rowTpl(title, more, listings)); } catch {}
   };
@@ -395,6 +401,7 @@ route(/^\/search$/, async (app, _m, params) => {
     go('/search' + (p.toString() ? '?' + p : ''));
   };
   form.onsubmit = (e) => { e.preventDefault(); submit(); };
+  attachSuggest(form.q);
   form.querySelectorAll('select').forEach((s) => s.onchange = submit);
   form.querySelectorAll('[data-cat]').forEach((b) => b.onclick = () => { form.category.value = b.dataset.cat; submit(); });
   form.querySelectorAll('[data-flag]').forEach((b) => b.onclick = () => { form[b.dataset.flag].value = form[b.dataset.flag].value ? '' : '1'; submit(); });
@@ -708,6 +715,98 @@ route(/^\/legal\/(cgu|privacy)$/, async (app, m) => {
   const res = await fetch(`/legal-${m[1]}.html`);
   app.innerHTML = `<div class="page legal">${await res.text()}</div>`; // contenu statique écrit par nous
 });
+
+
+// ---------- Suggestions pendant la frappe ----------
+function attachSuggest(input) {
+  const box = document.createElement('div');
+  box.className = 'suggest'; box.hidden = true;
+  input.closest('form').after(box);
+  let timer, seq = 0;
+  const close = () => { box.hidden = true; };
+  input.addEventListener('input', () => {
+    clearTimeout(timer);
+    const v = input.value.trim();
+    if (v.length < 2) return close();
+    timer = setTimeout(async () => {
+      const my = ++seq;
+      const { suggestions } = await api('/suggest?q=' + encodeURIComponent(v)).catch(() => ({ suggestions: [] }));
+      if (my !== seq || !input.isConnected) return;
+      if (!suggestions.length) return close();
+      mount(box, html`${suggestions.map((sg, i) => html`<button type="button" data-i="${i}">
+        ${sg.type === 'smart' ? html`<img src="/icons/rjab.svg" alt=""><span><b>${sg.label}</b><small>${smartLabel(sg.filters)}</small></span>`
+          : sg.type === 'category' ? html`${catIcon(sg.id)}<span>${catName(sg.id)}</span>` : html`${icon('search')}<span>${sg.label}</span>`}</button>`)}`);
+      box.hidden = false;
+      box.querySelectorAll('button').forEach((b) => b.onclick = () => {
+        const sg = suggestions[Number(b.dataset.i)]; close();
+        if (sg.type === 'smart') return go('/search?' + filtersToQuery(sg.filters));
+        if (sg.type === 'category') return go('/search?category=' + sg.id);
+        go('/search?q=' + encodeURIComponent(sg.label));
+      });
+    }, 180);
+  });
+  input.addEventListener('blur', () => setTimeout(close, 200));
+}
+const filtersToQuery = (f) => new URLSearchParams(Object.entries({ q: f.q, category: f.category, governorate: f.governorate, min: f.min, max: f.max,
+  delivery: f.delivery ? '1' : '', exchange: f.exchange ? '1' : '' }).filter(([, v]) => v)).toString();
+const smartLabel = (f) => [f.category && catName(f.category), f.governorate && govName(f.governorate), f.min && '≥ ' + fmtPrice(f.min), f.max && '≤ ' + fmtPrice(f.max),
+  f.delivery && t('deliveryShort'), f.exchange && t('exchangeShort')].filter(Boolean).join(' · ');
+
+// ---------- Filtres avant de chercher ----------
+function sheet(content) {
+  const el = document.createElement('div');
+  el.className = 'sheet-bg';
+  el.innerHTML = `<div class="sheet" role="dialog" aria-modal="true"><div class="grab"></div>${content.s}</div>`;
+  document.body.appendChild(el);
+  el.addEventListener('click', (e) => { if (e.target === el || e.target.closest('[data-close]')) el.remove(); });
+  requestAnimationFrame(() => el.classList.add('open'));
+  return el;
+}
+function openFilters(f = {}) {
+  const el = sheet(html`<h2>${t('filters')}</h2><form id="ff">
+    <label>${t('category')}</label><select name="category"><option value="">${t('allCats')}</option>${state.meta.categories.map((c) => html`<option value="${c.id}" ${raw(f.category === c.id ? 'selected' : '')}>${c[state.lang]}</option>`)}</select>
+    <label>${t('governorate')}</label><select name="governorate"><option value="">${t('allGovs')}</option>${state.meta.governorates.map((g) => html`<option value="${g.id}" ${raw((f.governorate || state.user?.governorate) === g.id && f.governorate !== '' ? '' : '')}>${g[state.lang]}</option>`)}</select>
+    <label>${t('price')}</label><div class="row"><input name="min" type="number" inputmode="numeric" placeholder="${t('priceMin')}"><input name="max" type="number" inputmode="numeric" placeholder="${t('priceMax')}"></div>
+    <div class="toggle"><span>🚚 ${t('delivery')}</span><input type="checkbox" name="delivery"></div>
+    <div class="toggle"><span>🔄 ${t('exchange')}</span><input type="checkbox" name="exchange"></div>
+    <input type="hidden" name="q" value="${f.q || ''}">
+    <button class="btn">${icon('search')} ${t('seeResults')}</button></form>`);
+  el.querySelector('#ff').onsubmit = (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const p = new URLSearchParams([...fd].filter(([k, v]) => v && !['delivery', 'exchange'].includes(k)));
+    if (fd.get('delivery')) p.set('delivery', '1'); if (fd.get('exchange')) p.set('exchange', '1');
+    el.remove(); go('/search?' + p);
+  };
+}
+
+// ---------- Rjab eSamsar : recherche assistée ----------
+function openRjab() {
+  const el = sheet(html`<div class="rjab-head"><img src="/icons/rjab.svg" alt=""><div><b>Rjab eSamsar</b><small>${t('rjabTag')}</small></div><button class="ibtn" data-close aria-label="${t('back')}" style="margin-inline-start:auto;background:none">✕</button></div>
+    <div class="rjab-chat" id="rchat"><div class="bubble">${t('rjabHello')}</div>
+      <div class="chips" style="flex-wrap:wrap">${t('rjabExamples').split('|').map((x) => html`<button type="button" data-ex="${x}">${x}</button>`)}</div></div>
+    <form id="rform" class="rjab-form"><input id="rin" autocomplete="off" maxlength="300" placeholder="${t('rjabPh')}" aria-label="${t('rjabPh')}"><button aria-label="${t('send')}">${icon('send', 'flip')}</button></form>`);
+  const chat = el.querySelector('#rchat'), input = el.querySelector('#rin');
+  const say = (tpl, mine) => { chat.insertAdjacentHTML('beforeend', html`<div class="bubble ${mine ? 'mine' : ''}">${tpl}</div>`.s); chat.scrollTop = chat.scrollHeight; };
+  const ask = async (text) => {
+    if (!text.trim()) return;
+    say(text, true); input.value = '';
+    const r = await api('/assistant', { method: 'POST', body: { text, lang: state.lang } });
+    const f = r.filters; const summary = smartLabel(f);
+    chat.insertAdjacentHTML('beforeend', html`<div class="bubble">${r.reply}${summary || f.q ? html`<small class="rj-sum">${[f.q && '« ' + f.q + ' »', summary].filter(Boolean).join(' · ')}</small>` : ''}</div>
+      ${r.listings.length ? html`<div class="hrow rj-row">${r.listings.map((l) => cardTpl(l))}</div>` : ''}
+      ${r.query ? html`<div class="row rj-actions"><a class="btn small" href="/search?${r.query}" data-close>${t('seeAll')}</a><button class="btn ghost small" data-alertq="${r.query}">🔔 ${t('createAlert')}</button></div>` : ''}`.s);
+    chat.scrollTop = chat.scrollHeight;
+    chat.querySelectorAll('a[href]').forEach((a) => a.addEventListener('click', () => el.remove()));
+    chat.querySelectorAll('[data-alertq]').forEach((b) => b.onclick = async () => {
+      if (!state.user) { el.remove(); return go('/login?next=/'); }
+      await api('/alerts', { method: 'POST', body: Object.fromEntries(new URLSearchParams(b.dataset.alertq)) }); toast(t('alertSaved')); b.disabled = true;
+    });
+  };
+  el.querySelectorAll('[data-ex]').forEach((b) => b.onclick = () => ask(b.dataset.ex));
+  el.querySelector('#rform').onsubmit = (e) => { e.preventDefault(); ask(input.value); };
+  setTimeout(() => input.focus(), 300);
+}
 
 // ---------- Notifications push (proposées au bon moment, jamais à l'ouverture) ----------
 const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;

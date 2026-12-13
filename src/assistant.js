@@ -1,0 +1,75 @@
+// Rjab eSamsar : comprend une phrase en darija, arabe ou français et la transforme en recherche.
+// Version sans IA externe (gratuite, instantanée). Une IA générative pourra être branchée plus tard.
+import { GOVERNORATES } from './catalog.js';
+
+const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+  .replace(/[’'`]/g, ' ').replace(/[^\p{L}\p{N}+\s]/gu, ' ').replace(/\s+/g, ' ').trim();
+
+const CAT_WORDS = {
+  vehicles: ['karhba', 'karehba', 'kar7ba', 'كرهبة', 'سيارة', 'voiture', 'auto', 'moto', 'motor', 'موتور', 'scooter', 'camion', 'polo', 'golf', 'clio', 'picanto', 'kia', 'peugeot', 'renault', 'bmw', 'mercedes'],
+  phones: ['telephone', 'tilifoun', 'tel', 'portable', 'تليفون', 'هاتف', 'iphone', 'ايفون', 'samsung', 'xiaomi', 'redmi', 'oppo', 'huawei', 'pc', 'laptop', 'ordinateur', 'ordi', 'tablette', 'ipad', 'playstation', 'ps5', 'ps4', 'tv', 'tele'],
+  realestate: ['dar', 'دار', 'appartement', 'appart', 'شقة', 'maison', 'villa', 'studio', 'terrain', 'ard', 'ارض', 'kra', 'kira', 'كراء', 'location', 's+1', 's+2', 's+3', 's+4', 'local', 'bureau'],
+  home: ['meuble', 'meubles', 'salon', 'صالون', 'frigo', 'thalaja', 'ثلاجة', 'تلاجة', 'clim', 'climatiseur', 'machine', 'lit', 'table', 'chaise', 'cuisine', 'four'],
+  fashion: ['vetement', 'habits', 'hwayej', '7wayej', 'حوايج', 'robe', 'veste', 'chaussure', 'sabbat', 'صباط', 'sac', 'montre', 'parfum', 'jebba', 'جبة'],
+  jobs: ['travail', 'emploi', 'job', 'khedma', '5edma', 'خدمة', 'شغل', 'cours', 'prof', 'plombier', 'electricien', 'menage', 'service'],
+  leisure: ['velo', 'بسكلات', 'sport', 'football', 'guitare', 'livre', 'jeu', 'camping', 'peche'],
+};
+const GOV_WORDS = Object.fromEntries(GOVERNORATES.map((g) => [g.id, [norm(g.fr), g.ar, g.id]]));
+Object.assign(GOV_WORDS.sfax, GOV_WORDS.sfax.push('sfakes', 'صفاقس') && GOV_WORDS.sfax);
+GOV_WORDS.sousse.push('soussa', 'sousa'); GOV_WORDS.tunis.push('tounes', 'el 3asma', 'lac', 'marsa', 'la marsa');
+GOV_WORDS.nabeul.push('hammamet', 'kelibia'); GOV_WORDS.medenine.push('djerba', 'jerba', 'zarzis'); GOV_WORDS.ariana.push('ennasr', 'soukra');
+GOV_WORDS.benarous.push('ben arous', 'mourouj', 'megrine', 'rades'); GOV_WORDS.monastir.push('mestir');
+
+// Mots génériques : une fois la catégorie trouvée, inutile de les exiger dans le texte de l'annonce.
+const GENERIC = new Set(['karhba', 'karehba', 'kar7ba', 'كرهبة', 'سيارة', 'voiture', 'auto', 'telephone', 'tilifoun', 'tel', 'portable', 'تليفون', 'هاتف',
+  'dar', 'دار', 'kra', 'kira', 'كراء', 'location', 'louer', 'maison', 'appartement', 'appart', 'شقة', 'meuble', 'meubles', 'vetement', 'habits', 'hwayej', '7wayej', 'حوايج',
+  'travail', 'emploi', 'job', 'khedma', '5edma', 'خدمة', 'شغل', 'sport']);
+const STOP = new Set(('nheb n7eb nhab je cherche cherche veux voudrais un une des de du le la les l fi f b bi a à au aux dans pour avec sans ' +
+  'men mta3 mte3 3la ala w et ou chay haja 7aja خاطر نحب في ب من على و ال انا ena ani nlawej nlawjou 3andek 3andkom svp stp ' +
+  'pas cher moins plus max maximum minimum min taht fouk akther a9al akal budget prix dt dinars dinar د ت alf alef ألف الف mille melyoun million k ' +
+  'livraison twassel توصيل echange tbadel troc تبديل neuf jdid جديد occasion تحت فوق مليون اقل اكثر').split(' '));
+
+export function parseQuery(text) {
+  const raw = String(text || '').slice(0, 300);
+  let s = ' ' + norm(raw) + ' ';
+  const out = { q: '', category: null, governorate: null, min: null, max: null, delivery: false, exchange: false };
+
+  // Prix : « 30 melyoun » (= 30 000 DT), « 20 alf », « 30k », « 30 000 dt », « moins de / taht / max » ou « plus de / fouk ».
+  const priceRe = /(moins de|max|maximum|taht|ta7t|a9al men|akal men|اقل من|تحت|budget|jusqu a|plus de|fouk|akther men|aktar men|اكثر من|فوق|min|minimum|b|bi|a|à|ب)?\s*(\d[\d\s.,]*?)\s*(melyoun|million|malayen|مليون|alf|alef|ألف|الف|mille|k|dt|dinars?|د ت)?(?=\s|$)/gu;
+  let m; const prices = [];
+  while ((m = priceRe.exec(s))) {
+    const n = Number(m[2].replace(/[\s.,]/g, '')); if (!n) continue;
+    const unit = m[3] || ''; const pre = (m[1] || '').trim();
+    if (!unit && !pre) continue; // un nombre seul (ex : « s+2 », « iphone 13 ») n'est pas un prix
+    let v = n;
+    if (/melyoun|million|malayen|مليون/.test(unit)) v = n * 1000;
+    else if (/mille|^k$/.test(unit)) v = n * 1000;
+    else if (/alf|alef|ألف|الف/.test(unit)) v = n; // en Tunisie « 20 alf » = 20 dinars
+    prices.push({ v, kind: /plus|fouk|akther|aktar|اكثر|فوق|^min/.test(pre) ? 'min' : 'max', span: m[0] });
+  }
+  for (const p of prices) { out[p.kind] = p.v; s = s.replace(p.span, ' '); }
+
+  for (const [cat, words] of Object.entries(CAT_WORDS)) {
+    if (words.some((w) => s.includes(' ' + norm(w) + ' ') || (w.length > 3 && s.includes(norm(w))))) { out.category = cat; break; }
+  }
+  // Si l'utilisateur dit « 30 alf » pour une voiture ou un logement, il parle sûrement de milliers.
+  for (const k of ['min', 'max']) if (out[k] && out[k] < 500 && ['vehicles', 'realestate'].includes(out.category) && !/kra|kira|كراء|location|louer/.test(s)) out[k] *= 1000;
+
+  for (const [gov, words] of Object.entries(GOV_WORDS)) {
+    if (words.some((w) => s.includes(' ' + norm(w) + ' '))) { out.governorate = gov; for (const w of words) s = s.replace(' ' + norm(w) + ' ', ' '); break; }
+  }
+  if (/livraison|twassel|توصيل|livr/.test(s)) out.delivery = true;
+  if (/echange|tbadel|troc|تبديل/.test(s)) out.exchange = true;
+
+  out.q = s.split(' ').filter((w) => w && !STOP.has(w) && !(out.category && GENERIC.has(w)) && (!/^\d+$/.test(w) || s.includes('iphone') || s.includes('galaxy'))).join(' ').trim().slice(0, 80);
+  return out;
+}
+
+export function replyFor(f, lang, count) {
+  const fr = lang !== 'ar';
+  if (!f.q && !f.category && !f.governorate && !f.max && !f.min) {
+    return fr ? 'Dis-moi ce que tu cherches, par exemple « karhba fi Sfax taht 30 melyoun » 😎' : 'قلّي شنوة تلوّج، مثلا «كرهبة في صفاقس تحت 30 مليون» 😎';
+  }
+  if (count === 0) return fr ? 'Ma l9itech 7atta 7aja pour l\'instant 😕 Crée une alerte et je te préviens dès que ça arrive !' : 'ما لقيت شي توة 😕 اعمل تنبيه ونعلمك أول ما يجي!';
+  return fr ? `Hani l9itlek ${count} annonce${count > 1 ? 's' : ''} 👌` : `لقيتلك ${count} إعلان 👌`;
+}

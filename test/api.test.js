@@ -116,6 +116,16 @@ test('catégories de l\'accueil : photo réelle et tri selon les goûts', async 
   assert.equal(r.data.categories[0].id, 'vehicles', 'le buyer a regardé des véhicules : catégorie en premier');
 });
 
+test('Rjab eSamsar comprend la darija et les suggestions marchent', async () => {
+  const r = await anon('/assistant', { method: 'POST', body: { text: 'nheb karhba fi Sfax taht 50 melyoun' } });
+  assert.equal(r.data.filters.category, 'vehicles'); assert.equal(r.data.filters.governorate, 'sfax'); assert.equal(r.data.filters.max, 50000);
+  assert.ok(r.data.listings.some((l) => l.id === listingId), 'la Golf à 45 000 DT à Sfax est trouvée');
+  const ar = await anon('/assistant', { method: 'POST', body: { text: 'كرهبة في صفاقس تحت 30 مليون' } });
+  assert.equal(ar.data.filters.max, 30000); assert.equal(ar.data.listings.length, 0);
+  const sg = await anon('/suggest?q=golf');
+  assert.ok(sg.data.suggestions.some((x) => /golf/i.test(x.label)));
+});
+
 test('on ne peut pas modifier l\'annonce d\'un autre', async () => {
   const r = await buyer('/listings/' + listingId, { method: 'PATCH', body: { title: 'Piraté' } });
   assert.equal(r.status, 404);

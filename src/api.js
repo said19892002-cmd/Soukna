@@ -9,6 +9,7 @@ import { sendSms } from './sms.js';
 import { processPhoto } from './images.js';
 import sharp from 'sharp';
 import { notifyUser, pushKey } from './push.js';
+import { parseQuery, replyFor } from './assistant.js';
 import { normalizePhone, hashCode, createSession, destroySession, requireUser, requireAdmin } from './auth.js';
 
 export const api = express.Router();
@@ -227,7 +228,8 @@ function track(userId, kind, l) {
 }
 
 // Recherche + filtres
-api.get('/listings', wrap(async (req, res) => {
+async function searchListings(query, user) {
+  const req = { query, user };
   const where = [`l.status='active'`];
   const params = [];
   const add = (v) => { params.push(v); return '$' + params.length; };
@@ -250,8 +252,9 @@ api.get('/listings', wrap(async (req, res) => {
   const rows = await many(`SELECT ${LISTING_COLS} ${favCol(req.user?.id)} FROM listings l JOIN users u ON u.id=l.user_id
     WHERE ${where.join(' AND ')} ORDER BY ${sort} LIMIT 24 OFFSET ${offset}`, params);
   rows.forEach((r) => delete r.user_id);
-  res.json({ listings: rows });
-}));
+  return rows;
+}
+api.get('/listings', wrap(async (req, res) => res.json({ listings: await searchListings(req.query, req.user) })));
 
 // Feed : « Pour toi » si personnalisation activée, sinon les plus récentes.
 api.get('/feed', wrap(async (req, res) => {
@@ -317,6 +320,39 @@ api.get('/categories', wrap(async (req, res) => {
   }).sort((a, b) => b.score - a.score);
   list.forEach((x) => delete x.score);
   res.set('Cache-Control', 'private, max-age=60').json({ categories: list });
+}));
+
+// Suggestions pendant la frappe : catégories, villes et titres d'annonces existantes.
+api.get('/suggest', limiter(300, 5), wrap(async (req, res) => {
+  const raw = str(req.query.q, 60);
+  if (raw.length < 2) return res.json({ suggestions: [] });
+  const f = parseQuery(raw);
+  const out = [];
+  if (f.category || f.governorate || f.max) out.push({ type: 'smart', label: raw, filters: f });
+  const n = raw.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const rows = await many(`SELECT title, count(*) OVER (PARTITION BY lower(title)) c FROM listings
+    WHERE status='active' AND unaccent(lower(title)) LIKE '%' || unaccent($1) || '%' ORDER BY views DESC LIMIT 20`, [n.replace(/[%_\\]/g, '')]);
+  const seen = new Set();
+  for (const r of rows) {
+    const t = r.title.split(/[,(–-]/)[0].trim().slice(0, 50);
+    if (!seen.has(t.toLowerCase())) { seen.add(t.toLowerCase()); out.push({ type: 'title', label: t }); }
+    if (out.length >= 6) break;
+  }
+  for (const c of CATEGORIES) if (out.length < 8 && (c.fr.toLowerCase().includes(n) || c.ar.includes(raw))) out.push({ type: 'category', label: c.fr, id: c.id });
+  res.json({ suggestions: out.slice(0, 8) });
+}));
+
+// Rjab eSamsar : recherche assistée en langage naturel.
+api.post('/assistant', limiter(60, 5), wrap(async (req, res) => {
+  const f = parseQuery(req.body.text);
+  const params = new URLSearchParams(Object.entries({ q: f.q, category: f.category, governorate: f.governorate, min: f.min, max: f.max,
+    delivery: f.delivery ? '1' : '', exchange: f.exchange ? '1' : '' }).filter(([, v]) => v));
+  const empty = !f.q && !f.category && !f.governorate && !f.min && !f.max;
+  let listings = [];
+  if (!empty) {
+    listings = await searchListings(Object.fromEntries(params), req.user);
+  }
+  res.json({ filters: f, query: params.toString(), reply: replyFor(f, req.body.lang, empty ? null : listings.length), listings: listings.slice(0, 6) });
 }));
 
 // ---------- Abonnements aux vendeurs ----------
