@@ -52,6 +52,7 @@ async function cleanup() {
 await migrate();
 await import('./rjab-learn.js').then((m) => m.loadLearned());
 import('./move-photos.js').then((m) => m.movePhotosToR2()).catch((e) => console.error('R2', e.message));
+import('./backup.js').then((m) => m.startBackups());
 await import('./backfill.js').then((m) => m.backfillSubcategories()).catch((e) => console.error('backfill', e.message));
 await initPush().catch((e) => console.error('Notifications désactivées', e.message));
 setInterval(() => cleanup().catch(console.error), 6 * 3600e3).unref();
