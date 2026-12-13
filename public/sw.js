@@ -1,5 +1,5 @@
 // Service worker : l'app s'ouvre même avec une connexion faible, les photos vues restent en cache.
-const VERSION = 'soukna-v14';
+const VERSION = 'soukna-v15';
 const SHELL = ['/', '/index.html', '/styles.css', '/app.js', '/i18n.js', '/manifest.webmanifest', '/icons/icon.svg', '/icons/icon-192.png'];
 
 self.addEventListener('install', (e) => {

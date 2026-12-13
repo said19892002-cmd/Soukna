@@ -11,6 +11,7 @@ import { processPhoto } from './images.js';
 import sharp from 'sharp';
 import { notifyUser, pushKey } from './push.js';
 import { parseQuery, replyFor, detectLang } from './assistant.js';
+import { smallTalk, hello, flavor } from './rjab-voice.js';
 import { normalizePhone, hashCode, createSession, destroySession, requireUser, requireAdmin } from './auth.js';
 
 export const api = express.Router();
@@ -371,7 +372,7 @@ const INTENTS = [
   ['reco', /propos|conseil|suggere|suggest|recommend|quoi de neuf|nouveaut|chnowa fama|chnoua fama|chnowa jdid|اقترح|pour moi|surprends|3jebni|what's new|whats new/],
 ];
 // Hors sujet : Rjab reste dans son rôle (le site), il ne parle pas de politique, météo, devoirs, etc.
-const OFFTOPIC = /meteo|quel temps|weather|ta9es|طقس|politi|foot(ball)? score|match|blague|joke|recette|recipe|devoir|homework|traduis|translate|qui es[- ]tu vraiment|chatgpt|religion|bitcoin|crypto|bourse|actualite|news|horoscope|code python|programm/;
+const OFFTOPIC = /meteo|quel temps|weather|ta9es|طقس|politi|foot(ball)? score|match|recette|recipe|devoir|homework|traduis|translate|qui es[- ]tu vraiment|chatgpt|religion|bitcoin|crypto|bourse|actualite|news|horoscope|code python|programm/;
 const GREET = /^(salut|salam|slm|bonjour|bonsoir|ahla|aslema|asslema|marhba|hello|hi|cc|coucou|سلام|اهلا|أهلا|عسلامة|مرحبا)[\s!.?]*$/;
 const catLabel = (id, ar) => { const c = CATEGORIES.find((x) => x.id === id); return c ? (ar ? c.ar : c.fr) : ''; };
 const govLabel = (id, ar) => { const g = GOVERNORATES.find((x) => x.id === id); return g ? (ar ? g.ar : g.fr) : ''; };
@@ -415,6 +416,9 @@ export async function rjabAnswer(text, uiLang, user) {
     return { reply: T('Ça, ce n\'est pas mon rayon 😅 ', 'هاذي موش خدمتي 😅 ', 'That\'s not my department 😅 ') + scope, listings: [], links: [] };
   }
   if (intent === 'help') return { reply: scope, listings: [], links: [] };
+  // Politesse et petites conversations : Rjab répond comme un Tunisien bien élevé, puis revient à son rôle.
+  const talk = smallTalk(text, lang, name);
+  if (talk) return { reply: talk, listings: [], links: [] };
 
   if (intent === 'alertCreate') {
     const f = parseQuery(String(text).replace(/(?<![\p{L}\d])(cr[ée]e?r?|fais|mets|ajoute|create|set|add|an?|alerte?s?|tanbih|تنبيه|pr[ée]viens[- ]moi|nabbahni|nabahni|نبهني|notify me|let me know|a3mell?i|اعمل|pour|for|quand|when|une|me)(?![\p{L}\d])/giu, ' '));
@@ -504,7 +508,7 @@ export async function rjabAnswer(text, uiLang, user) {
     const why = it.category ? T(` Comme tu regardes souvent « ${catLabel(it.category)} »${gov ? ' vers ' + govLabel(gov) : ''}, voilà les dernières :`, ` خاطر ديما تتفرّج على «${catLabel(it.category, true)}»${gov ? ' في ' + govLabel(gov, true) : ''}، هاذم آخر حاجات:`, ` Since you often look at "${catLabel(it.category)}"${gov ? ' around ' + govLabel(gov) : ''}, here are the latest:`)
       : T(' Voilà les nouveautés du moment :', ' هاذم آخر الحاجات:', ' Here\'s what\'s new:');
     const extra = uid ? '' : T(' (Connecte-toi et je te ferai des propositions à ton goût.)', ' (ادخل لحسابك ونعطيك حاجات على ذوقك.)', ' (Log in and I\'ll tailor suggestions to your taste.)');
-    return { reply: T(`Ahla bik${name} ! 😎`, `أهلا بيك${name}! 😎`, `Hi${name}! 😎`) + why + extra, listings: rows.slice(0, 6), links: [{ href: '/', label: T('Tout voir', 'شوف الكل', 'See all') }] };
+    return { reply: hello(lang, name) + ' 😎' + why + extra + flavor(lang), listings: rows.slice(0, 6), links: [{ href: '/', label: T('Tout voir', 'شوف الكل', 'See all') }] };
   }
 
   // Par défaut : recherche en langage naturel, avec plans B si rien ne correspond.
@@ -530,7 +534,7 @@ export async function rjabAnswer(text, uiLang, user) {
     const alt = await searchListings(Object.fromEntries(new URLSearchParams(toQuery(g))), user);
     if (alt.length) { reply = T(`Rien d'exact, mais en élargissant (autre région ou autre prix) j'en ai ${alt.length} 👇 Dis « crée une alerte » pour la recherche exacte !`, `ما لقيتش بالضبط، أما كي وسّعت (ولاية ولا سوم آخر) لقيت ${alt.length} 👇 قول «اعمل تنبيه» للبحث متاعك!`, `Nothing exact, but widening the search (other region or price) I found ${alt.length} 👇 Say "create an alert" for the exact search!`); listings = alt; }
   }
-  return { filters: f, query, reply, listings: listings.slice(0, 6), links: [] };
+  return { filters: f, query, reply: reply + (listings.length ? flavor(lang) : ''), listings: listings.slice(0, 6), links: [] };
 }
 
 api.post('/assistant', limiter(60, 5), wrap(async (req, res) => {
