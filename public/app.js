@@ -142,7 +142,7 @@ route(/^\/$/, async (app) => {
       <a class="disc" href="/decouvrir">${raw('<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8 5v14l11-7z"/></svg>')} ${t('discoverMode')}</a></div>
     <div class="hsearch-wrap"><form id="hs" class="hsearch" role="search">${icon('search')}<input name="q" type="search" autocomplete="off" placeholder="${t('searchPh')}" enterkeyhint="search" aria-label="${t('search')}">
       <button type="button" class="hfilter" id="hfilter" aria-label="${t('filters')}">${icon('sliders')}</button></form>
-      <button type="button" class="rjab-btn" id="rjabbtn" aria-label="Rjab eSamsar"><img src="/icons/rjab.svg" alt=""><span>Rjab</span></button></div>
+      <button type="button" class="rjab-btn" id="rjabbtn" aria-label="Rjab eSamsar"><img src="/icons/rjab.webp" alt=""><span>Rjab</span></button></div>
     <div class="cats" id="cats">${state.meta.categories.map((c) => html`<a href="/search?category=${c.id}"><span>${catIcon(c.id)}</span>${c[state.lang]}</a>`)}</div>
     ${recents.length ? html`<section class="hsec"><div class="hsec-h"><h2>${t('recentSearches')}</h2></div>
       <div class="chips">${recents.map((r) => html`<a class="chip" href="/search?${r}">${icon('search')} ${recentLabel(r)}</a>`)}</div></section>` : ''}
@@ -734,7 +734,7 @@ function attachSuggest(input) {
       if (my !== seq || !input.isConnected) return;
       if (!suggestions.length) return close();
       mount(box, html`${suggestions.map((sg, i) => html`<button type="button" data-i="${i}">
-        ${sg.type === 'smart' ? html`<img src="/icons/rjab.svg" alt=""><span><b>${sg.label}</b><small>${smartLabel(sg.filters)}</small></span>`
+        ${sg.type === 'smart' ? html`<img src="/icons/rjab.webp" alt=""><span><b>${sg.label}</b><small>${smartLabel(sg.filters)}</small></span>`
           : sg.type === 'category' ? html`${catIcon(sg.id)}<span>${catName(sg.id)}</span>` : html`${icon('search')}<span>${sg.label}</span>`}</button>`)}`);
       box.hidden = false;
       box.querySelectorAll('button').forEach((b) => b.onclick = () => {
@@ -782,7 +782,7 @@ function openFilters(f = {}) {
 
 // ---------- Rjab eSamsar : recherche assistée ----------
 function openRjab() {
-  const el = sheet(html`<div class="rjab-head"><img src="/icons/rjab.svg" alt=""><div><b>Rjab eSamsar</b><small>${t('rjabTag')}</small></div><button class="ibtn" data-close aria-label="${t('back')}" style="margin-inline-start:auto;background:none">✕</button></div>
+  const el = sheet(html`<div class="rjab-head"><img src="/icons/rjab.webp" alt=""><div><b>Rjab eSamsar</b><small>${t('rjabTag')}</small></div><button class="ibtn" data-close aria-label="${t('back')}" style="margin-inline-start:auto;background:none">✕</button></div>
     <div class="rjab-chat" id="rchat"><div class="bubble">${t('rjabHello')}</div>
       <div class="chips" style="flex-wrap:wrap">${t('rjabExamples').split('|').map((x) => html`<button type="button" data-ex="${x}">${x}</button>`)}</div></div>
     <form id="rform" class="rjab-form"><input id="rin" autocomplete="off" maxlength="300" placeholder="${t('rjabPh')}" aria-label="${t('rjabPh')}"><button aria-label="${t('send')}">${icon('send', 'flip')}</button></form>`);
