@@ -410,12 +410,25 @@ function attrFiltersTpl(f) {
       return '';
     })}</div></details>`;
 }
-function bindAttrFilters(form, submit) {
-  form.querySelectorAll('select[data-attr]').forEach((s) => s.onchange = submit);
-  form.querySelectorAll('input[data-attr]').forEach((i) => i.onchange = submit);
+// On remplit plusieurs filtres tranquillement, puis on valide avec le bouton (qui annonce le nombre de résultats).
+function bindAttrFilters(form) {
+  const btn = form.querySelector('#seeres'); if (!btn) return;
+  let timer;
+  const count = () => {
+    clearTimeout(timer);
+    timer = setTimeout(async () => {
+      const p = new URLSearchParams([...new FormData(form)].filter(([, v]) => v));
+      try {
+        const { listings } = await api('/listings?' + p);
+        btn.querySelector('span').textContent = listings.length ? `${t('see')} ${listings.length >= 24 ? '24+' : listings.length} ${listings.length > 1 ? t('listingsWord') : t('listingWord')}` : t('noResultsShort');
+      } catch {}
+    }, 250);
+  };
+  form.querySelectorAll('select[data-attr]').forEach((s) => s.onchange = count);
+  form.querySelectorAll('input[data-attr], input[name=min], input[name=max]').forEach((i) => { i.oninput = count; i.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); form.requestSubmit(); } }; });
   form.querySelectorAll('[data-multi]').forEach((b) => b.onclick = () => {
     const inp = form.elements[b.dataset.multi]; const set = new Set(inp.value.split(',').filter(Boolean));
-    set.has(b.dataset.v) ? set.delete(b.dataset.v) : set.add(b.dataset.v); inp.value = [...set].join(','); submit();
+    set.has(b.dataset.v) ? set.delete(b.dataset.v) : set.add(b.dataset.v); inp.value = [...set].join(','); b.classList.toggle('on'); count();
   });
 }
 
@@ -448,6 +461,7 @@ route(/^\/search$/, async (app, _m, params) => {
         <button type="button" data-flag="exchange" class="${f.exchange ? 'on' : ''}">🔄 ${t('exchange')}</button>
         <button type="button" id="alertbtn">🔔 ${t('createAlert')}</button>
       </div>
+      <button type="submit" class="btn" id="seeres">${icon('search')} <span>${t('seeResults')}</span></button>
       <input type="hidden" name="category" value="${f.category || ''}"><input type="hidden" name="sub" value="${f.sub || ''}">
       <input type="hidden" name="delivery" value="${f.delivery || ''}"><input type="hidden" name="exchange" value="${f.exchange || ''}">
     </form>
@@ -464,7 +478,7 @@ route(/^\/search$/, async (app, _m, params) => {
   const keep = (extra) => { const p = new URLSearchParams(Object.entries({ q: form.q.value, governorate: form.governorate.value, min: form.min.value, max: form.max.value, sort: form.sort.value, ...extra }).filter(([, v]) => v)); go('/search' + (p.toString() ? '?' + p : '')); };
   form.querySelectorAll('[data-cat]').forEach((b) => b.onclick = () => keep({ category: b.dataset.cat }));
   form.querySelectorAll('[data-sub]').forEach((b) => b.onclick = () => keep({ category: f.category, sub: b.dataset.sub }));
-  bindAttrFilters(form, submit);
+  bindAttrFilters(form);
   form.querySelectorAll('[data-flag]').forEach((b) => b.onclick = () => { form[b.dataset.flag].value = form[b.dataset.flag].value ? '' : '1'; submit(); });
   const qs = new URLSearchParams(Object.entries(f).filter(([, v]) => v));
   if (f.q || f.category || f.governorate) saveRecent(new URLSearchParams(Object.entries({ q: f.q, category: f.category, sub: f.sub, governorate: f.governorate }).filter(([, v]) => v)).toString());
