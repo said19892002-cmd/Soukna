@@ -145,9 +145,24 @@ test('Rjab assistant : utilise le profil du membre connecté, jamais celui des a
   const price = await anon('/assistant', { method: 'POST', body: { text: 'combien vaut une Golf ?' } });
   assert.match(price.data.reply, /45 000 DT/);
   const sell = await seller('/assistant', { method: 'POST', body: { text: 'nbi3 karhba golf' } });
-  assert.ok(sell.data.links.some((k) => k.href === '/sell'));
+  assert.ok(sell.data.links.some((k) => k.href.startsWith('/sell')));
   const reco = await buyer('/assistant', { method: 'POST', body: { text: 'Propose-moi des annonces' } });
   assert.ok(reco.data.listings.length > 0 && /v.hicules/i.test(reco.data.reply), 'propositions selon ses goûts (véhicules)');
+});
+
+test('Rjab : crée des alertes, aide au titre, parle anglais, reste dans son cadre', async () => {
+  const al = await buyer('/assistant', { method: 'POST', body: { text: 'Nabbahni ki ywalli fama PS5 fi Tunis' } });
+  assert.ok(al.data.alertCreated, 'alerte créée par Rjab');
+  const list = await buyer('/alerts');
+  assert.ok(list.data.alerts.some((a) => a.q === 'ps5' && a.governorate === 'tunis'));
+  const anonAl = await anon('/assistant', { method: 'POST', body: { text: 'crée une alerte iphone' } });
+  assert.ok(anonAl.data.links.some((k) => k.href === '/login'), 'il faut un compte pour une alerte');
+  const ti = await seller('/assistant', { method: 'POST', body: { text: 'Aide-moi pour le titre : karhba golf 7 diesel' } });
+  assert.match(ti.data.reply, /Golf 7 Diesel/i); assert.ok(ti.data.links[0].href.startsWith('/sell?title='));
+  const en = await anon('/assistant', { method: 'POST', body: { text: 'I want a car in Sfax under 50000' } });
+  assert.match(en.data.reply, /Found \d+ listing/); assert.ok(en.data.listings.some((l) => l.id === listingId));
+  const off = await anon('/assistant', { method: 'POST', body: { text: 'raconte moi une blague sur la politique' } });
+  assert.match(off.data.reply, /pas mon rayon/); assert.equal(off.data.listings.length, 0);
 });
 
 test('on ne peut pas modifier l\'annonce d\'un autre', async () => {

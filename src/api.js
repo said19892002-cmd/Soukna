@@ -9,7 +9,7 @@ import { sendSms } from './sms.js';
 import { processPhoto } from './images.js';
 import sharp from 'sharp';
 import { notifyUser, pushKey } from './push.js';
-import { parseQuery, replyFor } from './assistant.js';
+import { parseQuery, replyFor, detectLang } from './assistant.js';
 import { normalizePhone, hashCode, createSession, destroySession, requireUser, requireAdmin } from './auth.js';
 
 export const api = express.Router();
@@ -347,14 +347,19 @@ api.get('/suggest', limiter(300, 5), wrap(async (req, res) => {
 const nrm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f\u064b-\u065f\u0670]/g, '');
 const INTENT_WORDS = /\b(9addech|qaddech|9adech|combien|vaut|coute|ça|ca|est|bon|juste|correct|moyen|prix|soum|cher|ou|pas|vendre|je|vends|veux|nbi3|n7eb|nheb|publier|mettre|en|vente|à|a|quel|un|une|mon|ma)\b|قداش|سوم|نبيع|بقداش|نحب|[?!،,]/gi;
 const INTENTS = [
-  ['favorites', /favori|mfadl|mfaddel|المفضل|fav\b|elli 3ajbouni|qui me plaisent/],
-  ['alerts', /alerte|tanbih|تنبيه|notif/],
-  ['messages', /message|msg|mesaj|رسائل|ميساج|conversation|repondu|jaweb/],
-  ['mine', /mes annonces|mon annonce|i3lanet|i3lenet|annonces? mte3i|إعلاناتي|اعلاناتي|ma vente|statistique|vues|chkoun chef/],
-  ['sell', /vendre|je vends|nbi3|n7eb nbi3|نبيع|nheb nbi3|publier|n7ot i3lan|mettre en vente|déposer|deposer/],
-  ['price', /bon prix|prix correct|juste prix|combien (vaut|coute|ça vaut)|9addech|qaddech|9adech|قداش|soum|سوم|prix moyen|cher ou pas/],
-  ['reco', /propos|conseil|suggere|suggest|quoi de neuf|nouveaut|chnowa fama|chnoua fama|chnowa jdid|jdid|اقترح|جديد|pour moi|ليا|surprends|3jebni/],
+  ['help', /^(aide|aide[- ]moi|help|3awenni|عاوني)[\s!?.]*$|que sais[- ]tu faire|tu sais faire quoi|what can you do|chnowa ta3ref|شنوة تعرف/],
+  ['alertCreate', /(cree|creer|fais|mets|ajoute|met|create|set|add|a3mel|a3melli|اعمل).{0,25}(alerte|alert|tanbih|تنبيه)|previens[- ]moi|nabbahni|nabahni|نبهني|عيطلي|notify me|let me know|3ayatli/],
+  ['title', /titre|title|3onwen|عنوان|nom de (mon|l|l')? ?annonce|redige|rediger|ecris|description|decris|ktebli|اكتبلي|write (my|a|the)/],
+  ['favorites', /favori|mfadl|mfaddel|المفضل|\bfav\b|elli 3ajbouni|qui me plaisent|my favou?rites|saved items/],
+  ['alerts', /alerte|tanbih|تنبيه|my alerts|\balerts?\b/],
+  ['messages', /message|\bmsg\b|mesaj|رسائل|ميساج|conversation|repondu|jaweb|inbox/],
+  ['mine', /mes annonces|mon annonce|i3lanet|i3lenet|annonces? mte3i|إعلاناتي|اعلاناتي|ma vente|statistique|\bvues\b|my (ads|listings)|my stats/],
+  ['sell', /vendre|je vends|nbi3|نبيع|publier|n7ot i3lan|mettre en vente|deposer|\bsell\b|selling/],
+  ['price', /bon prix|prix correct|juste prix|combien (vaut|coute|ca vaut|ça vaut)|9addech|qaddech|9adech|قداش|\bsoum\b|سوم|prix moyen|cher ou pas|how much|good price|worth|price of/],
+  ['reco', /propos|conseil|suggere|suggest|recommend|quoi de neuf|nouveaut|chnowa fama|chnoua fama|chnowa jdid|اقترح|pour moi|surprends|3jebni|what's new|whats new/],
 ];
+// Hors sujet : Rjab reste dans son rôle (le site), il ne parle pas de politique, météo, devoirs, etc.
+const OFFTOPIC = /meteo|quel temps|weather|ta9es|طقس|politi|foot(ball)? score|match|blague|joke|recette|recipe|devoir|homework|traduis|translate|qui es[- ]tu vraiment|chatgpt|religion|bitcoin|crypto|bourse|actualite|news|horoscope|code python|programm/;
 const GREET = /^(salut|salam|slm|bonjour|bonsoir|ahla|aslema|asslema|marhba|hello|hi|cc|coucou|سلام|اهلا|أهلا|عسلامة|مرحبا)[\s!.?]*$/;
 const catLabel = (id, ar) => { const c = CATEGORIES.find((x) => x.id === id); return c ? (ar ? c.ar : c.fr) : ''; };
 const govLabel = (id, ar) => { const g = GOVERNORATES.find((x) => x.id === id); return g ? (ar ? g.ar : g.fr) : ''; };
@@ -369,7 +374,9 @@ async function topInterests(uid) {
   return { category: cat?.category || null, governorate: gov?.governorate || null };
 }
 async function priceStats(f) {
-  const rows = await searchListings({ q: f.q, category: f.category || '', governorate: '' }, null);
+  let rows = await searchListings({ q: f.q, category: f.category || '', governorate: '' }, null);
+  // Trop de détails (couleur, capacité…) : on compare sur les 2 premiers mots (« iphone 13 »).
+  if (!rows.length && f.q && f.q.split(' ').length > 2) rows = await searchListings({ q: f.q.split(' ').slice(0, 2).join(' '), category: f.category || '', governorate: '' }, null);
   const prices = rows.map((r) => r.price).filter((p) => p > 0);
   return prices.length ? { n: prices.length, med: median(prices), min: Math.min(...prices), max: Math.max(...prices) } : null;
 }
@@ -378,59 +385,102 @@ function toQuery(f) {
     delivery: f.delivery ? '1' : '', exchange: f.exchange ? '1' : '' }).filter(([, v]) => v)).toString();
 }
 
-export async function rjabAnswer(text, lang, user) {
-  const ar = lang === 'ar';
-  const T = (fr, a) => (ar ? a : fr);
+export async function rjabAnswer(text, uiLang, user) {
+  const lang = detectLang(text, uiLang);
+  const ar = lang === 'ar', en = lang === 'en';
+  const T = (fr, a, e) => (ar ? a : en ? (e || fr) : fr);
   const s = nrm(text).trim();
   const uid = user?.id;
   const name = user?.display_name ? ' ' + user.display_name.split(' ')[0] : '';
-  const intent = GREET.test(s) ? 'reco' : (INTENTS.find(([, re]) => re.test(s)) || [])[0];
-  const needLogin = { reply: T('Pour ça, connecte-toi d\'abord : je ne regarde que TON compte 🔒', 'لازمك تدخل لحسابك قبل، وما نشوف كان حسابك انت 🔒'), links: [{ href: '/login', label: T('Me connecter', 'ندخل') }], listings: [] };
+  const intent = GREET.test(s) || /^(hello|hi|hey)\b/.test(s) ? 'reco' : (INTENTS.find(([, re]) => re.test(s)) || [])[0];
+  const needLogin = { reply: T('Pour ça, connecte-toi d\'abord : je ne regarde que TON compte 🔒', 'لازمك تدخل لحسابك قبل، وما نشوف كان حسابك انت 🔒', 'Please log in first: I only look at YOUR account 🔒'),
+    links: [{ href: '/login', label: T('Me connecter', 'ندخل', 'Log in') }], listings: [] };
+  const scope = T('Moi je m\'occupe de Soukna : chercher une annonce, te proposer des affaires, estimer un prix, t\'aider à rédiger ton annonce, créer des alertes, résumer tes favoris, messages et annonces.',
+    'أنا نخدم كان على سوقنا: نلوّجلك، نقترحلك، نقلّك السوم، نعاونك تكتب إعلانك، نعمللك تنبيهات، ونلخّصلك المفضّلة والميساجات والإعلانات متاعك.',
+    'I take care of Soukna: finding listings, suggesting deals, estimating prices, helping you write your ad, creating alerts, and summarising your favourites, messages and ads.');
+
+  if (!intent && OFFTOPIC.test(s)) {
+    return { reply: T('Ça, ce n\'est pas mon rayon 😅 ', 'هاذي موش خدمتي 😅 ', 'That\'s not my department 😅 ') + scope, listings: [], links: [] };
+  }
+  if (intent === 'help') return { reply: scope, listings: [], links: [] };
+
+  if (intent === 'alertCreate') {
+    const f = parseQuery(String(text).replace(/(?<![\p{L}\d])(cr[ée]e?r?|fais|mets|ajoute|create|set|add|an?|alerte?s?|tanbih|تنبيه|pr[ée]viens[- ]moi|nabbahni|nabahni|نبهني|notify me|let me know|a3mell?i|اعمل|pour|for|quand|when|une|me)(?![\p{L}\d])/giu, ' '));
+    if (!f.q && !f.category && !f.governorate && !f.max) return { reply: T('Avec plaisir ! Dis-moi quoi surveiller, ex : « alerte iPhone à Tunis moins de 2000 DT ».', 'بكل فرحة! قلّي شنوة نراقب، مثلا «تنبيه ايفون في تونس أقل من 2000».', 'Sure! Tell me what to watch, e.g. "alert iPhone in Tunis under 2000 DT".'), listings: [], links: [] };
+    if (!uid) return needLogin;
+    const n = await one('SELECT count(*)::int n FROM saved_searches WHERE user_id=$1', [uid]);
+    if (n.n >= 20) return { reply: T('Tu as déjà 20 alertes, supprime-en une dans ton profil 🙏', 'عندك 20 تنبيه، فسخ واحد من حسابك 🙏', 'You already have 20 alerts, delete one from your profile 🙏'), listings: [], links: [{ href: '/me', label: T('Mes alertes', 'التنبيهات', 'My alerts') }] };
+    await q('INSERT INTO saved_searches(user_id, q, category, governorate, min_price, max_price) VALUES ($1,$2,$3,$4,$5,$6)', [uid, f.q.slice(0, 100), f.category, f.governorate, f.min, f.max]);
+    const what = [f.q && '« ' + f.q + ' »', catLabel(f.category, ar), govLabel(f.governorate, ar), f.max && '≤ ' + fmt(f.max), f.min && '≥ ' + fmt(f.min)].filter(Boolean).join(' · ');
+    return { reply: T(`C'est noté 🔔 Je surveille : ${what}. Je te préviens dès qu'une annonce arrive !`, `تسجّل 🔔 نراقبلك: ${what}. نعلمك أول ما يجي إعلان!`, `Done 🔔 I'm watching: ${what}. I'll let you know as soon as a listing shows up!`), listings: [], links: [{ href: '/me', label: T('Mes alertes', 'التنبيهات', 'My alerts') }], alertCreated: true };
+  }
+
+  if (intent === 'title') {
+    const f = parseQuery(String(text).replace(/(?<![\p{L}\d])(titre|title|nom|annonce|r[ée]dige[rz]?|[ée]cris|description|d[ée]cris|ktebli|اكتبلي|عنوان|write|my|a|the|for|pour|mon|ma|de|du|l|aide[- ]moi|help me|with|3onwen)(?![\p{L}\d])/giu, ' '));
+    if (!f.q) return { reply: T('Dis-moi ce que tu vends avec les détails, ex : « titre pour iPhone 13 128 Go noir ».', 'قلّي شنوة تبيع بالتفاصيل، مثلا «عنوان لايفون 13 128 جيغا كحل».', 'Tell me what you\'re selling with details, e.g. "title for iPhone 13 128GB black".'), listings: [], links: [] };
+    const BRAND = { iphone: 'iPhone', ipad: 'iPad', ps5: 'PS5', ps4: 'PS4', bmw: 'BMW', tv: 'TV', go: 'Go', gb: 'Go', to: 'To', pc: 'PC' };
+    const words = f.q.split(' ').map((w) => BRAND[w] || (/^\d/.test(w) ? w : w[0].toUpperCase() + w.slice(1)));
+    const base = words.join(' ').replace(/\s+/g, ' ').trim();
+    const extra = { phones: T('très bon état', 'حالة ممتازة', 'excellent condition'), vehicles: T('première main', 'يد أولى', 'first owner'), realestate: T('bien situé', 'بلاصة باهية', 'great location'), home: T('comme neuf', 'كيف الجديد', 'like new') }[f.category] || T('bon état', 'حالة باهية', 'good condition');
+    const title = `${base}, ${extra}`.slice(0, 80);
+    const st = await priceStats(f);
+    const desc = T('Dans la description, précise : l\'état réel, l\'âge, ce qui est fourni (boîte, facture, accessoires), la raison de la vente et où on peut voir l\'objet.',
+      'في الوصف قول: الحالة، قدّاش عندو، شنوة معاه (كرطونة، فاتورة، أكسسوارات)، علاش تبيع، ووين تنجم الناس تشوفو.',
+      'In the description, mention: real condition, age, what\'s included (box, receipt, accessories), why you\'re selling, and where it can be seen.');
+    const price = st ? T(` Prix conseillé : autour de ${fmt(st.med * 0.95)}.`, ` السوم المقترح: حوالي ${fmt(st.med * 0.95)}.`, ` Suggested price: around ${fmt(st.med * 0.95)}.`) : '';
+    const qs = new URLSearchParams({ title, ...(f.category ? { category: f.category } : {}), ...(st ? { price: String(Math.round(st.med * 0.95)) } : {}) }).toString();
+    return { reply: T(`Je te propose ce titre : « ${title} ». `, `نقترحلك العنوان هذا: «${title}». `, `Here's a title for you: "${title}". `) + desc + price, listings: [], links: [{ href: '/sell?' + qs, label: T('Publier avec ce titre', 'نحط إعلان بالعنوان هذا', 'Post with this title') }] };
+  }
 
   if (intent === 'favorites') {
     if (!uid) return needLogin;
     const rows = await many(`SELECT ${LISTING_COLS} ${favCol(uid)} FROM favorites fa JOIN listings l ON l.id=fa.listing_id JOIN users u ON u.id=l.user_id
       WHERE fa.user_id=$1 AND l.status='active' ORDER BY fa.created_at DESC LIMIT 6`, [uid]);
     rows.forEach((r) => delete r.user_id);
-    return { reply: rows.length ? T(`Tes ${rows.length} derniers coups de cœur${name} ❤️ N'attends pas trop, les bonnes affaires partent vite !`, `هاذم آخر ${rows.length} حاجات عجبوك ❤️ ما تستناش برشا، الحاجات الباهية تمشي فيسع!`)
-      : T('Tu n\'as pas encore de favoris. Touche le ❤️ sur une annonce et je la garde pour toi.', 'ما عندك حتى مفضّل توة. انزل على ❤️ في إعلان ونخبيهولك.'), listings: rows, links: [{ href: '/favorites', label: T('Mes favoris', 'المفضّلة') }] };
+    return { reply: rows.length ? T(`Tes ${rows.length} derniers coups de cœur${name} ❤️ N'attends pas trop, les bonnes affaires partent vite !`, `هاذم آخر ${rows.length} حاجات عجبوك ❤️ ما تستناش برشا، الحاجات الباهية تمشي فيسع!`, `Your ${rows.length} latest favourites${name} ❤️ Don't wait too long, good deals go fast!`)
+      : T('Tu n\'as pas encore de favoris. Touche le ❤️ sur une annonce et je la garde pour toi.', 'ما عندك حتى مفضّل توة. انزل على ❤️ في إعلان ونخبيهولك.', 'No favourites yet. Tap ❤️ on a listing and I\'ll keep it for you.'), listings: rows, links: [{ href: '/favorites', label: T('Mes favoris', 'المفضّلة', 'My favourites') }] };
   }
   if (intent === 'alerts') {
     if (!uid) return needLogin;
     const rows = await many('SELECT * FROM saved_searches WHERE user_id=$1 ORDER BY created_at DESC LIMIT 10', [uid]);
-    const lines = rows.map((r) => [r.q && '« ' + r.q + ' »', catLabel(r.category, ar), govLabel(r.governorate, ar), r.max_price && T('max ', 'أقصى ') + fmt(r.max_price)].filter(Boolean).join(' · '));
-    return { reply: rows.length ? T(`Je surveille ${rows.length} recherche${rows.length > 1 ? 's' : ''} pour toi 🔔 : ${lines.join(' | ')}`, `نراقبلك ${rows.length} بحث 🔔: ${lines.join(' | ')}`)
-      : T('Aucune alerte pour l\'instant. Dis-moi ce que tu cherches et touche « Créer une alerte » : je te préviens dès qu\'une annonce arrive.', 'ما عندك حتى تنبيه. قلّي شنوة تلوّج وانزل على «اعمل تنبيه» ونعلمك أول ما يجي إعلان.'), listings: [], links: [{ href: '/me', label: T('Gérer mes alertes', 'التنبيهات متاعي') }] };
+    const lines = rows.map((r) => [r.q && '« ' + r.q + ' »', catLabel(r.category, ar), govLabel(r.governorate, ar), r.max_price && '≤ ' + fmt(r.max_price)].filter(Boolean).join(' · '));
+    return { reply: rows.length ? T(`Je surveille ${rows.length} recherche${rows.length > 1 ? 's' : ''} pour toi 🔔 : ${lines.join(' | ')}`, `نراقبلك ${rows.length} بحث 🔔: ${lines.join(' | ')}`, `I'm watching ${rows.length} search${rows.length > 1 ? 'es' : ''} for you 🔔: ${lines.join(' | ')}`)
+      : T('Aucune alerte pour l\'instant. Dis-moi par exemple « alerte karhba à Sfax » et je m\'en occupe.', 'ما عندك حتى تنبيه. قلّي مثلا «تنبيه كرهبة في صفاقس» ونتكفّل.', 'No alerts yet. Just say e.g. "alert car in Sfax" and I\'ll handle it.'), listings: [], links: [{ href: '/me', label: T('Gérer mes alertes', 'التنبيهات متاعي', 'Manage alerts') }] };
   }
   if (intent === 'messages') {
     if (!uid) return needLogin;
     const r = await one(`SELECT count(*)::int n FROM messages m JOIN conversations c ON c.id=m.conversation_id
       WHERE (c.buyer_id=$1 OR c.seller_id=$1) AND m.sender_id<>$1 AND m.read_at IS NULL`, [uid]);
-    return { reply: r.n ? T(`Tu as ${r.n} message${r.n > 1 ? 's' : ''} non lu${r.n > 1 ? 's' : ''} 📩 Réponds vite, ça rassure les acheteurs !`, `عندك ${r.n} ميساج ما قريتهمش 📩 جاوب فيسع، هكا الناس تثق فيك!`)
-      : T('Rien de nouveau dans tes messages 👌', 'ما فما حتى ميساج جديد 👌'), listings: [], links: [{ href: '/messages', label: T('Mes messages', 'الميساجات') }] };
+    return { reply: r.n ? T(`Tu as ${r.n} message${r.n > 1 ? 's' : ''} non lu${r.n > 1 ? 's' : ''} 📩 Réponds vite, ça rassure les acheteurs !`, `عندك ${r.n} ميساج ما قريتهمش 📩 جاوب فيسع، هكا الناس تثق فيك!`, `You have ${r.n} unread message${r.n > 1 ? 's' : ''} 📩 Reply fast, buyers love it!`)
+      : T('Rien de nouveau dans tes messages 👌', 'ما فما حتى ميساج جديد 👌', 'No new messages 👌'), listings: [], links: [{ href: '/messages', label: T('Mes messages', 'الميساجات', 'My messages') }] };
   }
   if (intent === 'mine') {
     if (!uid) return needLogin;
     const rows = await many(`SELECT l.id, l.title, l.views, l.price, l.status, l.bumped_at, (SELECT count(*)::int FROM photos p WHERE p.listing_id=l.id) np,
       (SELECT count(*)::int FROM favorites f WHERE f.listing_id=l.id) nfav FROM listings l WHERE l.user_id=$1 AND l.status IN ('active','hidden') ORDER BY l.bumped_at DESC LIMIT 10`, [uid]);
-    if (!rows.length) return { reply: T('Tu n\'as pas encore d\'annonce. On en publie une ensemble ? Ça prend 2 minutes 😉', 'ما عندك حتى إعلان. نحطو واحد مع بعضنا؟ دقيقتين برك 😉'), listings: [], links: [{ href: '/sell', label: T('Publier une annonce', 'نحط إعلان') }] };
+    if (!rows.length) return { reply: T('Tu n\'as pas encore d\'annonce. On en publie une ensemble ? Ça prend 2 minutes 😉', 'ما عندك حتى إعلان. نحطو واحد مع بعضنا؟ دقيقتين برك 😉', 'No ads yet. Shall we post one together? It takes 2 minutes 😉'), listings: [], links: [{ href: '/sell', label: T('Publier une annonce', 'نحط إعلان', 'Post an ad') }] };
     const tips = [];
     for (const l of rows) {
-      if (l.np < 3) tips.push(T(`« ${l.title} » : ajoute des photos (3 minimum), ça double les contacts.`, `«${l.title}»: زيد تصاور (3 على الأقل)، هكا يكلموك أكثر.`));
-      else if (Date.now() - new Date(l.bumped_at) > 7 * 864e5) tips.push(T(`« ${l.title} » : remonte-la en tête, c'est gratuit.`, `«${l.title}»: طلّعها للفوق، بلاش.`));
+      if (l.np < 3) tips.push(T(`« ${l.title} » : ajoute des photos (3 minimum), ça double les contacts.`, `«${l.title}»: زيد تصاور (3 على الأقل)، هكا يكلموك أكثر.`, `"${l.title}": add photos (3 minimum), it doubles contacts.`));
+      else if (Date.now() - new Date(l.bumped_at) > 7 * 864e5) tips.push(T(`« ${l.title} » : remonte-la en tête, c'est gratuit.`, `«${l.title}»: طلّعها للفوق، بلاش.`, `"${l.title}": bump it to the top, it's free.`));
     }
-    const stats = rows.map((l) => `${l.title} : ${l.views} ${T('vues', 'مشاهدة')}, ${l.nfav} ❤️`).join(' | ');
-    return { reply: T(`Tes annonces 📊 ${stats}`, `إعلاناتك 📊 ${stats}`) + (tips.length ? ' — ' + T('Mes conseils : ', 'نصايحي: ') + tips.slice(0, 3).join(' ') : ''), listings: [], links: [{ href: '/me', label: T('Mes annonces', 'إعلاناتي') }] };
+    const stats = rows.map((l) => `${l.title} : ${l.views} ${T('vues', 'مشاهدة', 'views')}, ${l.nfav} ❤️`).join(' | ');
+    return { reply: T('Tes annonces 📊 ', 'إعلاناتك 📊 ', 'Your ads 📊 ') + stats + (tips.length ? ' — ' + T('Mes conseils : ', 'نصايحي: ', 'My tips: ') + tips.slice(0, 3).join(' ') : ''), listings: [], links: [{ href: '/me', label: T('Mes annonces', 'إعلاناتي', 'My ads') }] };
   }
   if (intent === 'sell' || intent === 'price') {
-    const f = parseQuery(String(text).replace(INTENT_WORDS, ' '));
+    const f = parseQuery(String(text).replace(INTENT_WORDS, ' ').replace(/\b(how|much|is|worth|good|price|of|sell|selling|my|want|to)\b/gi, ' '));
     const st = (f.q || f.category) ? await priceStats(f) : null;
     let reply;
-    if (!f.q && !f.category) reply = intent === 'sell' ? T('Super ! Qu\'est-ce que tu veux vendre ? Ex : « nbi3 iPhone 13 » et je te dis à quel prix ça part.', 'باهي! شنوة تحب تبيع؟ مثلا «نبيع ايفون 13» ونقلك بقداش يتباع.') : T('Dis-moi l\'objet, ex : « 9addech iPhone 13 ? »', 'قلّي الحاجة، مثلا «قداش ايفون 13؟»');
-    else if (!st) reply = T('Je n\'ai pas encore assez d\'annonces comparables pour te donner un prix fiable 🤔', 'ما عنديش برشا إعلانات كيفها باش نعطيك سوم مضبوط 🤔');
-    else reply = T(`Sur ${st.n} annonce${st.n > 1 ? 's' : ''} comparable${st.n > 1 ? 's' : ''}, le prix tourne autour de ${fmt(st.med)}${st.min < st.max ? ` (de ${fmt(st.min)} à ${fmt(st.max)})` : ''}.`, `على ${st.n} إعلان كيفو، السوم حوالي ${fmt(st.med)}${st.min < st.max ? ` (من ${fmt(st.min)} لـ ${fmt(st.max)})` : ''}.`)
-      + (intent === 'sell' ? ' ' + T(`Pour vendre vite, vise un peu en dessous, vers ${fmt(st.med * 0.95)}, avec 3 belles photos à la lumière du jour 📸`, `باش تبيع فيسع، حط شوية تحت، حوالي ${fmt(st.med * 0.95)}، مع 3 تصاور باهين في الضوء 📸`) : '');
-    const links = intent === 'sell' ? [{ href: '/sell', label: T('Publier mon annonce', 'نحط إعلاني') }] : (f.q || f.category ? [{ href: '/search?' + toQuery({ q: f.q, category: f.category }), label: T('Voir les annonces', 'شوف الإعلانات') }] : []);
+    if (!f.q && !f.category) reply = intent === 'sell' ? T('Super ! Qu\'est-ce que tu veux vendre ? Ex : « nbi3 iPhone 13 » et je te dis à quel prix ça part.', 'باهي! شنوة تحب تبيع؟ مثلا «نبيع ايفون 13» ونقلك بقداش يتباع.', 'Great! What do you want to sell? E.g. "sell iPhone 13" and I\'ll tell you the going price.') : T('Dis-moi l\'objet, ex : « 9addech iPhone 13 ? »', 'قلّي الحاجة، مثلا «قداش ايفون 13؟»', 'Tell me the item, e.g. "how much is an iPhone 13?"');
+    else if (!st) reply = T('Je n\'ai pas encore assez d\'annonces comparables pour te donner un prix fiable 🤔', 'ما عنديش برشا إعلانات كيفها باش نعطيك سوم مضبوط 🤔', 'Not enough similar listings yet to give a reliable price 🤔');
+    else {
+      const range = st.min < st.max;
+      reply = T(`Sur ${st.n} annonce${st.n > 1 ? 's' : ''} comparable${st.n > 1 ? 's' : ''}, le prix tourne autour de ${fmt(st.med)}${range ? ` (de ${fmt(st.min)} à ${fmt(st.max)})` : ''}.`,
+        `على ${st.n} إعلان كيفو، السوم حوالي ${fmt(st.med)}${range ? ` (من ${fmt(st.min)} لـ ${fmt(st.max)})` : ''}.`,
+        `Based on ${st.n} similar listing${st.n > 1 ? 's' : ''}, the price is around ${fmt(st.med)}${range ? ` (${fmt(st.min)} to ${fmt(st.max)})` : ''}.`)
+        + (intent === 'sell' ? ' ' + T(`Pour vendre vite, vise un peu en dessous, vers ${fmt(st.med * 0.95)}, avec 3 belles photos à la lumière du jour 📸`, `باش تبيع فيسع، حط شوية تحت، حوالي ${fmt(st.med * 0.95)}، مع 3 تصاور باهين في الضوء 📸`, `To sell fast, aim a bit lower, around ${fmt(st.med * 0.95)}, with 3 nice daylight photos 📸`) : '');
+    }
+    const links = intent === 'sell' ? [{ href: '/sell' + (f.category ? '?category=' + f.category : ''), label: T('Publier mon annonce', 'نحط إعلاني', 'Post my ad') }] : (f.q || f.category ? [{ href: '/search?' + toQuery({ q: f.q, category: f.category }), label: T('Voir les annonces', 'شوف الإعلانات', 'See listings') }] : []);
     return { reply, listings: [], links, filters: f };
   }
   if (intent === 'reco') {
@@ -439,24 +489,26 @@ export async function rjabAnswer(text, lang, user) {
     const tries = [{ category: it.category, governorate: gov }, { category: it.category, governorate: '' }, { category: '', governorate: gov }, {}];
     let rows = [];
     for (const t of tries) { rows = (await searchListings({ q: '', category: t.category || '', governorate: t.governorate || '' }, user)).filter((r) => r.seller_id !== uid); if (rows.length) break; }
-    const why = it.category ? T(` Comme tu regardes souvent « ${catLabel(it.category)} »${gov ? ' vers ' + govLabel(gov) : ''}, voilà les dernières :`, ` خاطر ديما تتفرّج على «${catLabel(it.category, true)}»${gov ? ' في ' + govLabel(gov, true) : ''}، هاذم آخر حاجات:`)
-      : T(' Voilà les nouveautés du moment :', ' هاذم آخر الحاجات:');
-    const extra = uid ? '' : T(' (Connecte-toi et je te ferai des propositions à ton goût.)', ' (ادخل لحسابك ونعطيك حاجات على ذوقك.)');
-    return { reply: T(`Ahla bik${name} ! 😎`, `أهلا بيك${name}! 😎`) + why + extra, listings: rows.slice(0, 6), links: [{ href: '/', label: T('Tout voir', 'شوف الكل') }] };
+    const why = it.category ? T(` Comme tu regardes souvent « ${catLabel(it.category)} »${gov ? ' vers ' + govLabel(gov) : ''}, voilà les dernières :`, ` خاطر ديما تتفرّج على «${catLabel(it.category, true)}»${gov ? ' في ' + govLabel(gov, true) : ''}، هاذم آخر حاجات:`, ` Since you often look at "${catLabel(it.category)}"${gov ? ' around ' + govLabel(gov) : ''}, here are the latest:`)
+      : T(' Voilà les nouveautés du moment :', ' هاذم آخر الحاجات:', ' Here\'s what\'s new:');
+    const extra = uid ? '' : T(' (Connecte-toi et je te ferai des propositions à ton goût.)', ' (ادخل لحسابك ونعطيك حاجات على ذوقك.)', ' (Log in and I\'ll tailor suggestions to your taste.)');
+    return { reply: T(`Ahla bik${name} ! 😎`, `أهلا بيك${name}! 😎`, `Hi${name}! 😎`) + why + extra, listings: rows.slice(0, 6), links: [{ href: '/', label: T('Tout voir', 'شوف الكل', 'See all') }] };
   }
 
-  // Par défaut : recherche en langage naturel, avec plan B si rien ne correspond.
+  // Par défaut : recherche en langage naturel, avec plans B si rien ne correspond.
   const f = parseQuery(text);
   const empty = !f.q && !f.category && !f.governorate && !f.min && !f.max;
-  if (empty) return { filters: f, query: '', reply: replyFor(f, lang, null), listings: [] };
+  if (empty) return { filters: f, query: '', reply: T('Je n\'ai pas bien compris 🤔 ', 'ما فهمتكش مليح 🤔 ', 'I didn\'t quite get that 🤔 ') + scope, listings: [] };
   let query = toQuery(f);
   let listings = await searchListings(Object.fromEntries(new URLSearchParams(query)), user);
   let reply = replyFor(f, lang, listings.length);
-  // Plan B 1 : des mots inconnus bloquent la recherche alors qu'on a compris la catégorie → on cherche sans eux.
+  // Phrase sans rien de reconnaissable (ni catégorie, ni ville, ni prix) et aucun résultat : sûrement hors sujet.
+  if (!listings.length && !f.category && !f.governorate && !f.min && !f.max) {
+    return { filters: f, query: '', reply: T('Je n\'ai pas bien compris, ou ce n\'est pas mon rayon 😅 ', 'ما فهمتكش، ولا هاذي موش خدمتي 😅 ', 'I didn\'t get that, or it\'s not my department 😅 ') + scope, listings: [], links: [] };
+  }
   if (!listings.length && f.q && f.category) {
-    // On garde seulement les mots qui donnent quelque chose (ex : « polo nkhdem biha » → « polo »).
     const keep = [];
-    for (const w of f.q.split(' ').slice(0, 6)) if ((await searchListings({ ...Object.fromEntries(new URLSearchParams(toQuery({ ...f, q: w }))) }, null)).length) keep.push(w);
+    for (const w of f.q.split(' ').slice(0, 6)) if ((await searchListings(Object.fromEntries(new URLSearchParams(toQuery({ ...f, q: w }))), null)).length) keep.push(w);
     const g = { ...f, q: keep.join(' ') };
     const alt = await searchListings(Object.fromEntries(new URLSearchParams(toQuery(g))), user);
     if (alt.length) { f.q = g.q; query = toQuery(f); listings = alt; reply = replyFor(f, lang, alt.length); }
@@ -464,7 +516,7 @@ export async function rjabAnswer(text, lang, user) {
   if (!listings.length && (f.governorate || f.max || f.min)) {
     const g = { ...f, governorate: null, min: null, max: null };
     const alt = await searchListings(Object.fromEntries(new URLSearchParams(toQuery(g))), user);
-    if (alt.length) { reply = T(`Rien d'exact, mais en élargissant (autre région ou autre prix) j'en ai ${alt.length} 👇 Et crée une alerte pour la recherche exacte !`, `ما لقيتش بالضبط، أما كي وسّعت (ولاية ولا سوم آخر) لقيت ${alt.length} 👇 واعمل تنبيه للبحث متاعك!`); listings = alt; }
+    if (alt.length) { reply = T(`Rien d'exact, mais en élargissant (autre région ou autre prix) j'en ai ${alt.length} 👇 Dis « crée une alerte » pour la recherche exacte !`, `ما لقيتش بالضبط، أما كي وسّعت (ولاية ولا سوم آخر) لقيت ${alt.length} 👇 قول «اعمل تنبيه» للبحث متاعك!`, `Nothing exact, but widening the search (other region or price) I found ${alt.length} 👇 Say "create an alert" for the exact search!`); listings = alt; }
   }
   return { filters: f, query, reply, listings: listings.slice(0, 6), links: [] };
 }

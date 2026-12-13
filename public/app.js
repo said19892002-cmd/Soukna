@@ -580,10 +580,15 @@ async function shrinkPhoto(file) {
 
 // ---------- Publier une annonce (3 étapes) ----------
 route(/^\/sell$/, async (app, _m, params) => {
-  if (!state.user) return needLogin(app, '/sell');
+  if (!state.user) return needLogin(app, '/sell' + location.search);
   if (!state.user.displayName) return go('/me?next=' + encodeURIComponent('/sell'));
   const editId = params.get('edit');
   const d = { photos: [], condition: null, negotiable: false, exchange: false, delivery: false, title: '', description: '', category: '', price: '', governorate: state.user.governorate || '', city: '' };
+  if (!editId) { // pré-rempli par 3am Rjab (titre, catégorie, prix conseillé)
+    if (params.get('title')) d.title = params.get('title').slice(0, 80);
+    if (params.get('category')) d.category = params.get('category');
+    if (Number(params.get('price')) > 0) d.price = String(Math.round(Number(params.get('price'))));
+  }
   if (editId) {
     const { listing } = await api('/listings/' + editId);
     Object.assign(d, { ...listing, price: listing.price ?? '' });

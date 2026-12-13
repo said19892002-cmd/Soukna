@@ -6,13 +6,13 @@ const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-
   .replace(/[’'`]/g, ' ').replace(/[^\p{L}\p{N}+\s]/gu, ' ').replace(/\s+/g, ' ').trim();
 
 const CAT_WORDS = {
-  vehicles: ['karhba', 'karehba', 'kar7ba', 'كرهبة', 'سيارة', 'voiture', 'auto', 'moto', 'motor', 'موتور', 'scooter', 'camion', 'polo', 'golf', 'clio', 'picanto', 'kia', 'peugeot', 'renault', 'bmw', 'mercedes'],
-  phones: ['telephone', 'tilifoun', 'tel', 'portable', 'تليفون', 'هاتف', 'iphone', 'ايفون', 'samsung', 'xiaomi', 'redmi', 'oppo', 'huawei', 'pc', 'laptop', 'ordinateur', 'ordi', 'tablette', 'ipad', 'playstation', 'ps5', 'ps4', 'tv', 'tele'],
-  realestate: ['dar', 'دار', 'appartement', 'appart', 'شقة', 'maison', 'villa', 'studio', 'terrain', 'ard', 'ارض', 'kra', 'kira', 'كراء', 'location', 's+1', 's+2', 's+3', 's+4', 'local', 'bureau'],
-  home: ['meuble', 'meubles', 'salon', 'صالون', 'frigo', 'thalaja', 'ثلاجة', 'تلاجة', 'clim', 'climatiseur', 'machine', 'lit', 'table', 'chaise', 'cuisine', 'four'],
-  fashion: ['vetement', 'habits', 'hwayej', '7wayej', 'حوايج', 'robe', 'veste', 'chaussure', 'sabbat', 'صباط', 'sac', 'montre', 'parfum', 'jebba', 'جبة'],
-  jobs: ['travail', 'emploi', 'job', 'khedma', '5edma', 'خدمة', 'شغل', 'cours', 'prof', 'plombier', 'electricien', 'menage', 'service'],
-  leisure: ['velo', 'بسكلات', 'sport', 'football', 'guitare', 'livre', 'jeu', 'camping', 'peche'],
+  vehicles: ['car', 'cars', 'motorbike', 'motorcycle', 'truck', 'karhba', 'karehba', 'kar7ba', 'كرهبة', 'سيارة', 'voiture', 'auto', 'moto', 'motor', 'موتور', 'scooter', 'camion', 'polo', 'golf', 'clio', 'picanto', 'kia', 'peugeot', 'renault', 'bmw', 'mercedes'],
+  phones: ['phone', 'smartphone', 'mobile', 'computer', 'tablet', 'telephone', 'tilifoun', 'tel', 'portable', 'تليفون', 'هاتف', 'iphone', 'ايفون', 'samsung', 'xiaomi', 'redmi', 'oppo', 'huawei', 'pc', 'laptop', 'ordinateur', 'ordi', 'tablette', 'ipad', 'playstation', 'ps5', 'ps4', 'tv', 'tele'],
+  realestate: ['house', 'apartment', 'flat', 'rent', 'rental', 'land', 'office', 'dar', 'دار', 'appartement', 'appart', 'شقة', 'maison', 'villa', 'studio', 'terrain', 'ard', 'ارض', 'kra', 'kira', 'كراء', 'location', 's+1', 's+2', 's+3', 's+4', 'local', 'bureau'],
+  home: ['furniture', 'fridge', 'sofa', 'bed', 'washing', 'oven', 'meuble', 'meubles', 'salon', 'صالون', 'frigo', 'thalaja', 'ثلاجة', 'تلاجة', 'clim', 'climatiseur', 'machine', 'lit', 'table', 'chaise', 'cuisine', 'four'],
+  fashion: ['clothes', 'shoes', 'dress', 'jacket', 'bag', 'watch', 'vetement', 'habits', 'hwayej', '7wayej', 'حوايج', 'robe', 'veste', 'chaussure', 'sabbat', 'صباط', 'sac', 'montre', 'parfum', 'jebba', 'جبة'],
+  jobs: ['work', 'plumber', 'electrician', 'cleaning', 'tutor', 'travail', 'emploi', 'job', 'khedma', '5edma', 'خدمة', 'شغل', 'cours', 'prof', 'plombier', 'electricien', 'menage', 'service'],
+  leisure: ['bike', 'bicycle', 'guitar', 'book', 'game', 'fishing', 'velo', 'بسكلات', 'sport', 'football', 'guitare', 'livre', 'jeu', 'camping', 'peche'],
 };
 const GOV_WORDS = Object.fromEntries(GOVERNORATES.map((g) => [g.id, [norm(g.fr), g.ar, g.id]]));
 Object.assign(GOV_WORDS.sfax, GOV_WORDS.sfax.push('sfakes', 'صفاقس') && GOV_WORDS.sfax);
@@ -21,7 +21,7 @@ GOV_WORDS.nabeul.push('hammamet', 'kelibia'); GOV_WORDS.medenine.push('djerba', 
 GOV_WORDS.benarous.push('ben arous', 'mourouj', 'megrine', 'rades'); GOV_WORDS.monastir.push('mestir');
 
 // Mots génériques : une fois la catégorie trouvée, inutile de les exiger dans le texte de l'annonce.
-const GENERIC = new Set(['karhba', 'karehba', 'kar7ba', 'كرهبة', 'سيارة', 'voiture', 'auto', 'telephone', 'tilifoun', 'tel', 'portable', 'تليفون', 'هاتف',
+const GENERIC = new Set(['car', 'cars', 'phone', 'smartphone', 'house', 'apartment', 'flat', 'rent', 'rental', 'furniture', 'clothes', 'work', 'karhba', 'karehba', 'kar7ba', 'كرهبة', 'سيارة', 'voiture', 'auto', 'telephone', 'tilifoun', 'tel', 'portable', 'تليفون', 'هاتف',
   'dar', 'دار', 'kra', 'kira', 'كراء', 'location', 'louer', 'maison', 'appartement', 'appart', 'شقة', 'meuble', 'meubles', 'vetement', 'habits', 'hwayej', '7wayej', 'حوايج',
   'travail', 'emploi', 'job', 'khedma', '5edma', 'خدمة', 'شغل', 'sport']);
 const STOP = new Set(('nheb n7eb nhab je cherche cherche veux voudrais un une des de du le la les l fi f b bi a à au aux dans pour avec sans ' +
@@ -31,7 +31,7 @@ const STOP = new Set(('nheb n7eb nhab je cherche cherche veux voudrais un une de
   'lawjli lawejli lawajli lawejli lawjelna lawej nlawej nlawjou lawwejli chercher trouve trouver trouvez cherchez montre montre-moi montrez ' +
   'rjab rajab rejeb رجب 3am عم ya يا sidi si choufli chouf chouflna شوفلي لوجلي لوّجلي نلوج jibli جيبلي hat hatli 3tini أعطيني عطيني ' +
   'rani راني bghit 7ajti hajti 7aja حاجة fama famma فما chnowa chnoua شنوة chay عندك aandek 3andkom svp stp merci barcha yaychek يعيشك ' +
-  'moi me m mi ni tu toi stp please plz 3ala 3al el bech bach ken win wein kifech على').split(' '));
+  'delivery deliver swap exchange trade rent rental for of to is are i im want need looking for find me show get the an any some cheap my please hello hi hey in with near around moi me m mi ni tu toi stp please plz ki kif ywalli yji yjini tji yousel ywsel nechri nechriw nchri chri nchouf 3andi andi lel bel taw tawa tawwa fissa3 barcha chwaya behi bahi mezyen mliha mli7a mli7 yesser yasser kifeh mta3ha mte3ha mta3ou elli illi li w nabbahni nabahni 3ala 3al el bech bach ken win wein kifech على').split(' '));
 
 export function parseQuery(text) {
   const raw = String(text || '').slice(0, 300);
@@ -39,7 +39,7 @@ export function parseQuery(text) {
   const out = { q: '', category: null, governorate: null, min: null, max: null, delivery: false, exchange: false };
 
   // Prix : « 30 melyoun » (= 30 000 DT), « 20 alf », « 30k », « 30 000 dt », « moins de / taht / max » ou « plus de / fouk ».
-  const priceRe = /(moins de|max|maximum|taht|ta7t|a9al men|akal men|اقل من|تحت|budget|jusqu a|plus de|fouk|akther men|aktar men|اكثر من|فوق|min|minimum|b|bi|a|à|ب)?\s*(\d[\d\s.,]*?)\s*(melyoun|million|malayen|مليون|alf|alef|ألف|الف|mille|k|dt|dinars?|د ت)?(?=\s|$)/gu;
+  const priceRe = /(less than|under|below|cheaper than|more than|over|above|moins de|max|maximum|taht|ta7t|a9al men|akal men|اقل من|تحت|budget|jusqu a|plus de|fouk|akther men|aktar men|اكثر من|فوق|min|minimum|b|bi|a|à|ب)?\s*(\d[\d\s.,]*?)\s*(melyoun|million|malayen|مليون|alf|alef|ألف|الف|mille|k|dt|dinars?|د ت)?(?=\s|$)/gu;
   let m; const prices = [];
   while ((m = priceRe.exec(s))) {
     const n = Number(m[2].replace(/[\s.,]/g, '')); if (!n) continue;
@@ -49,7 +49,7 @@ export function parseQuery(text) {
     if (/melyoun|million|malayen|مليون/.test(unit)) v = n * 1000;
     else if (/mille|^k$/.test(unit)) v = n * 1000;
     else if (/alf|alef|ألف|الف/.test(unit)) v = n; // en Tunisie « 20 alf » = 20 dinars
-    prices.push({ v, kind: /plus|fouk|akther|aktar|اكثر|فوق|^min/.test(pre) ? 'min' : 'max', span: m[0] });
+    prices.push({ v, kind: /more than|over|above|plus|fouk|akther|aktar|اكثر|فوق|^min/.test(pre) ? 'min' : 'max', span: m[0] });
   }
   for (const p of prices) { out[p.kind] = p.v; s = s.replace(p.span, ' '); }
 
@@ -57,23 +57,39 @@ export function parseQuery(text) {
     if (words.some((w) => s.includes(' ' + norm(w) + ' ') || (w.length > 3 && s.includes(norm(w))))) { out.category = cat; break; }
   }
   // Si l'utilisateur dit « 30 alf » pour une voiture ou un logement, il parle sûrement de milliers.
-  for (const k of ['min', 'max']) if (out[k] && out[k] < 500 && ['vehicles', 'realestate'].includes(out.category) && !/kra|kira|كراء|location|louer/.test(s)) out[k] *= 1000;
+  for (const k of ['min', 'max']) if (out[k] && out[k] < 500 && ['vehicles', 'realestate'].includes(out.category) && !/kra|kira|كراء|location|louer|rent/.test(s)) out[k] *= 1000;
 
   for (const [gov, words] of Object.entries(GOV_WORDS)) {
     if (words.some((w) => s.includes(' ' + norm(w) + ' '))) { out.governorate = gov; for (const w of words) s = s.replace(' ' + norm(w) + ' ', ' '); break; }
   }
-  if (/livraison|twassel|توصيل|livr/.test(s)) out.delivery = true;
-  if (/echange|tbadel|troc|تبديل/.test(s)) out.exchange = true;
+  if (/livraison|twassel|توصيل|livr|delivery|deliver/.test(s)) out.delivery = true;
+  if (/echange|tbadel|troc|تبديل|swap|exchange|trade/.test(s)) out.exchange = true;
 
-  out.q = s.split(' ').filter((w) => w && !STOP.has(w) && !(out.category && GENERIC.has(w)) && (!/^\d+$/.test(w) || s.includes('iphone') || s.includes('galaxy'))).join(' ').trim().slice(0, 80);
+  const kept = s.split(' ').filter((w) => w && !STOP.has(w) && !(out.category && GENERIC.has(w)));
+  // Un nombre seul n'a pas de sens, mais à côté d'un modèle il compte (« golf 7 », « iphone 13 », « ps 5 »).
+  const hasWord = kept.some((w) => !/^\d+$/.test(w));
+  out.q = kept.filter((w) => !/^\d+$/.test(w) || (hasWord && w.length <= 4)).join(' ').trim().slice(0, 80);
   return out;
 }
 
 export function replyFor(f, lang, count) {
+  if (lang === 'en') {
+    if (!f.q && !f.category && !f.governorate && !f.max && !f.min) return 'Tell me what you are looking for, e.g. "car in Sfax under 30000 DT" 😎';
+    if (count === 0) return 'Nothing yet 😕 Create an alert and I\'ll let you know as soon as it shows up!';
+    return `Found ${count} listing${count > 1 ? 's' : ''} for you 👌`;
+  }
   const fr = lang !== 'ar';
   if (!f.q && !f.category && !f.governorate && !f.max && !f.min) {
     return fr ? 'Dis-moi ce que tu cherches, par exemple « karhba fi Sfax taht 30 melyoun » 😎' : 'قلّي شنوة تلوّج، مثلا «كرهبة في صفاقس تحت 30 مليون» 😎';
   }
   if (count === 0) return fr ? 'Ma l9itech 7atta 7aja pour l\'instant 😕 Crée une alerte et je te préviens dès que ça arrive !' : 'ما لقيت شي توة 😕 اعمل تنبيه ونعلمك أول ما يجي!';
   return fr ? `Hani l9itlek ${count} annonce${count > 1 ? 's' : ''} 👌` : `لقيتلك ${count} إعلان 👌`;
+}
+
+// Langue de la question : anglais si plusieurs mots anglais typiques, sinon la langue de l'interface.
+export function detectLang(text, uiLang) {
+  const t = ' ' + String(text || '').toLowerCase() + ' ';
+  if (/[\u0600-\u06ff]/.test(t)) return 'ar';
+  const en = (t.match(/\b(i|i'm|want|need|looking|for|find|show|me|my|how|much|sell|car|phone|house|apartment|rent|cheap|under|with|the|please|hello|hi|what|can|you|create|alert|title|help|delivery)\b/g) || []).length;
+  return en >= 2 ? 'en' : (uiLang === 'ar' ? 'fr' : uiLang || 'fr');
 }
