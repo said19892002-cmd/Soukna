@@ -139,6 +139,11 @@ test('Rjab eSamsar comprend la darija et les suggestions marchent', async () => 
   assert.ok(ar.data.listings.every((l) => l.price > 30000), 'rien sous 30 000 : Rjab élargit la recherche au lieu de répondre vide');
   const tn = await anon('/assistant', { method: 'POST', body: { text: 'Lawjli 3ala karhba rjab' } });
   assert.ok(tn.data.listings.some((l) => l.id === listingId), 'darija parlée : « lawjli 3ala karhba » trouve la Golf');
+  assert.match(tn.data.reply, /l9itlek|i3lan/, 'écrit en darija latine : Rjab répond en darija latine');
+  const slm = await anon('/assistant', { method: 'POST', body: { text: 'Salam 3alaykom 3am Rjab' } });
+  assert.match(slm.data.reply, /3alaykom essalam/);
+  const frq = await anon('/assistant', { method: 'POST', body: { text: 'je cherche une Golf' } });
+  assert.match(frq.data.reply, /annonce/, 'en français : réponse en français (avec une touche de darija)');
   const odd = await anon('/assistant', { method: 'POST', body: { text: 'karhba golf zarga mezyena' } });
   assert.equal(odd.data.filters.q, 'golf'); assert.ok(odd.data.listings.length > 0, 'mots inconnus : Rjab cherche quand même dans la catégorie');
   const sg = await anon('/suggest?q=golf');

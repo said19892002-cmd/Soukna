@@ -78,6 +78,11 @@ export function replyFor(f, lang, count) {
     if (count === 0) return 'Nothing yet 😕 Create an alert and I\'ll let you know as soon as it shows up!';
     return `Found ${count} listing${count > 1 ? 's' : ''} for you 👌`;
   }
+  if (lang === 'tn') {
+    if (!f.q && !f.category && !f.governorate && !f.max && !f.min) return '9olli chnowa tlawej, mathalan « karhba fi Sfax ta7t 30 melyoun » 😎';
+    if (count === 0) return 'Ma l9itech 7atta 7aja tawa 😕 A3mel alerte w nkhabrek awel ma tji !';
+    return `Hani l9itlek ${count} i3lan 👌`;
+  }
   const fr = lang !== 'ar';
   if (!f.q && !f.category && !f.governorate && !f.max && !f.min) {
     return fr ? 'Dis-moi ce que tu cherches, par exemple « karhba fi Sfax taht 30 melyoun » 😎' : 'قلّي شنوة تلوّج، مثلا «كرهبة في صفاقس تحت 30 مليون» 😎';
@@ -86,10 +91,20 @@ export function replyFor(f, lang, count) {
   return fr ? `Hani l9itlek ${count} annonce${count > 1 ? 's' : ''} 👌` : `لقيتلك ${count} إعلان 👌`;
 }
 
-// Langue de la question : anglais si plusieurs mots anglais typiques, sinon la langue de l'interface.
+// Langue de la question : arabe (lettres arabes), darija en lettres latines (« tn », ex : « n7eb karhba »),
+// anglais si plusieurs mots anglais typiques, sinon français (Rjab y glisse quand même de la darija).
+const TN_WORDS = /(?<![\p{L}\d])(ena|enti|inti|nheb|n7eb|t7eb|nechri|nchri|nbi3|tbi3|chnowa|chnoua|chniya|chnia|chnou|9addech|qaddech|9adech|3andi|3andek|famma|fama|mte3|mta3|mte3i|taw|tawa|barcha|behi|mli7|mezyen|mizyena|lawjli|nlawej|choufli|jibli|karhba|dar|fi|3la|3al|ta7t|taht|fou9|kif|ki|ken|walla|wala|bech|besh|ya|yesser|yessir|aslema|asslema|labes|yaychek|ya3tik|bislema|mouch|moch|chkoun|win|wen|3lech|l9it|nabbahni|melyoun|alf|khouya|okhti|sa7bi|inchallah|hani|rani|nesta7a9|lezmni|9oli|qolli|3aychek|zeda|zada|chwaya|kifech|3la5ater|5ater|khater|mta|sbe7|mse)(?![\p{L}\d])/giu;
+const FR_WORDS = /(?<![\p{L}\d])(je|j|tu|il|le|la|les|des|une|un|pour|avec|est|suis|moi|cherche|veux|voudrais|combien|mon|ma|mes|dans|sur|pas|et|du|de|à|vends|vendre|bonjour|bonsoir|merci|quoi|aide|titre|annonces?|propose)(?![\p{L}\d])/giu;
+const EN_WORDS = /\b(i|i'm|want|need|looking|for|find|show|me|my|how|much|sell|car|phone|house|apartment|rent|cheap|under|with|the|please|hello|hi|what|can|you|create|alert|title|help|delivery)\b/g;
 export function detectLang(text, uiLang) {
   const t = ' ' + String(text || '').toLowerCase() + ' ';
   if (/[\u0600-\u06ff]/.test(t)) return 'ar';
-  const en = (t.match(/\b(i|i'm|want|need|looking|for|find|show|me|my|how|much|sell|car|phone|house|apartment|rent|cheap|under|with|the|please|hello|hi|what|can|you|create|alert|title|help|delivery)\b/g) || []).length;
-  return en >= 2 ? 'en' : (uiLang === 'ar' ? 'fr' : uiLang || 'fr');
+  // Chiffres-lettres de la darija : 3ala, 7aja, 9addech, l9it, ba7bou7… (mais pas « 3g », « 128go »).
+  const arabizi = /[a-z][2379][a-z]|(?<![a-z\d])[379][a-z]{2,}/.test(t);
+  const tn = (t.match(TN_WORDS) || []).length, fr = (t.match(FR_WORDS) || []).length, en = (t.match(EN_WORDS) || []).length;
+  const words = t.trim().split(/\s+/).length;
+  if (arabizi && fr < 3) return 'tn';
+  if (en >= 2 && en > tn) return 'en';
+  if ((tn >= 2 && tn > fr) || (tn >= 1 && !fr && !en && words <= 3)) return 'tn';
+  return 'fr';
 }
