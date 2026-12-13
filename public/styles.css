@@ -381,7 +381,7 @@ html, body { overflow-x: clip; }
   .page.detail > * { grid-column: 2; }
   .page.detail > .topbar { grid-column: 1 / -1; }
   .page.detail > .gallery { grid-column: 1; grid-row: 2 / span 30; position: sticky; top: 80px; margin: 0; border-radius: 16px; overflow-x: auto; }
-  .detail .gallery img { aspect-ratio: 4/3; max-height: 70vh; }
+  .detail .gallery img { aspect-ratio: 4/3; max-height: 70vh; width: 100%; object-fit: contain; background: #111; }
   .page.detail > h2:last-of-type, .page.detail > .grid, .page.detail > .hrow { grid-column: 1 / -1; }
   .feed { height: calc(100dvh - 64px); }
 }
@@ -389,3 +389,5 @@ html, body { overflow-x: clip; }
 
 #tabbar .tb-brand { display: none; }
 @media (min-width: 900px) { .home-head .brand { visibility: hidden; } }
+.hh-right { display: flex; align-items: center; gap: 8px; }
+.langsel { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 6px 10px; font-weight: 700; font-size: 14px; width: auto; height: 36px; color: var(--dark); }

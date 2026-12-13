@@ -1,4 +1,5 @@
 // Sous-catégories et caractéristiques des annonces (façon Leboncoin, adapté à la Tunisie).
+import { addEnglish } from './labels-en.js';
 // Partagé avec le site (/api/meta) : le formulaire « Vendre », les filtres de recherche et la fiche annonce
 // sont construits à partir de cette seule liste. Ajouter un champ ici suffit pour qu'il apparaisse partout.
 //
@@ -154,6 +155,7 @@ const MAIN = {
 };
 const SORTS = { cars: ['year_desc', 'km_asc'], motos: ['year_desc', 'km_asc'], trucks: ['year_desc', 'km_asc'], apartments: ['surface_desc'], houses: ['surface_desc'], land: ['surface_desc'], commercial: ['surface_desc'] };
 for (const subs of Object.values(SUBCATEGORIES)) for (const s of subs) { s.main = MAIN[s.id] || s.fields.filter((f) => f.filter).slice(0, 3).map((f) => f.id); s.sorts = SORTS[s.id] || []; }
+addEnglish(SUBCATEGORIES);
 
 // Tri par caractéristique (« year_desc », « km_asc »…) : seulement les champs numériques de la sous-catégorie.
 export function attrSort(cat, sub, sort) {

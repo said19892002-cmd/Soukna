@@ -1,4 +1,5 @@
 // Catégories V1 et gouvernorats (partagés avec le front via /api/meta)
+import { addEnglish } from './labels-en.js';
 export const CATEGORIES = [
   { id: 'phones', fr: 'Téléphones & électronique', ar: 'هواتف وإلكترونيات' },
   { id: 'vehicles', fr: 'Véhicules', ar: 'سيارات ومركبات' },
@@ -23,3 +24,4 @@ export const GOVERNORATES = [
 
 export const isCategory = (c) => CATEGORIES.some((x) => x.id === c);
 export const isGovernorate = (g) => GOVERNORATES.some((x) => x.id === g);
+addEnglish(CATEGORIES); addEnglish(GOVERNORATES);

@@ -15,7 +15,7 @@ const html = (strs, ...vals) => raw(strs.reduce((out, s, i) => {
 }, ''));
 const mount = (el, tpl) => { el.innerHTML = tpl.s; };
 
-const state = { user: null, meta: null, lang: localStorage.lang || 'fr', unread: 0 };
+const state = { user: null, meta: null, lang: localStorage.lang || (/^ar/.test(navigator.language) ? 'ar' : /^en/.test(navigator.language) ? 'en' : 'fr'), unread: 0 };
 const t = (k) => STRINGS[state.lang][k] ?? STRINGS.fr[k] ?? k;
 const catName = (id) => state.meta.categories.find((c) => c.id === id)?.[state.lang] || '';
 const govName = (id) => state.meta.governorates.find((g) => g.id === id)?.[state.lang] || '';
@@ -48,8 +48,9 @@ function attrFilterLabels(cat, sub, p) {
 // Les isolants \u2066…\u2069 gardent « 32 500 » dans le bon ordre, même en arabe.
 const fmtPrice = (p) => (p == null ? t('priceFree') : '\u2066' + Number(p).toLocaleString('fr-FR').replace(/\s/g, ' ') + '\u2069 ' + t('dt'));
 const photo = (id, size = 'full') => `/api/photos/${Number(id)}/${size}`;
-const fmtDate = (d) => new Date(d).toLocaleDateString(state.lang === 'ar' ? 'ar-TN' : 'fr-FR', { month: 'long', year: 'numeric' });
-const fmtTime = (d) => new Date(d).toLocaleTimeString(state.lang === 'ar' ? 'ar-TN' : 'fr-FR', { hour: '2-digit', minute: '2-digit' });
+const LOCALE = () => ({ ar: 'ar-TN', en: 'en-GB' })[state.lang] || 'fr-FR';
+const fmtDate = (d) => new Date(d).toLocaleDateString(LOCALE(), { month: 'long', year: 'numeric' });
+const fmtTime = (d) => new Date(d).toLocaleTimeString(LOCALE(), { hour: '2-digit', minute: '2-digit' });
 
 function toast(msg) {
   const el = $('#toast'); el.textContent = msg; el.classList.add('show');
@@ -181,7 +182,8 @@ route(/^\/$/, async (app) => {
   const recents = recentSearches();
   mount(app, html`<div class="page home">
     <div class="home-head"><a class="brand" href="/">Souk<b>na</b></a>
-      <a class="disc" href="/decouvrir">${raw('<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8 5v14l11-7z"/></svg>')} ${t('discoverMode')}</a></div>
+      <div class="hh-right"><select class="langsel" id="langsel" aria-label="${t('language')}">${[['fr', 'FR'], ['ar', 'ع'], ['en', 'EN']].map(([v, l]) => html`<option value="${v}" ${raw(state.lang === v ? 'selected' : '')}>${l}</option>`)}</select>
+      <a class="disc" href="/decouvrir">${raw('<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8 5v14l11-7z"/></svg>')} ${t('discoverMode')}</a></div></div>
     <div class="hsearch-wrap"><form id="hs" class="hsearch" role="search">${icon('search')}<input name="q" type="search" autocomplete="off" placeholder="${t('searchPh')}" enterkeyhint="search" aria-label="${t('search')}">
       <button type="button" class="hfilter" id="hfilter" aria-label="${t('filters')}">${icon('sliders')}</button></form></div>
     <div class="cats" id="cats">${state.meta.categories.map((c) => html`<a href="/search?category=${c.id}"><span>${catIcon(c.id)}</span>${c[state.lang]}</a>`)}</div>
@@ -204,6 +206,7 @@ route(/^\/$/, async (app) => {
   }).catch(() => {});
   $('#hs').onsubmit = (e) => { e.preventDefault(); const v = e.target.q.value.trim(); go('/search' + (v ? '?q=' + encodeURIComponent(v) : '')); };
   attachSuggest($('#hs').q);
+  $('#langsel').onchange = async (e) => { state.lang = localStorage.lang = e.target.value; applyLang(); if (state.user) api('/me', { method: 'PATCH', body: { lang: state.lang } }).catch(() => {}); render(); };
   $('#hfilter').onclick = () => openFilters({ q: $('#hs').q.value.trim() });
   const fill = async (sel, title, more, url) => {
     try { const { listings } = await api(url); const el = $(sel); if (el) mount(el, rowTpl(title, more, listings)); } catch {}
@@ -254,7 +257,7 @@ function reelTpl(l) {
 function ago(d) {
   const m = Math.max(1, Math.round((Date.now() - new Date(d)) / 60000));
   const [v, u] = m < 60 ? [m, 'min'] : m < 1440 ? [Math.round(m / 60), 'h'] : [Math.round(m / 1440), 'j'];
-  return state.lang === 'ar' ? `منذ ${v} ${{ min: 'دق', h: 'س', j: 'يوم' }[u]}` : `il y a ${v} ${u}`;
+  return state.lang === 'ar' ? `منذ ${v} ${{ min: 'دق', h: 'س', j: 'يوم' }[u]}` : state.lang === 'en' ? `${v} ${{ min: 'min', h: 'h', j: 'd' }[u]} ago` : `il y a ${v} ${u}`;
 }
 
 // Animation de cœur au double-tap, comme sur les réseaux sociaux.
@@ -582,7 +585,7 @@ route(/^\/annonce\/(\d+)/, async (app, m) => {
     <div class="gallery">${l.photos.map((p) => html`<img src="${photo(p)}" alt="${l.title}">`)}</div>
     <div class="price">${fmtPrice(l.price)} ${l.status === 'sold' ? html`<span class="pill sold">${t('sold')}</span>` : ''}</div>
     <h1 style="margin-top:0">${l.title}</h1>
-    <p class="mut">${[l.city, govName(l.governorate)].filter(Boolean).join(', ')} · ${l.subcategory ? subName(l.category, l.subcategory) : catName(l.category)} · ${new Date(l.created_at).toLocaleDateString(state.lang === 'ar' ? 'ar-TN' : 'fr-FR')}</p>
+    <p class="mut">${[l.city, govName(l.governorate)].filter(Boolean).join(', ')} · ${l.subcategory ? subName(l.category, l.subcategory) : catName(l.category)} · ${new Date(l.created_at).toLocaleDateString(LOCALE())}</p>
     <div class="tags">${l.condition ? html`<span>${t('cond_' + l.condition)}</span>` : ''}${l.negotiable ? html`<span>💬 ${t('negotiable')}</span>` : ''}
       ${l.exchange ? html`<span>🔄 ${t('exchange')}</span>` : ''}${l.delivery ? html`<span>🚚 ${t('delivery')}</span>` : ''}</div>
     ${specsTpl(l)}
@@ -685,7 +688,7 @@ route(/^\/me$/, async (app, _m, params) => {
     <h2>🔔 ${t('myAlerts')}</h2><div id="alerts"></div>
     <h2>${t('settings')}</h2>
     <div class="toggle"><span>${t('language')}</span><div class="chips">
-      <button data-lang="fr" class="${state.lang === 'fr' ? 'on' : ''}">Français</button><button data-lang="ar" class="${state.lang === 'ar' ? 'on' : ''}">العربية</button></div></div>
+      <button data-lang="fr" class="${state.lang === 'fr' ? 'on' : ''}">Français</button><button data-lang="ar" class="${state.lang === 'ar' ? 'on' : ''}">العربية</button><button data-lang="en" class="${state.lang === 'en' ? 'on' : ''}">English</button></div></div>
     <div class="toggle"><div><b>${t('personalize')}</b><p class="mut" style="margin:6px 0 0">${t('personalizeHint')}</p></div>
       <input type="checkbox" id="pers" ${raw(u.personalize ? 'checked' : '')} aria-label="${t('personalize')}"></div>
 ${u.hasPhone ? html`<div class="toggle"><div><b>${t('whatsappSetting')}</b><p class="mut" style="margin:6px 0 0">${t('whatsappHint')}</p></div>
@@ -1100,7 +1103,7 @@ function renderRjabFab(path) {
     let tip = t('rjTipHome');
     if (path.startsWith('/annonce/')) {
       const title = $('#app h1')?.textContent?.trim();
-      if (title) { tip = t('rjTipListing'); fab.dataset.ask = (state.lang === 'ar' ? 'قداش ' : '9addech ') + title.split(/[,(–-]/)[0].trim(); }
+      if (title) { tip = t('rjTipListing'); fab.dataset.ask = ({ ar: 'قداش ', en: 'How much is ' })[state.lang] || '9addech ' + title.split(/[,(–-]/)[0].trim(); }
     } else if (path.startsWith('/search')) tip = t('rjTipSearch');
     else if (path.startsWith('/me') || path.startsWith('/favorites')) tip = t('rjTipMe');
     fab.querySelector('.rj-tip span').textContent = tip;

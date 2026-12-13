@@ -92,7 +92,7 @@ api.patch('/me', requireUser, wrap(async (req, res) => {
   const name = b.displayName !== undefined ? str(b.displayName, 40) : req.user.display_name;
   if (b.displayName !== undefined && name.length < 2) return bad(res, 'bad_name');
   const gov = b.governorate !== undefined ? (isGovernorate(b.governorate) ? b.governorate : null) : req.user.governorate;
-  const lang = ['fr', 'ar'].includes(b.lang) ? b.lang : req.user.lang;
+  const lang = ['fr', 'ar', 'en'].includes(b.lang) ? b.lang : req.user.lang;
   const personalize = typeof b.personalize === 'boolean' ? b.personalize : req.user.personalize;
   const notify = typeof b.notify === 'boolean' ? b.notify : req.user.notify;
   const whatsapp = (typeof b.whatsapp === 'boolean' ? b.whatsapp : req.user.whatsapp) && !!req.user.phone; // WhatsApp seulement avec un numéro
