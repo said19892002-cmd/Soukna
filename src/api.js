@@ -56,7 +56,7 @@ api.post('/auth/logout', wrap(async (req, res) => { await destroySession(req, re
 
 const publicMe = (u) => u && ({
   id: u.id, displayName: u.display_name, governorate: u.governorate, lang: u.lang,
-  personalize: u.personalize, notify: u.notify, role: u.role, phoneEnd: u.phone.slice(-2),
+  personalize: u.personalize, notify: u.notify, whatsapp: u.whatsapp, role: u.role, phoneEnd: u.phone.slice(-2),
 });
 
 api.get('/me', (req, res) => res.json({ user: publicMe(req.user) }));
@@ -69,10 +69,11 @@ api.patch('/me', requireUser, wrap(async (req, res) => {
   const lang = ['fr', 'ar'].includes(b.lang) ? b.lang : req.user.lang;
   const personalize = typeof b.personalize === 'boolean' ? b.personalize : req.user.personalize;
   const notify = typeof b.notify === 'boolean' ? b.notify : req.user.notify;
+  const whatsapp = typeof b.whatsapp === 'boolean' ? b.whatsapp : req.user.whatsapp;
   // Désactiver la personnalisation efface immédiatement l'historique utilisé pour le feed.
   if (!personalize) await q('DELETE FROM interest_events WHERE user_id=$1', [req.user.id]);
-  const u = await one(`UPDATE users SET display_name=$2, governorate=$3, lang=$4, personalize=$5, notify=$6 WHERE id=$1 RETURNING *`,
-    [req.user.id, name, gov, lang, personalize, notify]);
+  const u = await one(`UPDATE users SET display_name=$2, governorate=$3, lang=$4, personalize=$5, notify=$6, whatsapp=$7 WHERE id=$1 RETURNING *`,
+    [req.user.id, name, gov, lang, personalize, notify, whatsapp]);
   res.json({ user: publicMe(u) });
 }));
 
@@ -119,6 +120,7 @@ api.get('/photos/:id/:size', wrap(async (req, res) => {
 
 // ---------- Annonces ----------
 const LISTING_COLS = `l.id, l.title, l.description, l.price, l.category, l.governorate, l.city, l.status,
+  l.negotiable, l.exchange, l.delivery, l.condition, u.whatsapp AS seller_whatsapp,
   l.created_at, l.user_id, l.user_id AS seller_id, u.display_name AS seller_name, u.created_at AS seller_since,
   (SELECT count(*)::int FROM listings x WHERE x.user_id=l.user_id AND x.status='active') AS seller_count,
   COALESCE((SELECT json_agg(p.id ORDER BY p.position) FROM photos p WHERE p.listing_id=l.id), '[]') AS photos`;
@@ -132,7 +134,9 @@ function validListing(b) {
   if (!isCategory(b.category)) return { error: 'bad_category' };
   if (!isGovernorate(b.governorate)) return { error: 'bad_governorate' };
   if (price !== null && (!Number.isInteger(price) || price < 0 || price > 50_000_000)) return { error: 'bad_price' };
-  return { title, description, city, price, category: b.category, governorate: b.governorate };
+  const condition = ['new', 'likenew', 'good', 'repair'].includes(b.condition) ? b.condition : null;
+  return { title, description, city, price, category: b.category, governorate: b.governorate, condition,
+    negotiable: b.negotiable === true, exchange: b.exchange === true, delivery: b.delivery === true };
 }
 
 async function attachPhotos(userId, listingId, ids) {
@@ -148,9 +152,11 @@ api.post('/listings', requireUser, limiter(20, 60), wrap(async (req, res) => {
   const v = validListing(req.body);
   if (v.error) return bad(res, v.error);
   if (!Array.isArray(req.body.photos) || req.body.photos.length === 0) return bad(res, 'photo_needed');
-  const l = await one(`INSERT INTO listings(user_id,title,description,price,category,governorate,city)
-    VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`, [req.user.id, v.title, v.description, v.price, v.category, v.governorate, v.city]);
+  const l = await one(`INSERT INTO listings(user_id,title,description,price,category,governorate,city,condition,negotiable,exchange,delivery)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
+    [req.user.id, v.title, v.description, v.price, v.category, v.governorate, v.city, v.condition, v.negotiable, v.exchange, v.delivery]);
   await attachPhotos(req.user.id, l.id, req.body.photos);
+  matchSavedSearches({ id: l.id, userId: req.user.id, ...v }).catch(() => {});
   // Prévenir (gentiment) les abonnés du vendeur.
   many('SELECT follower_id FROM follows WHERE seller_id=$1 LIMIT 5000', [req.user.id]).then((rows) => {
     for (const r of rows) notifyUser(r.follower_id, { title: `${req.user.display_name} a publié une annonce`, body: `${v.title}${v.price != null ? ' · ' + v.price + ' DT' : ''}`, url: `/annonce/${l.id}`, tag: `seller-${req.user.id}` }).catch(() => {});
@@ -169,8 +175,8 @@ api.patch('/listings/:id', requireUser, wrap(async (req, res) => {
   }
   const v = validListing({ ...l, ...req.body });
   if (v.error) return bad(res, v.error);
-  await q(`UPDATE listings SET title=$2,description=$3,price=$4,category=$5,governorate=$6,city=$7 WHERE id=$1`,
-    [l.id, v.title, v.description, v.price, v.category, v.governorate, v.city]);
+  await q(`UPDATE listings SET title=$2,description=$3,price=$4,category=$5,governorate=$6,city=$7,condition=$8,negotiable=$9,exchange=$10,delivery=$11 WHERE id=$1`,
+    [l.id, v.title, v.description, v.price, v.category, v.governorate, v.city, v.condition, v.negotiable, v.exchange, v.delivery]);
   if (req.body.photos) await attachPhotos(req.user.id, l.id, req.body.photos);
   res.json({ ok: true });
 }));
@@ -227,6 +233,8 @@ api.get('/listings', wrap(async (req, res) => {
   const add = (v) => { params.push(v); return '$' + params.length; };
   if (isCategory(req.query.category)) where.push(`l.category=${add(req.query.category)}`);
   if (isGovernorate(req.query.governorate)) where.push(`l.governorate=${add(req.query.governorate)}`);
+  if (req.query.delivery === '1') where.push('l.delivery');
+  if (req.query.exchange === '1') where.push('l.exchange');
   if (req.query.min) where.push(`l.price>=${add(Number(req.query.min) || 0)}`);
   if (req.query.max) where.push(`l.price<=${add(Number(req.query.max) || 0)}`);
   if (req.query.mine === '1' && req.user) { where[0] = `l.status IN ('active','sold','hidden')`; where.push(`l.user_id=${add(req.user.id)}`); }
@@ -309,6 +317,50 @@ api.post('/push/unsubscribe', requireUser, wrap(async (req, res) => {
   await q('DELETE FROM push_subs WHERE endpoint=$1 AND user_id=$2', [str(req.body.endpoint, 1000), req.user.id]);
   res.json({ ok: true });
 }));
+
+// ---------- Contact WhatsApp (seulement si le vendeur l'a accepté, et pour les membres connectés) ----------
+api.get('/listings/:id/whatsapp', requireUser, limiter(30, 60), wrap(async (req, res) => {
+  const r = await one(`SELECT u.phone, l.title, l.id FROM listings l JOIN users u ON u.id=l.user_id
+    WHERE l.id=$1 AND l.status='active' AND u.whatsapp`, [Number(req.params.id)]);
+  if (!r) return res.sendStatus(404);
+  const text = `Salam, je suis intéressé(e) par ton annonce « ${r.title} » sur Soukna : ${process.env.PUBLIC_URL || ''}/annonce/${r.id}`;
+  res.json({ url: `https://wa.me/${r.phone.replace('+', '')}?text=${encodeURIComponent(text)}` });
+}));
+
+// ---------- Alertes de recherche ----------
+api.get('/alerts', requireUser, wrap(async (req, res) => {
+  res.json({ alerts: await many('SELECT * FROM saved_searches WHERE user_id=$1 ORDER BY created_at DESC', [req.user.id]) });
+}));
+api.post('/alerts', requireUser, wrap(async (req, res) => {
+  const b = req.body;
+  const n = await one('SELECT count(*)::int n FROM saved_searches WHERE user_id=$1', [req.user.id]);
+  if (n.n >= 20) return bad(res, 'too_many');
+  const a = await one(`INSERT INTO saved_searches(user_id, q, category, governorate, min_price, max_price) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
+    [req.user.id, str(b.q, 100), isCategory(b.category) ? b.category : null, isGovernorate(b.governorate) ? b.governorate : null,
+      Number(b.min) > 0 ? Math.round(Number(b.min)) : null, Number(b.max) > 0 ? Math.round(Number(b.max)) : null]);
+  res.json({ alert: a });
+}));
+api.delete('/alerts/:id', requireUser, wrap(async (req, res) => {
+  await q('DELETE FROM saved_searches WHERE id=$1 AND user_id=$2', [Number(req.params.id), req.user.id]);
+  res.json({ ok: true });
+}));
+
+const normTxt = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+async function matchSavedSearches(l) {
+  const rows = await many(`SELECT * FROM saved_searches WHERE user_id<>$1 AND (category IS NULL OR category=$2)
+    AND (governorate IS NULL OR governorate=$3) AND (min_price IS NULL OR $4::int >= min_price) AND (max_price IS NULL OR $4::int <= max_price)`,
+    [l.userId, l.category, l.governorate, l.price]);
+  const text = normTxt(`${l.title} ${l.description} ${l.city}`);
+  const notified = new Set();
+  for (const a of rows) {
+    if (notified.has(a.user_id)) continue;
+    if (!expandQuery(a.q).every((group) => group.some((w) => text.includes(w)))) continue;
+    notified.add(a.user_id);
+    notifyUser(a.user_id, { title: `Nouvelle annonce pour « ${a.q || 'ta recherche'} »`, body: `${l.title}${l.price != null ? ' · ' + l.price + ' DT' : ''}`, url: `/annonce/${l.id}`, tag: `alert-${a.id}` }).catch(() => {});
+  }
+  return notified.size;
+}
+export { matchSavedSearches };
 
 // ---------- Favoris ----------
 api.get('/favorites', requireUser, wrap(async (req, res) => {

@@ -38,8 +38,10 @@ for (const [i, name] of ['Amine', 'Salma', 'Yassine', 'Ines'].entries()) {
 }
 for (const [i, [title, cat, gov, city, price, desc, colors]] of DEMO.entries()) {
   const s = sellers[i % sellers.length];
-  const l = await one(`INSERT INTO listings(user_id,title,description,price,category,governorate,city,bumped_at)
-    VALUES ($1,$2,$3,$4,$5,$6,$7, now() - ($8 || ' hours')::interval) RETURNING id`, [s.id, title, desc, price, cat, gov, city, String(i * 5)]);
+  const cond = ['jobs', 'realestate'].includes(cat) ? null : ['likenew', 'good', 'new'][i % 3];
+  const l = await one(`INSERT INTO listings(user_id,title,description,price,category,governorate,city,bumped_at,condition,negotiable,exchange,delivery)
+    VALUES ($1,$2,$3,$4,$5,$6,$7, now() - ($8 || ' hours')::interval, $9, $10, $11, $12) RETURNING id`,
+    [s.id, title, desc, price, cat, gov, city, String(i * 5), cond, i % 2 === 0, i % 4 === 1, ['phones', 'fashion', 'home'].includes(cat)]);
   for (let n = 0; n < 2; n++) {
     const img = sharp(svg(title, colors, n));
     const full = await img.clone().webp({ quality: 75 }).toBuffer();

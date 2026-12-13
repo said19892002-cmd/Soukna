@@ -127,3 +127,22 @@ CREATE TABLE IF NOT EXISTS push_subs (
 
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 ALTER TABLE users ADD COLUMN IF NOT EXISTS notify BOOLEAN NOT NULL DEFAULT TRUE;
+
+-- Lot 5 : infos utiles en Tunisie + alertes de recherche
+ALTER TABLE listings ADD COLUMN IF NOT EXISTS negotiable BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE listings ADD COLUMN IF NOT EXISTS exchange BOOLEAN NOT NULL DEFAULT FALSE;   -- échange / troc possible
+ALTER TABLE listings ADD COLUMN IF NOT EXISTS delivery BOOLEAN NOT NULL DEFAULT FALSE;   -- livraison possible
+ALTER TABLE listings ADD COLUMN IF NOT EXISTS condition TEXT;                             -- new | likenew | good | repair
+ALTER TABLE users ADD COLUMN IF NOT EXISTS whatsapp BOOLEAN NOT NULL DEFAULT FALSE;       -- accepte d'être contacté sur WhatsApp
+
+CREATE TABLE IF NOT EXISTS saved_searches (
+  id          BIGSERIAL PRIMARY KEY,
+  user_id     BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  q           TEXT NOT NULL DEFAULT '',
+  category    TEXT,
+  governorate TEXT,
+  min_price   INTEGER,
+  max_price   INTEGER,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS saved_searches_user_idx ON saved_searches(user_id);

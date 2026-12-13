@@ -88,6 +88,26 @@ test('suivre un vendeur : onglet Abonnements et compteur de nouveautés', async 
   assert.equal((await buyer('/follow/' + me.id, { method: 'PUT' })).status, 400, 'on ne se suit pas soi-même');
 });
 
+test('infos tunisiennes, WhatsApp sur accord du vendeur, alertes', async () => {
+  const pid = await photo(seller);
+  const r = await seller('/listings', { method: 'POST', body: { title: 'iPhone 12 bleu', price: 1200, category: 'phones', governorate: 'tunis', condition: 'likenew', negotiable: true, delivery: true, photos: [pid] } });
+  const l = (await anon('/listings/' + r.data.id)).data.listing;
+  assert.equal(l.condition, 'likenew'); assert.equal(l.negotiable, true); assert.equal(l.delivery, true); assert.equal(l.exchange, false);
+  assert.ok((await anon('/listings?delivery=1')).data.listings.some((x) => x.id === r.data.id));
+  assert.equal((await buyer(`/listings/${r.data.id}/whatsapp`)).status, 404, 'pas de WhatsApp sans accord');
+  await seller('/me', { method: 'PATCH', body: { whatsapp: true } });
+  assert.equal((await anon(`/listings/${r.data.id}/whatsapp`)).status, 401, 'réservé aux membres connectés');
+  const wa = await buyer(`/listings/${r.data.id}/whatsapp`);
+  assert.match(wa.data.url, /^https:\/\/wa\.me\/216\d{8}\?text=/);
+  const a = await buyer('/alerts', { method: 'POST', body: { q: 'telephone', max: 2000 } });
+  assert.equal(a.status, 200);
+  assert.equal((await buyer('/alerts')).data.alerts.length, 1);
+  const { matchSavedSearches } = await import('../src/api.js');
+  assert.equal(await matchSavedSearches({ id: 999, userId: -1, title: 'Tilifoun Samsung', description: '', city: '', category: 'phones', governorate: 'tunis', price: 900 }), 1);
+  assert.equal(await matchSavedSearches({ id: 999, userId: -1, title: 'Tilifoun Samsung', description: '', city: '', category: 'phones', governorate: 'tunis', price: 2500 }), 0, 'trop cher');
+  await seller('/listings/' + r.data.id, { method: 'DELETE' });
+});
+
 test('on ne peut pas modifier l\'annonce d\'un autre', async () => {
   const r = await buyer('/listings/' + listingId, { method: 'PATCH', body: { title: 'Piraté' } });
   assert.equal(r.status, 404);

@@ -166,4 +166,41 @@ textarea { min-height: 120px; resize: vertical; }
 .pushbar p { margin: 0 0 10px; font-weight: 600; }
 .pushbar .row { justify-content: flex-end; }
 .pushbar .row > * { flex: 0 0 auto; }
-@media (max-width: 480px) { .feed-top .logo { display: none; } .feed-top { gap: 16px; } .newpill { font-size: 13px; max-width: 92vw; overflow: hidden; text-overflow: ellipsis; } }
+@media (max-width: 480px) { .feed-top { gap: 14px; } .newpill { font-size: 13px; max-width: 92vw; overflow: hidden; text-overflow: ellipsis; } }
+
+/* Lot 5 : accueil façon grands sites d'annonces */
+.home { padding-top: calc(12px + env(safe-area-inset-top,0px)); }
+.home-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.brand { font-size: 26px; font-weight: 800; text-decoration: none; letter-spacing: -.5px; }
+.brand b { color: #fff; background: var(--red); padding: 0 6px; border-radius: 7px; margin-inline-start: 2px; }
+.disc { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; font-weight: 700; font-size: 14px; background: var(--ink2); border: 1px solid var(--line); border-radius: 999px; padding: 8px 14px; }
+.disc svg { width: 16px; height: 16px; color: var(--red); }
+.hsearch { display: flex; align-items: center; gap: 10px; background: #fff; color: var(--ink); border-radius: 14px; padding: 0 14px; }
+.hsearch svg { width: 20px; height: 20px; color: #71717A; flex: 0 0 auto; }
+.hsearch input { background: transparent; border: 0; color: var(--ink); padding: 15px 0; }
+.hsearch input::placeholder { color: #71717A; }
+.cats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 16px 0 4px; }
+.cats a { display: flex; flex-direction: column; align-items: center; gap: 6px; text-decoration: none; font-size: 12px; text-align: center; line-height: 1.2; }
+.cats span { width: 56px; height: 56px; border-radius: 16px; background: var(--ink2); border: 1px solid var(--line); display: grid; place-items: center; }
+.cats svg { width: 26px; height: 26px; }
+.cats a:nth-child(4n+1) span { color: #60A5FA; } .cats a:nth-child(4n+2) span { color: #F87171; } .cats a:nth-child(4n+3) span { color: #FBBF24; } .cats a:nth-child(4n+4) span { color: #34D399; }
+.hsec { margin-top: 22px; }
+.hsec-h { display: flex; align-items: baseline; justify-content: space-between; }
+.hsec-h h2 { margin: 0 0 10px; font-size: 18px; }
+.hsec-h a { font-size: 14px; color: #93C5FD; text-decoration: none; font-weight: 600; }
+.hrow { display: grid; grid-auto-flow: column; grid-auto-columns: 42%; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; margin: 0 -16px; padding: 0 16px; }
+.hrow::-webkit-scrollbar { display: none; }
+.hrow .card { scroll-snap-align: start; }
+@media (min-width: 560px) { .hrow { grid-auto-columns: 30%; } }
+.chip { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--ink2); border-radius: 999px; padding: 8px 14px; font-size: 14px; text-decoration: none; }
+.chip svg { width: 14px; height: 14px; }
+.sellcta { display: block; margin-top: 22px; padding: 18px; border-radius: 16px; text-decoration: none; background: linear-gradient(135deg, var(--red), #8B0010); }
+.sellcta b { display: block; font-size: 18px; } .sellcta span { font-size: 14px; opacity: .9; }
+.card .neg { font-size: 11px; font-weight: 600; color: var(--mut); }
+.card .badges { display: flex; gap: 4px; margin-top: 4px; }
+.card .badges i { font-style: normal; font-size: 11px; background: rgba(30,79,216,.2); color: #93C5FD; border-radius: 6px; padding: 1px 6px; }
+.tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
+.tags span { font-size: 13px; background: var(--ink2); border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px; }
+.btn.wa { background: #25D366; color: #06270F; }
+.btn.wa svg { width: 22px; height: 22px; }
+.feed-top .logo svg { width: 24px; height: 24px; }

@@ -96,7 +96,7 @@ document.addEventListener('click', (e) => {
 if (location.hash.startsWith('/')) history.replaceState(null, '', location.hash.slice(1).replace(/^\/l\//, '/annonce/'));
 
 function renderTabs(path) {
-  const tabs = [['/', 'home', t('forYou')], ['/search', 'search', t('search')], ['/sell', 'plus', t('sell')], ['/messages', 'chat', t('messages')], ['/me', 'user', t('me')]];
+  const tabs = [['/', 'home', t('home')], ['/search', 'search', t('search')], ['/sell', 'plus', t('sell')], ['/messages', 'chat', t('messages')], ['/me', 'user', t('me')]];
   mount($('#tabbar'), html`${tabs.map(([p, ic, label]) => html`<a href="${p}" class="${p === '/sell' ? 'sell ' : ''}${(p === '/' ? path === '/' : path.startsWith(p)) ? 'on' : ''}">
     ${p === '/sell' ? html`<span class="plus">${icon(ic)}</span>` : icon(ic)}<span>${label}</span>
     ${p === '/messages' && state.unread ? html`<span class="badge">${state.unread}</span>` : ''}</a>`)}`);
@@ -106,7 +106,70 @@ function needLogin(app, back) {
   mount(app, html`<div class="page center"><h1>${t('loginToContinue')}</h1><a class="btn" href="/login?next=${encodeURIComponent(back)}">${t('loginBtn')}</a></div>`);
 }
 
-// ---------- Feed « Pour toi » ----------
+
+// ---------- Accueil (façon grands sites d'annonces) ----------
+const CAT_ICON = {
+  phones: '<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>',
+  vehicles: '<path d="M5 16l1.5-5A2 2 0 0 1 8.4 9.5h7.2a2 2 0 0 1 1.9 1.5L19 16"/><rect x="3" y="16" width="18" height="4" rx="1"/><circle cx="7" cy="20" r="1.5"/><circle cx="17" cy="20" r="1.5"/>',
+  realestate: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/>',
+  home: '<path d="M4 12V9a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v3"/><path d="M2 12h20v5H2z"/><path d="M4 17v2M20 17v2"/>',
+  fashion: '<path d="M8 3l4 2 4-2 4 4-3 3v11H7V10L4 7z"/>',
+  jobs: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 13h18"/>',
+  leisure: '<circle cx="12" cy="12" r="9"/><path d="M12 3a15 15 0 0 1 0 18M3 12h18"/>',
+  other: '<rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/>',
+};
+const catIcon = (id) => raw(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${CAT_ICON[id]}</svg>`);
+
+const recentSearches = () => { try { return JSON.parse(localStorage.recent || '[]'); } catch { return []; } };
+function saveRecent(qs) {
+  if (!qs) return;
+  localStorage.recent = JSON.stringify([qs, ...recentSearches().filter((x) => x !== qs)].slice(0, 6));
+}
+function recentLabel(qs) {
+  const p = new URLSearchParams(qs);
+  return [p.get('q'), p.get('category') && catName(p.get('category')), p.get('governorate') && govName(p.get('governorate'))].filter(Boolean).join(' · ') || t('search');
+}
+
+const rowTpl = (title, more, listings) => listings.length ? html`<section class="hsec"><div class="hsec-h"><h2>${title}</h2>${more ? html`<a href="${more}">${t('seeAll')}</a>` : ''}</div>
+  <div class="hrow">${listings.map((l) => cardTpl(l))}</div></section>` : '';
+
+route(/^\/$/, async (app) => {
+  const gov = state.user?.governorate;
+  const recents = recentSearches();
+  mount(app, html`<div class="page home">
+    <div class="home-head"><a class="brand" href="/">Souk<b>na</b></a>
+      <a class="disc" href="/decouvrir">${raw('<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8 5v14l11-7z"/></svg>')} ${t('discoverMode')}</a></div>
+    <form id="hs" class="hsearch" role="search">${icon('search')}<input name="q" type="search" placeholder="${t('searchPh')}" enterkeyhint="search" aria-label="${t('search')}"></form>
+    <div class="cats">${state.meta.categories.map((c) => html`<a href="/search?category=${c.id}"><span>${catIcon(c.id)}</span>${c[state.lang]}</a>`)}</div>
+    ${recents.length ? html`<section class="hsec"><div class="hsec-h"><h2>${t('recentSearches')}</h2></div>
+      <div class="chips">${recents.map((r) => html`<a class="chip" href="/search?${r}">${icon('search')} ${recentLabel(r)}</a>`)}</div></section>` : ''}
+    <div id="h-perso"></div><div id="h-near"></div>
+    <a class="sellcta" href="/sell"><b>${t('sellCtaTitle')}</b><span>${t('sellCtaText')}</span></a>
+    <section class="hsec"><div class="hsec-h"><h2>${t('latest')}</h2></div><div class="grid" id="h-latest"></div><div id="h-more"></div></section>
+  </div>`);
+  $('#hs').onsubmit = (e) => { e.preventDefault(); const v = e.target.q.value.trim(); go('/search' + (v ? '?q=' + encodeURIComponent(v) : '')); };
+  const fill = async (sel, title, more, url) => {
+    try { const { listings } = await api(url); const el = $(sel); if (el) mount(el, rowTpl(title, more, listings)); } catch {}
+  };
+  // « Pour toi » : d'après ce que tu regardes et cherches (si la personnalisation est activée), sinon tes recherches récentes.
+  if (state.user?.personalize) fill('#h-perso', t('forYou'), '/decouvrir', '/feed?mode=personal');
+  else if (recents[0]) fill('#h-perso', `${t('forYourSearch')} « ${recentLabel(recents[0])} »`, '/search?' + recents[0], '/listings?' + recents[0]);
+  if (gov) fill('#h-near', `${t('nearYou')} · ${govName(gov)}`, '/search?governorate=' + gov, '/listings?governorate=' + gov);
+  let offset = 0, loading = false, done = false;
+  const latest = $('#h-latest');
+  const more = async () => {
+    if (loading || done || !latest.isConnected) return; loading = true;
+    const { listings } = await api('/listings?offset=' + offset);
+    latest.insertAdjacentHTML('beforeend', listings.map((l) => cardTpl(l).s).join(''));
+    offset += listings.length; done = listings.length < 24; loading = false;
+  };
+  await more();
+  const io = new IntersectionObserver((e) => { if (e[0].isIntersecting) more(); }, { rootMargin: '600px' });
+  io.observe($('#h-more'));
+  return () => io.disconnect();
+});
+
+// ---------- Mode découverte (plein écran) ----------
 function reelTpl(l) {
   const photos = l.photos.length ? l.photos : [];
   const mine = state.user && state.user.id === l.seller_id;
@@ -148,15 +211,15 @@ function heartBurst(reel, x, y) {
 }
 const ICON_SVG_HEART = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#E70013" d="M12 21s-7.5-4.6-9.5-9.3C1.1 8.3 3.3 4.5 7 4.5c2.1 0 3.6 1.2 5 3 1.4-1.8 2.9-3 5-3 3.7 0 5.9 3.8 4.5 7.2C19.5 16.4 12 21 12 21z"/></svg>';
 
-route(/^\/$/, async (app, _m, params) => {
+route(/^\/decouvrir$/, async (app, _m, params) => {
   let mode = params.get('mode') || (state.user?.personalize ? 'personal' : 'recent');
   if (!state.user && mode !== 'recent') mode = 'recent';
   const tabs = [state.user?.personalize && ['personal', t('forYou')], state.user && ['following', t('followingTab')], ['recent', t('recent')]].filter(Boolean);
   mount(app, html`<div class="feed-top">
-      <a class="logo" href="/">Souk<b>na</b></a>
+      <a class="logo" href="/" aria-label="${t('back')}">${icon('back', 'flip')}</a>
       ${tabs.map(([k, label]) => html`<button data-mode="${k}" class="${mode === k ? 'on' : ''}">${label}</button>`)}
     </div><div id="newpill" class="newpill" hidden></div><div class="feed" id="feed"><div class="loader"></div></div>`);
-  app.querySelectorAll('[data-mode]').forEach((b) => b.onclick = () => go('/?mode=' + b.dataset.mode));
+  app.querySelectorAll('[data-mode]').forEach((b) => b.onclick = () => go('/decouvrir?mode=' + b.dataset.mode));
   const feed = $('#feed');
   let offset = 0, done = false, loading = false;
   const items = new Map();
@@ -200,7 +263,7 @@ route(/^\/$/, async (app, _m, params) => {
     if (!listings.length) {
       done = true;
       if (offset === 0) mount(feed, html`<div class="feed-empty"><div><p>${mode === 'following' ? t('followEmpty') : t('feedEmpty')}</p>
-        <a class="btn" href="${mode === 'following' ? '/?mode=recent' : '/sell'}">${mode === 'following' ? t('discover') : t('sell')}</a></div></div>`);
+        <a class="btn" href="${mode === 'following' ? '/decouvrir?mode=recent' : '/sell'}">${mode === 'following' ? t('discover') : t('sell')}</a></div></div>`);
     }
     for (const l of listings) {
       items.set(String(l.id), l);
@@ -240,8 +303,13 @@ route(/^\/$/, async (app, _m, params) => {
 });
 
 const actions = {
+  async whatsapp(l) {
+    if (!state.user) return go('/login?next=' + encodeURIComponent('/annonce/' + l.id));
+    const { url } = await api(`/listings/${l.id}/whatsapp`);
+    window.open(url, '_blank', 'noopener');
+  },
   async follow(l, btn) {
-    if (!state.user) return go('/login?next=/');
+    if (!state.user) return go('/login?next=/decouvrir');
     l.is_following = !l.is_following;
     document.querySelectorAll(`.reel`).forEach((r) => {
       const x = r.querySelector('[data-act=follow]');
@@ -282,7 +350,8 @@ function cardTpl(l, extra = '') {
   return html`<a class="card" href="/annonce/${l.id}">
     <img src="${l.photos[0] ? photo(l.photos[0], 'thumb') : ''}" alt="" loading="lazy">
     ${l.status === 'sold' ? html`<span class="tag">${t('sold')}</span>` : l.status === 'hidden' ? html`<span class="tag">${t('hidden')}</span>` : ''}
-    <div class="ct"><b>${fmtPrice(l.price)}</b><span>${l.title}</span><span>${govName(l.governorate)}</span></div>${raw(extra)}</a>`;
+    <div class="ct"><b>${fmtPrice(l.price)}${l.negotiable ? html` <small class="neg">${t('negShort')}</small>` : ''}</b><span>${l.title}</span><span>${[l.city, govName(l.governorate)].filter(Boolean).join(', ')}</span>
+    ${l.delivery || l.exchange ? html`<span class="badges">${l.delivery ? html`<i>${t('deliveryShort')}</i>` : ''}${l.exchange ? html`<i>${t('exchangeShort')}</i>` : ''}</span>` : ''}</div>${raw(extra)}</a>`;
 }
 
 route(/^\/search$/, async (app, _m, params) => {
@@ -305,7 +374,13 @@ route(/^\/search$/, async (app, _m, params) => {
         <input name="min" type="number" inputmode="numeric" placeholder="${t('priceMin')}" value="${f.min || ''}">
         <input name="max" type="number" inputmode="numeric" placeholder="${t('priceMax')}" value="${f.max || ''}">
       </div>
+      <div class="chips" style="margin-top:10px">
+        <button type="button" data-flag="delivery" class="${f.delivery ? 'on' : ''}">🚚 ${t('delivery')}</button>
+        <button type="button" data-flag="exchange" class="${f.exchange ? 'on' : ''}">🔄 ${t('exchange')}</button>
+        <button type="button" id="alertbtn">🔔 ${t('createAlert')}</button>
+      </div>
       <input type="hidden" name="category" value="${f.category || ''}">
+      <input type="hidden" name="delivery" value="${f.delivery || ''}"><input type="hidden" name="exchange" value="${f.exchange || ''}">
     </form>
     <div id="res" style="margin-top:16px"><div class="loader"></div></div></div>`);
   const form = $('#sf');
@@ -316,7 +391,13 @@ route(/^\/search$/, async (app, _m, params) => {
   form.onsubmit = (e) => { e.preventDefault(); submit(); };
   form.querySelectorAll('select').forEach((s) => s.onchange = submit);
   form.querySelectorAll('[data-cat]').forEach((b) => b.onclick = () => { form.category.value = b.dataset.cat; submit(); });
+  form.querySelectorAll('[data-flag]').forEach((b) => b.onclick = () => { form[b.dataset.flag].value = form[b.dataset.flag].value ? '' : '1'; submit(); });
   const qs = new URLSearchParams(Object.entries(f).filter(([, v]) => v));
+  if (f.q || f.category || f.governorate) saveRecent(new URLSearchParams(Object.entries({ q: f.q, category: f.category, governorate: f.governorate }).filter(([, v]) => v)).toString());
+  $('#alertbtn').onclick = async () => {
+    if (!state.user) return go('/login?next=' + encodeURIComponent(location.pathname + location.search));
+    await api('/alerts', { method: 'POST', body: f }); toast(t('alertSaved')); askPush('alert');
+  };
   const { listings } = await api('/listings?' + qs);
   mount($('#res'), listings.length ? html`<div class="grid">${listings.map((l) => cardTpl(l))}</div>` : html`<p class="mut center">${t('noResults')}</p>`);
 });
@@ -329,7 +410,9 @@ route(/^\/annonce\/(\d+)/, async (app, m) => {
     <div class="gallery">${l.photos.map((p) => html`<img src="${photo(p)}" alt="${l.title}">`)}</div>
     <div class="price">${fmtPrice(l.price)} ${l.status === 'sold' ? html`<span class="pill sold">${t('sold')}</span>` : ''}</div>
     <h1 style="margin-top:0">${l.title}</h1>
-    <p class="mut">${[l.city, govName(l.governorate)].filter(Boolean).join(', ')} · ${catName(l.category)} · ${new Date(l.created_at).toLocaleDateString()}</p>
+    <p class="mut">${[l.city, govName(l.governorate)].filter(Boolean).join(', ')} · ${catName(l.category)} · ${new Date(l.created_at).toLocaleDateString(state.lang === 'ar' ? 'ar-TN' : 'fr-FR')}</p>
+    <div class="tags">${l.condition ? html`<span>${t('cond_' + l.condition)}</span>` : ''}${l.negotiable ? html`<span>💬 ${t('negotiable')}</span>` : ''}
+      ${l.exchange ? html`<span>🔄 ${t('exchange')}</span>` : ''}${l.delivery ? html`<span>🚚 ${t('delivery')}</span>` : ''}</div>
     <p class="desc">${l.description}</p>
     <div class="seller"><div class="avatar">${(l.seller_name || '?')[0].toUpperCase()}</div>
       <div><b>${l.seller_name || t('seller')}</b> <span class="verified">✓ ${t('verified')}</span><div class="mut">${t('memberSince')} ${fmtDate(l.seller_since)}${l.seller_count > 1 ? ` · ${l.seller_count} ${t('listingsWord')}` : ''}</div></div></div>
@@ -340,6 +423,7 @@ route(/^\/annonce\/(\d+)/, async (app, m) => {
       <button class="btn ghost" id="bump" ${raw(l.can_bump && l.status === 'active' ? '' : 'disabled')}>${t('bump')}</button></div>
       ${!l.can_bump ? html`<p class="mut">${t('bumpLater')}</p>` : ''}` : html`
       <button class="btn" data-act="chat">${icon('chat')} ${t('contact')}</button>
+      ${l.seller_whatsapp && l.status === 'active' ? html`<button class="btn wa" data-act="whatsapp">${raw('<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm5.3 14.2c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .2-3.3-.7-2.8-1.1-4.5-4-4.7-4.2-.1-.2-1.1-1.5-1.1-2.9 0-1.4.7-2 1-2.3.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.8 2c.1.2.1.3 0 .5l-.4.6c-.1.2-.3.3-.1.6.2.3.8 1.3 1.7 2.1 1.2 1 2.1 1.3 2.4 1.5.3.1.5.1.6-.1l.9-1c.2-.3.4-.2.6-.1l1.9.9c.3.1.5.2.5.3.1.2.1.7-.1 1.4z"/></svg>')} WhatsApp</button>` : ''}
       <div class="row"><button class="btn ghost ${l.is_fav ? 'on' : ''}" data-act="fav">${icon('heart')} ${t('fav')}</button>
       <button class="btn ghost" data-act="share">${icon('share')} ${t('share')}</button></div>
       <div class="safety">${t('safety')}</div>
@@ -408,11 +492,14 @@ route(/^\/me$/, async (app, _m, params) => {
     ${firstTime ? '' : html`
     <h2>${t('myListings')}</h2><div id="mine"><div class="loader"></div></div>
     <h2><a href="/favorites" style="text-decoration:none">${t('favorites')} ›</a></h2>
+    <h2>🔔 ${t('myAlerts')}</h2><div id="alerts"></div>
     <h2>${t('settings')}</h2>
     <div class="toggle"><span>${t('language')}</span><div class="chips">
       <button data-lang="fr" class="${state.lang === 'fr' ? 'on' : ''}">Français</button><button data-lang="ar" class="${state.lang === 'ar' ? 'on' : ''}">العربية</button></div></div>
     <div class="toggle"><div><b>${t('personalize')}</b><p class="mut" style="margin:6px 0 0">${t('personalizeHint')}</p></div>
       <input type="checkbox" id="pers" ${raw(u.personalize ? 'checked' : '')} aria-label="${t('personalize')}"></div>
+    <div class="toggle"><div><b>${t('whatsappSetting')}</b><p class="mut" style="margin:6px 0 0">${t('whatsappHint')}</p></div>
+      <input type="checkbox" id="wa" ${raw(u.whatsapp ? 'checked' : '')} aria-label="WhatsApp"></div>
     ${pushSupported() ? html`<div class="toggle"><div><b>${t('notifications')}</b><p class="mut" style="margin:6px 0 0">${t('notifHint')}</p></div>
       <input type="checkbox" id="notif" ${raw(u.notify && Notification.permission === 'granted' ? 'checked' : '')} aria-label="${t('notifications')}"></div>` : ''}
     ${u.role === 'admin' ? html`<a class="btn blue" href="/admin">${t('moderation')}</a>` : ''}
@@ -433,6 +520,14 @@ route(/^\/me$/, async (app, _m, params) => {
   app.querySelectorAll('[data-lang]').forEach((b) => b.onclick = async () => {
     state.lang = localStorage.lang = b.dataset.lang; applyLang();
     state.user = (await api('/me', { method: 'PATCH', body: { lang: state.lang } })).user; render();
+  });
+  $('#wa').onchange = async (e) => { state.user = (await api('/me', { method: 'PATCH', body: { whatsapp: e.target.checked } })).user; toast(t('saved')); };
+  api('/alerts').then(({ alerts }) => {
+    const box = $('#alerts'); if (!box) return;
+    mount(box, alerts.length ? html`${alerts.map((a) => html`<div class="conv"><div class="cb"><b>${recentLabel(new URLSearchParams(Object.entries({ q: a.q, category: a.category, governorate: a.governorate }).filter(([, v]) => v)).toString())}</b>
+      <span>${[a.min_price && '≥ ' + a.min_price + ' DT', a.max_price && '≤ ' + a.max_price + ' DT'].filter(Boolean).join(' · ')}</span></div>
+      <button class="btn ghost small" data-alert="${a.id}">${t('delete')}</button></div>`)}` : html`<p class="mut">${t('noAlerts')}</p>`);
+    box.querySelectorAll('[data-alert]').forEach((b) => b.onclick = async () => { await api('/alerts/' + b.dataset.alert, { method: 'DELETE' }); b.closest('.conv').remove(); });
   });
   const notif = $('#notif');
   if (notif) notif.onchange = async (e) => {
@@ -476,7 +571,7 @@ route(/^\/sell$/, async (app, _m, params) => {
   if (!state.user) return needLogin(app, '/sell');
   if (!state.user.displayName) return go('/me?next=' + encodeURIComponent('/sell'));
   const editId = params.get('edit');
-  const d = { photos: [], title: '', description: '', category: '', price: '', governorate: state.user.governorate || '', city: '' };
+  const d = { photos: [], condition: null, negotiable: false, exchange: false, delivery: false, title: '', description: '', category: '', price: '', governorate: state.user.governorate || '', city: '' };
   if (editId) {
     const { listing } = await api('/listings/' + editId);
     Object.assign(d, { ...listing, price: listing.price ?? '' });
@@ -504,10 +599,12 @@ route(/^\/sell$/, async (app, _m, params) => {
       mount(app, html`<div class="page">${stepsBar()}<h1>${t('infoStep')}</h1>
         <label for="ti">${t('title')}</label><input id="ti" maxlength="80" placeholder="${t('titlePh')}" value="${d.title}">
         <label>${t('category')}</label><div class="chips" style="flex-wrap:wrap">${state.meta.categories.map((c) => html`<button type="button" data-c="${c.id}" class="${d.category === c.id ? 'on' : ''}">${c[state.lang]}</button>`)}</div>
+        ${!['jobs', 'realestate'].includes(d.category) ? html`<label>${t('condition')}</label><div class="chips" style="flex-wrap:wrap">${['new', 'likenew', 'good', 'repair'].map((c) => html`<button type="button" data-cond="${c}" class="${d.condition === c ? 'on' : ''}">${t('cond_' + c)}</button>`)}</div>` : ''}
         <label for="de">${t('description')}</label><textarea id="de" maxlength="3000" placeholder="${t('descPh')}">${d.description}</textarea>
         <div class="err" id="er"></div><div class="row"><button class="btn ghost" id="bk">${t('back')}</button><button class="btn" id="nx">${t('next')}</button></div></div>`);
       const save = () => { d.title = $('#ti').value; d.description = $('#de').value; };
       app.querySelectorAll('[data-c]').forEach((b) => b.onclick = () => { save(); d.category = b.dataset.c; draw(); });
+      app.querySelectorAll('[data-cond]').forEach((b) => b.onclick = () => { save(); d.condition = d.condition === b.dataset.cond ? null : b.dataset.cond; draw(); });
       $('#bk').onclick = () => { save(); step = 1; draw(); };
       $('#nx').onclick = () => {
         save();
@@ -521,14 +618,17 @@ route(/^\/sell$/, async (app, _m, params) => {
         <label for="go">${t('governorate')}</label><select id="go"><option value=""></option>
           ${state.meta.governorates.map((g) => html`<option value="${g.id}" ${raw(d.governorate === g.id ? 'selected' : '')}>${g[state.lang]}</option>`)}</select>
         <label for="ci">${t('city')}</label><input id="ci" maxlength="60" placeholder="${t('cityPh')}" value="${d.city}">
+        <div class="toggle"><span>💬 ${t('negotiable')}</span><input type="checkbox" id="fneg" ${raw(d.negotiable ? 'checked' : '')}></div>
+        <div class="toggle"><span>🔄 ${t('exchangeQ')}</span><input type="checkbox" id="fexc" ${raw(d.exchange ? 'checked' : '')}></div>
+        <div class="toggle"><span>🚚 ${t('deliveryQ')}</span><input type="checkbox" id="fdel" ${raw(d.delivery ? 'checked' : '')}></div>
         <div class="err" id="er"></div><div class="row"><button class="btn ghost" id="bk">${t('back')}</button><button class="btn" id="pub">${editId ? t('save') : t('publish')}</button></div></div>`);
-      const save = () => { d.price = $('#pr').value; d.governorate = $('#go').value; d.city = $('#ci').value; };
+      const save = () => { d.price = $('#pr').value; d.governorate = $('#go').value; d.city = $('#ci').value; d.negotiable = $('#fneg').checked; d.exchange = $('#fexc').checked; d.delivery = $('#fdel').checked; };
       $('#bk').onclick = () => { save(); step = 2; draw(); };
       $('#pub').onclick = async (e) => {
         save();
         if (!d.governorate) return ($('#er').textContent = t('needGov'));
         e.target.disabled = true;
-        const body = { title: d.title, description: d.description, category: d.category, price: d.price === '' ? null : Math.round(Number(d.price)), governorate: d.governorate, city: d.city, photos: d.photos };
+        const body = { condition: d.condition, negotiable: d.negotiable, exchange: d.exchange, delivery: d.delivery, title: d.title, description: d.description, category: d.category, price: d.price === '' ? null : Math.round(Number(d.price)), governorate: d.governorate, city: d.city, photos: d.photos };
         try {
           const id = editId ? (await api('/listings/' + editId, { method: 'PATCH', body }), editId) : (await api('/listings', { method: 'POST', body })).id;
           toast(editId ? t('saved') : t('published')); go('/annonce/' + id);
@@ -623,7 +723,7 @@ function askPush(reason) {
   localStorage.pushAsked = '1';
   const bar = document.createElement('div');
   bar.className = 'pushbar';
-  bar.innerHTML = html`<p>${reason === 'message' ? t('pushAskMsg') : t('pushAskFollow')}</p>
+  bar.innerHTML = html`<p>${reason === 'message' ? t('pushAskMsg') : reason === 'alert' ? t('pushAskAlert') : t('pushAskFollow')}</p>
     <div class="row"><button class="btn ghost small" data-no>${t('later')}</button><button class="btn small" data-yes>${t('yesNotify')}</button></div>`.s;
   document.body.appendChild(bar);
   bar.querySelector('[data-no]').onclick = () => bar.remove();
