@@ -241,3 +241,16 @@ test('suppression du compte : tout disparaît', async () => {
   const n = await pool.query('SELECT count(*)::int n FROM listings');
   assert.equal(n.rows[0].n, 0);
 });
+
+test('examen de Rjab : comprend au moins 95 % des phrases tunisiennes du corpus', async () => {
+  const { CORPUS } = await import('./rjab-corpus.mjs');
+  let ok = 0, n = 0; const ko = [];
+  for (const [text, e] of CORPUS) {
+    if (!e.i) continue; n++;
+    const r = await anon('/assistant', { method: 'POST', body: { text } });
+    const f = r.data.filters || {};
+    if (r.data.intent === e.i && (!e.c || f.category === e.c) && (!e.g || f.governorate === e.g)) ok++; else ko.push(text);
+  }
+  assert.ok(ok / n >= 0.95, `Rjab : ${ok}/${n}. Ratés : ${ko.join(' | ')}`);
+});
+

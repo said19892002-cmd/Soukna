@@ -360,22 +360,22 @@ api.get('/suggest', limiter(300, 5), wrap(async (req, res) => {
 const nrm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f\u064b-\u065f\u0670]/g, '');
 const INTENT_WORDS = /\b(9addech|qaddech|9adech|combien|vaut|coute|ça|ca|est|bon|juste|correct|moyen|prix|soum|cher|ou|pas|vendre|je|vends|veux|nbi3|n7eb|nheb|publier|mettre|en|vente|à|a|quel|un|une|mon|ma)\b|قداش|سوم|نبيع|بقداش|نحب|[?!،,]/gi;
 const INTENTS = [
-  ['help', /^(aide|aide[- ]moi|help|3awenni|عاوني)[\s!?.]*$|que sais[- ]tu faire|tu sais faire quoi|what can you do|chnowa ta3ref|شنوة تعرف/],
-  ['alertCreate', /(cree|creer|fais|mets|ajoute|met|create|set|add|a3mel|a3melli|اعمل).{0,25}(alerte|alert|tanbih|تنبيه)|previens[- ]moi|nabbahni|nabahni|نبهني|عيطلي|notify me|let me know|3ayatli/],
-  ['title', /titre|title|3onwen|عنوان|nom de (mon|l|l')? ?annonce|redige|rediger|ecris|description|decris|ktebli|اكتبلي|write (my|a|the)/],
+  ['help', /^(aide|aide[- ]moi|help|3awenni|عاوني)[\s!?.]*$|que sais[- ]tu faire|tu sais faire quoi|what can you do|chnowa ta3ref|شنوة تعرف|kifech nesta3mlek|kifech nesta3mel|kifeh nesta3mlek|chnowa tnajem ta3mel|chnowa ta3mel enti|comment (tu marches|ca marche|t utiliser)/],
+  ['alertCreate', /^(alerte|alert|tanbih|تنبيه)\s+(?!mte3i|mta3i|mte3ek|متاعي)\S|(cree|creer|fais|mets|ajoute|met|create|set|add|a3mel|a3melli|اعمل).{0,25}(alerte|alert|tanbih|تنبيه)|previens[- ]moi|nabbahni|nabahni|نبهني|عيطلي|notify me|let me know|ki (ywalli|yji|tji|ywsel|tousel|yatla3)\b.*\b(9olli|qolli|kalamni|nabbahni|3ayetli|khabarni)|3ayatli|3ayetli|3ayatlii|kalamni ki|kallamni ki|khabarni|khabbarni|5abarni|5abbarni|خبرني|بلغني|ballaghni|bala8ni|9olli ki|qolli ki|عيّطلي/],
+  ['title', /titre|title|3onwen|عنوان|nom de (mon|l|l')? ?annonce|redige|rediger|ecris|description|decris|ktebli|اكتبلي|write (my|a|the)|chnowa nekteb|chnoua nekteb|kifech nekteb|kifeh nekteb|nekteb chnowa/],
   ['favorites', /favori|mfadl|mfaddel|المفضل|\bfav\b|elli 3ajbouni|qui me plaisent|my favou?rites|saved items/],
   ['alerts', /alerte|tanbih|تنبيه|my alerts|\balerts?\b/],
-  ['messages', /message|\bmsg\b|mesaj|رسائل|ميساج|conversation|repondu|jaweb|inbox/],
-  ['mine', /mes annonces|mon annonce|i3lanet|i3lenet|annonces? mte3i|إعلاناتي|اعلاناتي|ma vente|statistique|\bvues\b|my (ads|listings)|my stats/],
-  ['sell', /vendre|je vends|nbi3|nebi3|nbe3|نبيع|publier|n7ot i3lan|mettre en vente|deposer|\bsell\b|selling/],
-  ['price', /bon prix|prix correct|juste prix|combien (vaut|coute|ca vaut|ça vaut)|9addech|qaddech|9adech|قداش|\bsoum\b|سوم|prix moyen|cher ou pas|how much|good price|worth|price of/],
-  ['reco', /propos|conseil|suggere|suggest|recommend|quoi de neuf|nouveaut|chnowa fama|chnoua fama|chnowa jdid|اقترح|pour moi|surprends|3jebni|what's new|whats new/],
+  ['messages', /message|\bmsg\b|mesaj|رسائل|ميساج|conversation|repondu|jaweb|inbox|b3athli|ba3thli|jawbouni|jawebni|jawbni|raddouli|raddou 3lia|ba3thouli|b3athouli|kalmouni|chkoun kallamni/],
+  ['mine', /mes annonces|nfassa5|fassa5|nfasakh|supprimer (mon|l|une|cette) annonce|modifier (mon|l|une|cette) annonce|nbadel|nbaddel|badel taswira|zid taswira|nzid taswira|ajouter (une )?photo|i3lani\b|chef i3lan|chafou|chef annonce|mon annonce|i3lanet|i3lenet|annonces? mte3i|إعلاناتي|اعلاناتي|ma vente|statistique|\bvues\b|my (ads|listings)|my stats/],
+  ['sell', /vendre|je vends|nbi3|nebi3|nbe3|نبيع|publier|n7ot i3lan|n7ot annonce|nhot i3lan|nhot annonce|nzid annonce|nzid i3lan|nposti|ajouter une annonce|poster une annonce|mettre une annonce|mettre en vente|deposer|\bsell\b|selling/],
+  ['price', /bon prix|prix correct|juste prix|combien (vaut|coute|ca vaut|ça vaut)|9addech|qaddech|9adech|9adeh|bkadech|b9adech|b9addech|bqaddech|bqadech|bkaddech|chhal|ch7al|yeswa|yiswa|tiswa|يسوى|بقداش|قداش|\bsoum\b|سوم|prix moyen|cher ou pas|c est cher|est cher|trop cher|ghali walla|ghalia walla|how much|good price|worth|price of/],
+  ['reco', /propos|conseil|suggere|suggest|recommend|quoi de neuf|nouveaut|chnowa fama|chnoua fama|chnowa jdid|tansa7ni|tensa7ni|tnasa7ni|nasa7ni|a3tini 7ajet|warrini|warini|farjini|forjini|7ajet behin|اقترح|pour moi|surprends|what's new|whats new/],
 ];
 // Hors sujet : Rjab reste dans son rôle (le site), il ne parle pas de politique, météo, devoirs, etc.
-const OFFTOPIC = /meteo|quel temps|weather|ta9es|طقس|politi|foot(ball)? score|match|recette|recipe|devoir|homework|traduis|translate|qui es[- ]tu vraiment|chatgpt|religion|bitcoin|crypto|bourse|actualite|news|horoscope|code python|programm/;
+const OFFTOPIC = /\brais\b|president|priere|\bsalat\b|elections?|ministre|wazir|meteo|quel temps|weather|ta9es|طقس|politi|foot(ball)? score|match|recette|recipe|devoir|homework|traduis|translate|qui es[- ]tu vraiment|chatgpt|religion|bitcoin|crypto|bourse|actualite|news|horoscope|code python|programm/;
 // Salutations seules (« Salem », « 3aslema ya Rjab », « sbe7 el khir »…), même avec des lettres doublées.
 const GREET_W = new Set(('salut slt salam salem slm salamou salemou bonjour bjr bonsoir ahla ahlan aslema asslema aslama 3aslema 3asslema 3aslama marhba mar7ba merhba ' +
-  'hello hi hey yo cc coucou sbe7 sba7 sabah el l lkhir khir elkhir mse msa masa ennour nour enour ya rjab rajab 3am sidi khouya bro chef ' +
+  'bik bikom sahla w marhbe hello hi hey yo cc coucou sbe7 sba7 sabah el l lkhir khir elkhir mse msa masa ennour nour enour ya rjab rajab 3am sidi khouya bro chef ' +
   'سلام السلام اهلا أهلا عسلامة مرحبا صباح مساء الخير النور يا رجب عم').split(' '));
 const isGreet = (s) => { const w = s.replace(/[!.?,;:]+/g, ' ').trim().split(/\s+/).map((x) => x.replace(/(.)\1+/g, '$1')); return w.length <= 5 && w.every((x) => GREET_W.has(x) || GREET_W.has(x.replace(/(.)\1+/g, '$1'))) && !w.every((x) => /^(ya|rjab|rajab|3am|sidi)$/.test(x)); };
 const catLabel = (id, ar) => { const c = CATEGORIES.find((x) => x.id === id); return c ? (ar ? c.ar : c.fr) : ''; };
@@ -416,6 +416,11 @@ const LANG_OK = {
   ar: 'باهي، نحكيو بالعربي 😊 قلّي شنوة تلوّج!',
 };
 export async function rjabAnswer(text, uiLang, user, pref) {
+  const ctx = {};
+  const r = await rjabInner(text, uiLang, user, pref, ctx);
+  return { ...r, intent: r.setLang ? 'lang' : ctx.intent };
+}
+async function rjabInner(text, uiLang, user, pref, ctx) {
   const words = String(text || '').trim().split(/\s+/).length;
   if (words <= 7) {
     const low = String(text || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
@@ -437,13 +442,15 @@ export async function rjabAnswer(text, uiLang, user, pref) {
     'I take care of Soukna: finding listings, suggesting deals, estimating prices, helping you write your ad, creating alerts, and summarising your favourites, messages and ads.', 'Ena nekhdem ken 3la Soukna : nlawajlek 3al i3lanet, n9tara7lek affaires behin, n9ollek el soum, n3awnek tekteb i3lanek, na3mellek alertes, w nlakhaslek el favoris, el messages w el i3lanet mte3ek.');
 
   const hint = T('Dis-moi par exemple « karhba fi Sfax » ou « 9addech iPhone 13 ? » 😉', 'قلّي مثلا «كرهبة في صفاقس» ولا «قداش ايفون 13؟» 😉', 'Try e.g. "car in Sfax" or "how much is an iPhone 13?" 😉', '9olli mathalan « karhba fi Sfax » walla « 9addech iPhone 13 ? » 😉');
+  ctx.intent = intent || 'search';
   if (!intent && OFFTOPIC.test(s)) {
+    ctx.intent = 'off';
     return { reply: T('Ça, ce n\'est pas mon rayon 😅 ', 'هاذي موش خدمتي 😅 ', 'That\'s not my department 😅 ', 'Hedhi mouch khedemti ya khouya 😅 ') + hint, listings: [], links: [] };
   }
   if (intent === 'help') return { reply: scope, listings: [], links: [] };
   // Politesse et petites conversations : Rjab répond comme un Tunisien bien élevé, puis revient à son rôle.
   const talk = smallTalk(text, lang, name);
-  if (talk) return { reply: talk, listings: [], links: [] };
+  if (talk) { ctx.intent = 'talk'; return { reply: talk, listings: [], links: [] }; }
 
   if (intent === 'alertCreate') {
     const f = parseQuery(String(text).replace(/(?<![\p{L}\d])(cr[ée]e?r?|fais|mets|ajoute|create|set|add|an?|alerte?s?|tanbih|تنبيه|pr[ée]viens[- ]moi|nabbahni|nabahni|نبهني|notify me|let me know|a3mell?i|اعمل|pour|for|quand|when|une|me)(?![\p{L}\d])/giu, ' '));
@@ -539,17 +546,19 @@ export async function rjabAnswer(text, uiLang, user, pref) {
   // Par défaut : recherche en langage naturel, avec plans B si rien ne correspond.
   const f = parseQuery(text);
   const empty = !f.q && !f.category && !f.governorate && !f.min && !f.max;
+  if (empty) ctx.intent = 'none';
   if (empty) return { filters: f, query: '', reply: T('Je n\'ai pas bien compris 🤔 ', 'ما فهمتكش مليح 🤔 ', 'I didn\'t quite get that 🤔 ', 'Ma fhemtekch mli7 🤔 ') + hint, listings: [] };
   let query = toQuery(f);
   let listings = await searchListings(Object.fromEntries(new URLSearchParams(query)), user);
   let reply = replyFor(f, lang, listings.length);
   // Phrase sans rien de reconnaissable (ni catégorie, ni ville, ni prix) et aucun résultat : sûrement hors sujet.
   if (!listings.length && !f.category && !f.governorate && !f.min && !f.max) {
+    ctx.intent = 'none';
     return { filters: f, query: '', reply: T('Je n\'ai pas bien compris 😅 ', 'ما فهمتكش 😅 ', 'I didn\'t get that 😅 ', 'Ma fhemtekch 😅 ') + hint, listings: [], links: [] };
   }
   if (!listings.length && f.q && f.category) {
     const keep = [];
-    for (const w of f.q.split(' ').slice(0, 6)) if ((await searchListings(Object.fromEntries(new URLSearchParams(toQuery({ ...f, q: w }))), null)).length) keep.push(w);
+    for (const w of f.q.split(' ').slice(0, 6).filter((x) => !/^\d+$/.test(x))) if ((await searchListings(Object.fromEntries(new URLSearchParams(toQuery({ ...f, q: w }))), null)).length) keep.push(w);
     const g = { ...f, q: keep.join(' ') };
     const alt = await searchListings(Object.fromEntries(new URLSearchParams(toQuery(g))), user);
     if (alt.length) { f.q = g.q; query = toQuery(f); listings = alt; reply = replyFor(f, lang, alt.length); }

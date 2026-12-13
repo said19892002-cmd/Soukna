@@ -48,36 +48,40 @@ export function smallTalk(text, lang, name = '') {
       `W 3alaykom essalam w ra7mat allah w barakatou${name} 🤲 Ahla w sahla bik, nawwart Soukna ! Chnowa n3awnek lyoum ?`);
   }
   if (!short) return null;
-  if (/ (labes|labess|cv|ca va|chnahwalek|chniya a7wélek|chnia ahwalek|kifek|cava|how are you|كيفك|لاباس|شنحوالك) /.test(s)) {
+  if (/^ (ok|okay|okey|oki|behi|bahi|behy|d accord|daccord|daccor|dac|mrigel|mriguel|c bon|cbon|c est bon|tamam|ewa|eyy|ey|oui|iyeh|ih|yes|ah ok|ok merci|parfait|nickel|top|zouz|5ater|بهي|باهي|مريقل|اي) ((ya )?(rjab|3am rjab|khouya|sa7bi|barcha|merci|yaychek))? ?$/.test(s) || /^ (ok|d acord|behi|mrigel|c bon|oui) $/.test(s.replace(/(.)\1+/g, '$1'))) {
+    return L(pick(['Behi 👌 Ken t7eb 7aja okhra, ena hne.', 'Parfait 😊 Je reste là si besoin.', 'Mrigel ! Dis-moi quand tu veux chercher quelque chose 😉']),
+      'باهي 👌 كان تحب حاجة أخرى، أنا هنا.', 'Great 👌 I\'m here if you need anything.', pick(['Behi 👌 Ken t7eb 7aja okhra, ena hne.', 'Mrigel 😊 9olli waqt elli t7eb tlawej.']));
+  }
+  if (/ (labes|labess|cv|ca va|chnahwalek|chnahwelek|chniya a7welek|chnia ahwalek|a7welek|a7walek|ahwalek|ahwelek|7alek|halek|kifech 7alek|kif 7alek|labes 3lik|labess 3lik|kifek|cava|how are you|كيفك|لاباس|شنحوالك) /.test(s)) {
     return L(pick([`Labes l7amdoulillah, ya3tik essa7a${name} ! W enti labes ? 😊 Ena hne bech nl9alek el bonne affaire.`,
       `L7amdoulillah, kol chay mrigel 💪 Et toi ? Dis-moi ce que tu cherches et je m'en occupe.`]),
       `لاباس الحمد لله، يعطيك الصحة${name}! وانت لاباس؟ 😊 أنا هنا باش نلقالك الحاجة الباهية.`,
       `All good, thank God, thanks for asking${name}! 😊 And you? Tell me what you're looking for.`,
       pick([`Labes l7amdoulillah, ya3tik essa7a${name} ! W enti labes ? 😊 9olli chnowa tlawej w ena nal9ahoulek.`, `L7amdoulillah, kol chay mrigel 💪 W enti chnahwelek ? Chnowa n3awnek ?`]));
   }
-  if (/ (merci|mercii|yaychek|ya3ychek|yaatik essaha|ya3tik essa7a|barak allahou fik|chokran|choukran|thanks|thank you|thx|شكرا|يعيشك|بارك الله فيك) /.test(s)) {
+  if (/ (merci|mercii|yaychek|ya3ychek|3aychek|3ayechek|aychek|yaatik essaha|ya3tik essa7a|barak allahou fik|chokran|choukran|thanks|thank you|thx|شكرا|يعيشك|بارك الله فيك) /.test(s)) {
     return L(pick([`Bla mzeya${name} ! 3la rasi w 3iniya 🙏 Ken t7eb 7aja okhra, ena hne.`, `Yaychek enti ! C'est un plaisir 😊 Je reste là si besoin.`, `Mafamma 3lech${name} 🤗 Rabbi ysahel !`]),
       `بلا مزية${name}! على راسي وعينيا 🙏 كان تحب حاجة أخرى، أنا هنا.`,
       `You're most welcome${name}! 🙏 I'm here if you need anything else.`,
       pick([`Bla mzeya${name} ! 3la rasi w 3iniya 🙏 Ken t7eb 7aja okhra, ena hne.`, `Yaychek enti ! Far7a kbira lia 😊 Rani hne ken t7tajni.`, `Mafamma 3lech${name} 🤗 Rabbi ysahel !`]));
   }
-  if (/ (bislema|beslema|bslema|au revoir|a plus|a\+|ciao|bye|goodbye|بالسلامة|بسلامة) /.test(s)) {
+  if (/ (bislema|beslema|bslema|nchoufek|nchoufkom|nchoufek ba3d|a demain|bonne nuit|tesba7 3la khir|au revoir|a plus|a\+|ciao|bye|goodbye|بالسلامة|بسلامة) /.test(s)) {
     return L(pick([`Bislema w rabbi m3ak 👋 Nchoufek 9rib inchallah !`, `Bislema${name} ! Reviens quand tu veux, la porte est toujours ouverte 🚪😊`]),
       `بالسلامة وربي معاك 👋 نشوفك قريب إن شاء الله!`, `Bislema, take care 👋 See you soon!`,
       pick([`Bislema w rabbi m3ak 👋 Nchoufek 9rib inchallah !`, `Bislema${name} ! Arja3 waqt elli t7eb, el beb dima ma7loul 🚪😊`]));
   }
-  if (/ (chkoun enti|chkoun inti|qui es[ -]tu|t es qui|who are you|شكون انت|شكون إنت) /.test(s)) {
+  if (/ (chkoun enti|chkoun inti|inti chkoun|enti chkoun|chkounek|qui es[ -]tu|t es qui|who are you|شكون انت|شكون إنت) /.test(s)) {
     return L(`Ena 3am Rjab, el samsar mte3 Soukna 😎 Kabbous a7mer, machmoum fi wedhni, w 30 3am d'expérience fil souk (enfin… presque 😄). Je cherche pour toi, je te dis le juste prix, je t'aide à vendre et je te préviens des bonnes affaires.`,
       `أنا عم رجب، سمسار سوقنا 😎 كبوس أحمر ومشموم في وذني. نلوّجلك، نقلّك السوم الصحيح، نعاونك تبيع، ونعلمك بالحاجات الباهية.`,
       `I'm 3am Rjab, Soukna's own broker 😎 Red chechia, jasmine behind my ear. I find things for you, tell you the fair price, help you sell and alert you to good deals.`,
       `Ena 3am Rjab, el samsar mte3 Soukna 😎 Kabbous a7mer, machmoum fi wedhni, w 30 3am fel souk (ta9riban 😄). Nlawajlek, n9ollek el soum el s7i7, n3awnek tbi3, w nkhabrek bel affaires el behin.`);
   }
-  if (/ (bravo|behi barcha|ya3tik essa7a|t3ajebni|tu es top|t es top|super|genial|top|great|awesome|برافو|باهي برشة) /.test(s)) {
+  if (/ (bravo|3jebni|3ajebni|t3ajebni|3ajbetni|behi barcha|ya3tik essa7a|t3ajebni|tu es top|t es top|super|genial|top|great|awesome|برافو|باهي برشة) /.test(s)) {
     return L(pick([`Ya rabbi yaychek 🥰 Klemek yfar7 el 9alb ! Allez, on te trouve quoi aujourd'hui ?`, `Mer9i${name}, t7ammarli wejhi 😊 Dis-moi ce que tu cherches !`]),
       `يعيشك 🥰 كلامك يفرّح القلب! يزّي، شنوة نلوّجلك اليوم؟`, `Thank you${name}, you made my day 🥰 What can I find for you?`,
       pick([`Ya rabbi yaychek 🥰 Klemek yfar7 el 9alb ! Yalla, chnowa nlawajlek lyoum ?`, `Yaychek${name}, 7ammarli wejhi 😊 9olli chnowa tlawej !`]));
   }
-  if (/ (nokta|blague|joke|نكتة|faire rire|dhahakni|ضحكني) /.test(s)) {
+  if (/ (nokta|nokat|blague|joke|نكتة|faire rire|dhahakni|dha7akni|dha7ekni|dhahekni|ضحكني) /.test(s)) {
     return pick(JOKES[lang] || JOKES.fr) + L(' Allez, on cherche quoi ? 😄', ' يزّي، شنوة نلوّجو؟ 😄', ' Now, what are we looking for? 😄', ' Yalla, chnowa nlawjou ? 😄');
   }
   if (/ (ya7mar|ahmar|bhim|kalb|nik|zebi|zab|connard|idiot|stupid|nul|حمار|بهيم) /.test(s)) {

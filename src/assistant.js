@@ -6,14 +6,19 @@ const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-
   .replace(/[’'`]/g, ' ').replace(/[^\p{L}\p{N}+\s]/gu, ' ').replace(/\s+/g, ' ').trim();
 
 const CAT_WORDS = {
-  vehicles: ['car', 'cars', 'motorbike', 'motorcycle', 'truck', 'karhba', 'karehba', 'kar7ba', 'كرهبة', 'سيارة', 'voiture', 'auto', 'moto', 'motor', 'موتور', 'scooter', 'camion', 'polo', 'golf', 'clio', 'picanto', 'kia', 'peugeot', 'renault', 'bmw', 'mercedes'],
-  phones: ['phone', 'smartphone', 'mobile', 'computer', 'tablet', 'telephone', 'tilifoun', 'telifoun', 'tilifoune', 'teliphone', 'hatif', 'tel', 'portable', 'gsm', 'تليفون', 'هاتف', 'iphone', 'ايفون', 'samsung', 'xiaomi', 'redmi', 'oppo', 'huawei', 'pc', 'laptop', 'ordinateur', 'ordi', 'tablette', 'ipad', 'playstation', 'ps5', 'ps4', 'tv', 'tele'],
-  realestate: ['house', 'apartment', 'flat', 'rent', 'rental', 'land', 'office', 'dar', 'دار', 'appartement', 'appart', 'شقة', 'maison', 'villa', 'studio', 'terrain', 'ard', 'ارض', 'kra', 'kira', 'كراء', 'location', 's+1', 's+2', 's+3', 's+4', 'local', 'bureau'],
-  home: ['furniture', 'fridge', 'sofa', 'bed', 'washing', 'oven', 'meuble', 'meubles', 'salon', 'صالون', 'frigo', 'thalaja', 'ثلاجة', 'تلاجة', 'clim', 'climatiseur', 'machine', 'lit', 'table', 'chaise', 'cuisine', 'four'],
-  fashion: ['clothes', 'shoes', 'dress', 'jacket', 'bag', 'watch', 'vetement', 'habits', 'hwayej', '7wayej', 'حوايج', 'robe', 'veste', 'chaussure', 'sabbat', 'صباط', 'sac', 'montre', 'parfum', 'jebba', 'جبة'],
-  jobs: ['work', 'plumber', 'electrician', 'cleaning', 'tutor', 'travail', 'emploi', 'job', 'khedma', '5edma', 'خدمة', 'شغل', 'cours', 'prof', 'plombier', 'electricien', 'menage', 'service'],
-  leisure: ['bike', 'bicycle', 'guitar', 'book', 'game', 'fishing', 'velo', 'بسكلات', 'sport', 'football', 'guitare', 'livre', 'jeu', 'camping', 'peche'],
+  vehicles: ['karahba', 'karhabet', 'partner', 'kangoo', 'berlingo', 'isuzu', 'hilux', '4x4', 'pick up', 'pickup', 'fourgon', 'ibiza', 'seat', 'toyota', 'hyundai', 'i10', 'i20', 'fiat', 'citroen', 'dacia', 'logan', 'sandero', 'symbol', 'skoda', 'chery', 'geely', 'audi', 'volkswagen', 'mazda', 'nissan', 'suzuki', 'swift', 'celerio', 'ford', 'opel', 'chevrolet', 'mitsubishi', 'jeep', 'velo moteur', 'vespa', 'kymco', 'سيارات', 'موتو', 'car', 'cars', 'motorbike', 'motorcycle', 'truck', 'karhba', 'karehba', 'kar7ba', 'كرهبة', 'سيارة', 'voiture', 'auto', 'moto', 'motor', 'موتور', 'scooter', 'camion', 'polo', 'golf', 'clio', 'picanto', 'kia', 'peugeot', 'renault', 'bmw', 'mercedes'],
+  phones: ['ayfoun', 'aifon', 'ayfon', 'aifoun', 'ifoun', 'ifon', 'telvza', 'talvza', 'televizion', 'television', 'ecouteurs', 'ecouteur', 'airpods', 'casque', 'chargeur', 'smartwatch', 'camera', 'imprimante', 'ecran', 'clavier', 'souris', 'console', 'manette', 'xbox', 'nintendo', 'routeur', 'modem', 'decodeur', 'demo', 'جوال', 'موبايل', 'سماعات', 'تلفزة', 'كمبيوتر', 'بيسي', 'نقال', 'phone', 'smartphone', 'mobile', 'computer', 'tablet', 'telephone', 'tilifoun', 'telifoun', 'tilifoune', 'teliphone', 'hatif', 'tel', 'portable', 'gsm', 'تليفون', 'هاتف', 'iphone', 'ايفون', 'samsung', 'xiaomi', 'redmi', 'oppo', 'huawei', 'pc', 'laptop', 'ordinateur', 'ordi', 'tablette', 'ipad', 'playstation', 'ps5', 'ps4', 'tv', 'tele'],
+  realestate: ['chambre', 'foyer', 'colocation', 'coloc', 'etage', 'duplex', 'depot', 'garage', 'ferme', 'bit', 'منزل', 'بيت', 'محل', 'house', 'apartment', 'flat', 'rent', 'rental', 'land', 'office', 'dar', 'دار', 'appartement', 'appart', 'شقة', 'maison', 'villa', 'studio', 'terrain', 'ard', 'ارض', 'kra', 'kira', 'كراء', 'location', 's+1', 's+2', 's+3', 's+4', 'local', 'bureau'],
+  home: ['klimatizeur', 'klimatizor', 'klima', 'tawla', 'tawlet', 'kraser', 'korsi', 'kanape', 'canape', 'farch', 'matelas', 'cuisiniere', 'microonde', 'micro onde', 'plaque', 'aspirateur', 'tapis', 'zarbia', 'rideaux', 'armoire', 'placard', 'commode', 'lampe', 'ventilateur', 'chauffage', 'chauffe', 'vaisselle', 'mixeur', 'cafetiere', 'tabouna', 'kouzina', 'machinet', 'sabboun', 'كوجينة', 'مكينة', 'فرش', 'طاولة', 'كراسي', 'furniture', 'fridge', 'sofa', 'bed', 'washing', 'oven', 'meuble', 'meubles', 'salon', 'صالون', 'frigo', 'thalaja', 'ثلاجة', 'تلاجة', 'clim', 'climatiseur', 'machine', 'lit', 'table', 'chaise', 'cuisine', 'four'],
+  fashion: ['sbabet', 'sebbat', 'basket', 'baskets', 'espadrille', 'kabbous', 'chechia', 'chachia', 'kachabia', 'blouza', 'sefsari', 'serwel', 'pantalon', 'jean', 'chemise', 'tricot', 'manteau', 'lunettes', 'bijoux', 'khatem', 'bague', 'collier', 'mdhalla', 'nike', 'adidas', 'ملابس', 'سباط', 'شاشية', 'clothes', 'shoes', 'dress', 'jacket', 'bag', 'watch', 'vetement', 'habits', 'hwayej', '7wayej', 'حوايج', 'robe', 'veste', 'chaussure', 'sabbat', 'صباط', 'sac', 'montre', 'parfum', 'jebba', 'جبة'],
+  jobs: ['blombi', 'plombi', 'trisian', 'etrisien', 'menuisier', 'njar', 'dahhan', 'peintre', 'bennay', 'ma3allem', 'chauffeur', 'livreur', 'baby sitter', 'nounou', 'femme de menage', 'demenagement', 'transport', 'reparation', 'tasli7', 'formation', 'stage', 'cours particuliers', 'etude', 'خدمة', 'قراية', 'work', 'plumber', 'electrician', 'cleaning', 'tutor', 'travail', 'emploi', 'job', 'khedma', '5edma', 'خدمة', 'شغل', 'cours', 'prof', 'plombier', 'electricien', 'menage', 'service'],
+  leisure: ['bechklita', 'beskleta', 'bisklet', 'bisklette', 'bicyclette', 'ballon', 'kora', 'kteb', 'ktab', 'kotob', 'roman', 'halteres', 'trottinette', 'tente', 'kitab', 'كتاب', 'كورة', 'بيسكلات', 'bike', 'bicycle', 'guitar', 'book', 'game', 'fishing', 'velo', 'بسكلات', 'sport', 'football', 'guitare', 'livre', 'jeu', 'camping', 'peche'],
 };
+// Expressions de plusieurs mots, prioritaires (« bit nom » = chambre à coucher, pas un logement).
+const BRANDS = new Set(['samsung', 'xiaomi', 'redmi', 'oppo', 'huawei', 'kia', 'peugeot', 'renault', 'bmw', 'mercedes', 'nike', 'adidas', 'toyota', 'hyundai', 'fiat', 'ford', 'opel', 'lg', 'hp', 'dell']);
+const PHRASES = [['bit nom', 'home'], ['chambre a coucher', 'home'], ['machine a laver', 'home'], ['machinet sabboun', 'home'], ['salle a manger', 'home'],
+  ['pc portable', 'phones'], ['ordinateur portable', 'phones'], ['appareil photo', 'phones'], ['velo moteur', 'vehicles'], ['bit lel kra', 'realestate'],
+  ['cours particuliers', 'jobs'], ['femme de menage', 'jobs'], ['sac a main', 'fashion'], ['robe de mariage', 'fashion'], ['materiel de peche', 'leisure']];
 const GOV_WORDS = Object.fromEntries(GOVERNORATES.map((g) => [g.id, [norm(g.fr), g.ar, g.id]]));
 Object.assign(GOV_WORDS.sfax, GOV_WORDS.sfax.push('sfakes', 'صفاقس') && GOV_WORDS.sfax);
 GOV_WORDS.sousse.push('soussa', 'sousa'); GOV_WORDS.tunis.push('tounes', 'el 3asma', 'lac', 'marsa', 'la marsa');
@@ -24,7 +29,7 @@ GOV_WORDS.benarous.push('ben arous', 'mourouj', 'megrine', 'rades'); GOV_WORDS.m
 const GENERIC = new Set(['car', 'cars', 'phone', 'smartphone', 'house', 'apartment', 'flat', 'rent', 'rental', 'furniture', 'clothes', 'work', 'karhba', 'karehba', 'kar7ba', 'كرهبة', 'سيارة', 'voiture', 'auto', 'telephone', 'tilifoun', 'tel', 'portable', 'تليفون', 'هاتف',
   'dar', 'دار', 'kra', 'kira', 'كراء', 'location', 'louer', 'maison', 'appartement', 'appart', 'شقة', 'meuble', 'meubles', 'vetement', 'habits', 'hwayej', '7wayej', 'حوايج',
   'travail', 'emploi', 'job', 'khedma', '5edma', 'خدمة', 'شغل', 'sport']);
-const STOP = new Set(('nbi3 nebi3 nbe3 tbi3 nbiw mezyena mezyen mizyena zarga nheb n7eb nhab je cherche cherche veux voudrais un une des de du le la les l fi f b bi a à au aux dans pour avec sans ' +
+const STOP = new Set(('walla wala ou or rkhis rkhisa ghali ghalia mouch moch t3adech t3addech tfoutech yfoutech portes porte nbi3 nebi3 nbe3 tbi3 nbiw mezyena mezyen mizyena zarga nheb n7eb nhab je cherche cherche veux voudrais un une des de du le la les l fi f b bi a à au aux dans pour avec sans ' +
   'men mta3 mte3 3la ala w et ou chay haja 7aja خاطر نحب في ب من على و ال انا ena ani nlawej nlawjou 3andek 3andkom svp stp ' +
   'pas cher moins plus max maximum minimum min taht fouk akther a9al akal budget prix dt dinars dinar د ت alf alef ألف الف mille melyoun million k ' +
   'livraison twassel توصيل echange tbadel troc تبديل neuf jdid جديد occasion تحت فوق مليون اقل اكثر ' +
@@ -41,8 +46,16 @@ function addVocab(w) {
   w = norm(w); if (w.length < 5 || /[^a-z0-9]/.test(w)) return;
   const k = skel(w); if (k.length >= 3 && !VOCAB.has(k)) VOCAB.set(k, w);
 }
+// Façons tunisiennes d'écrire un même mot → le mot que les vendeurs mettent dans leurs annonces.
+const SYN = { ayfoun: 'iphone', aifon: 'iphone', ayfon: 'iphone', aifoun: 'iphone', ifoun: 'iphone', ifon: 'iphone', ayphone: 'iphone', 'ايفون': 'iphone', 'آيفون': 'iphone',
+  'سامسونج': 'samsung', 'سامسونغ': 'samsung', samsong: 'samsung', talvza: 'tv', telvza: 'tv', televizion: 'tv', television: 'tv', 'تلفزة': 'tv',
+  kanape: 'canape', klimatizeur: 'climatiseur', klimatizor: 'climatiseur', klima: 'climatiseur', blombi: 'plombier', plombi: 'plombier',
+  bechklita: 'velo', beskleta: 'velo', bisklet: 'velo', bisklette: 'velo', bicyclette: 'velo', thalaja: 'frigo', frigidaire: 'frigo', 'ثلاجة': 'frigo', 'تلاجة': 'frigo',
+  sbabet: 'basket', sebbat: 'basket', sabbat: 'basket', kteb: 'livre', ktab: 'livre', kitab: 'livre', kotob: 'livre', trisian: 'electricien', etrisien: 'electricien',
+  pleystation: 'playstation', 'بلايستيشن': 'playstation', machinet: 'machine', kouzina: 'cuisine', tawla: 'table', tawlet: 'table', kraser: 'chaise', korsi: 'chaise' };
 export function fixSpelling(text) {
   return norm(text).split(' ').map((w) => {
+    if (SYN[w]) return SYN[w];
     if (!w || /^\d/.test(w) || /[^a-z0-9]/.test(w)) return w;
     if (STOP.has(w) || KNOWN.has(w)) return w;
     const d = w.replace(/(.)\1+/g, '$1'); // behii → behi, karhbaa → karhba
@@ -59,29 +72,39 @@ export function parseQuery(text) {
   const out = { q: '', category: null, governorate: null, min: null, max: null, delivery: false, exchange: false };
 
   // Prix : « 30 melyoun » (= 30 000 DT), « 20 alf », « 30k », « 30 000 dt », « moins de / taht / max » ou « plus de / fouk ».
-  const priceRe = /(?<![\p{L}\d])(less than|under|below|cheaper than|more than|over|above|moins de|max|maximum|taht|ta7t|a9al men|akal men|اقل من|تحت|budget|jusqu a|plus de|fouk|akther men|aktar men|اكثر من|فوق|min|minimum|b|bi|a|à|ب)?\s*(\d[\d\s.,]*?)\s*(melyoun|million|malayen|مليون|alf|alef|ألف|الف|mille|k|dt|dinars?|د ت)?(?=\s|$)/gu;
+  const priceRe = /(?<![\p{L}\d])(less than|under|below|cheaper than|ma t3adech|ma t3addech|ma tfoutech|ma yfoutech|ma ta3dich|ma tfoutch|pas plus de|lehna|more than|over|above|moins de|max|maximum|taht|ta7t|a9al men|akal men|اقل من|تحت|budget|jusqu a|plus de|fouk|akther men|aktar men|اكثر من|فوق|min|minimum|b|bi|a|à|ب)?\s*(\d[\d\s.,]*?)\s*(melyoun|mlyn|mlayen|mlayn|mlyoun|malyoun|malayen|million|millions|مليون|ملاين|alf|alef|ألف|الف|mille|k|dt|dinars?|د ت)?(?=\s|$)/gu;
   let m; const prices = [];
   while ((m = priceRe.exec(s))) {
     const n = Number(m[2].replace(/[\s.,]/g, '')); if (!n) continue;
     const unit = m[3] || ''; const pre = (m[1] || '').trim();
     if (!unit && !pre) continue; // un nombre seul (ex : « s+2 », « iphone 13 ») n'est pas un prix
     let v = n;
-    if (/melyoun|million|malayen|مليون/.test(unit)) v = n * 1000;
+    if (/melyoun|mlyn|mlay|mlyoun|malyoun|million|malayen|مليون|ملاين/.test(unit)) v = n * 1000;
     else if (/mille|^k$/.test(unit)) v = n * 1000;
     else if (/alf|alef|ألف|الف/.test(unit)) v = n; // en Tunisie « 20 alf » = 20 dinars
     prices.push({ v, kind: /more than|over|above|plus|fouk|akther|aktar|اكثر|فوق|^min/.test(pre) ? 'min' : 'max', span: m[0] });
   }
   for (const p of prices) { out[p.kind] = p.v; s = s.replace(p.span, ' '); }
 
-  for (const [cat, words] of Object.entries(CAT_WORDS)) {
-    if (words.some((w) => s.includes(' ' + norm(w) + ' ') || (w.length > 3 && s.includes(norm(w))))) { out.category = cat; break; }
+  for (const [ph, cat] of PHRASES) if (s.includes(' ' + ph + ' ')) { out.category = cat; break; }
+  // Plusieurs catégories possibles (« frigo samsung ») : le type d'objet compte plus que la marque.
+  if (!out.category) {
+    let best = 0;
+    for (const [cat, words] of Object.entries(CAT_WORDS)) {
+      let sc = 0;
+      for (const w of words) if (s.includes(' ' + norm(w) + ' ') || (w.length > 3 && s.includes(' ' + norm(w)))) sc = Math.max(sc, BRANDS.has(w) ? 1 : 2);
+      if (sc > best) { best = sc; out.category = cat; }
+    }
   }
   // Si l'utilisateur dit « 30 alf » pour une voiture ou un logement, il parle sûrement de milliers.
   for (const k of ['min', 'max']) if (out[k] && out[k] < 500 && ['vehicles', 'realestate'].includes(out.category) && !/kra|kira|كراء|location|louer|rent/.test(s)) out[k] *= 1000;
 
+  // Plusieurs villes citées (« fi sfax walla mahdia ») : on garde la première.
+  let govAt = Infinity;
   for (const [gov, words] of Object.entries(GOV_WORDS)) {
-    if (words.some((w) => s.includes(' ' + norm(w) + ' '))) { out.governorate = gov; for (const w of words) s = s.replace(' ' + norm(w) + ' ', ' '); break; }
+    for (const w of words) { const i = s.indexOf(' ' + norm(w) + ' '); if (i >= 0 && i < govAt) { govAt = i; out.governorate = gov; } }
   }
+  if (out.governorate) for (const words of Object.values(GOV_WORDS)) for (const w of words) s = s.split(' ' + norm(w) + ' ').join(' ');
   if (/livraison|twassel|توصيل|livr|delivery|deliver/.test(s)) out.delivery = true;
   if (/echange|tbadel|troc|تبديل|swap|exchange|trade/.test(s)) out.exchange = true;
 
@@ -113,7 +136,7 @@ export function replyFor(f, lang, count) {
 
 // Langue de la question : arabe (lettres arabes), darija en lettres latines (« tn », ex : « n7eb karhba »),
 // anglais si plusieurs mots anglais typiques, sinon français (Rjab y glisse quand même de la darija).
-const TN_WORDS = /(?<![\p{L}\d])(salem|aslema|asslema|3aslema|ahla|marhba|mar7ba|ena|enti|inti|nheb|n7eb|t7eb|nechri|nchri|nbi3|tbi3|chnowa|chnoua|chniya|chnia|chnou|9addech|qaddech|9adech|3andi|3andek|famma|fama|mte3|mta3|mte3i|taw|tawa|barcha|behi|mli7|mezyen|mizyena|lawjli|nlawej|choufli|jibli|karhba|dar|fi|3la|3al|ta7t|taht|fou9|kif|ki|ken|walla|wala|bech|besh|ya|yesser|yessir|aslema|asslema|labes|yaychek|ya3tik|bislema|mouch|moch|chkoun|win|wen|3lech|l9it|nabbahni|melyoun|alf|khouya|okhti|sa7bi|inchallah|hani|rani|nesta7a9|lezmni|9oli|qolli|3aychek|zeda|zada|chwaya|kifech|3la5ater|5ater|khater|mta|sbe7|mse)(?![\p{L}\d])/giu;
+const TN_WORDS = /(?<![\p{L}\d])(rkhis|rkhisa|ghali|ghalia|jdid|jdida|9dim|lel|bel|fel|nchri|nechri|salem|aslema|asslema|3aslema|ahla|marhba|mar7ba|ena|enti|inti|nheb|n7eb|t7eb|nechri|nchri|nbi3|tbi3|chnowa|chnoua|chniya|chnia|chnou|9addech|qaddech|9adech|3andi|3andek|famma|fama|mte3|mta3|mte3i|taw|tawa|barcha|behi|mli7|mezyen|mizyena|lawjli|nlawej|choufli|jibli|karhba|dar|fi|3la|3al|ta7t|taht|fou9|kif|ki|ken|walla|wala|bech|besh|ya|yesser|yessir|aslema|asslema|labes|yaychek|ya3tik|bislema|mouch|moch|chkoun|win|wen|3lech|l9it|nabbahni|melyoun|alf|khouya|okhti|sa7bi|inchallah|hani|rani|nesta7a9|lezmni|9oli|qolli|3aychek|zeda|zada|chwaya|kifech|3la5ater|5ater|khater|mta|sbe7|mse)(?![\p{L}\d])/giu;
 const FR_WORDS = /(?<![\p{L}\d])(je|j|tu|il|le|la|les|des|une|un|pour|avec|est|suis|moi|cherche|veux|voudrais|combien|mon|ma|mes|dans|sur|pas|et|du|de|à|vends|vendre|bonjour|bonsoir|merci|quoi|aide|titre|annonces?|propose)(?![\p{L}\d])/giu;
 const EN_WORDS = /\b(i|i'm|want|need|looking|for|find|show|me|my|how|much|sell|car|phone|house|apartment|rent|cheap|under|with|the|please|hello|hi|what|can|you|create|alert|title|help|delivery)\b/g;
 export function detectLang(text, uiLang) {
