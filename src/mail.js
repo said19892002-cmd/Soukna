@@ -14,10 +14,13 @@ export async function sendMail(to, subject, text) {
         htmlContent: `<div style="font-family:sans-serif;font-size:16px">${text.replace(/\n/g, '<br>').replace(/(\d{6})/, '<b style="font-size:28px;letter-spacing:4px">$1</b>')}</div>`,
       }),
     });
-    if (!res.ok) throw new Error('E-mail non envoyé : ' + res.status);
-    return;
+    if (res.ok) return;
+    const why = (await res.text().catch(() => '')).slice(0, 300);
+    console.error('Brevo API refusé', res.status, why);
+    if (!process.env.SMTP_PASS) throw new Error('E-mail non envoyé : ' + res.status);
+    // Plan B : relais SMTP de Brevo.
   }
-  if (provider === 'smtp') {
+  if (provider === 'smtp' || process.env.SMTP_PASS) {
     // Relais SMTP (Brevo : smtp-relay.brevo.com:587, identifiant SMTP + clé SMTP).
     const nodemailer = (await import('nodemailer')).default;
     transport ||= nodemailer.createTransport({
