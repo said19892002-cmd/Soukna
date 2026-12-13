@@ -792,9 +792,10 @@ function openRjab() {
     if (!text.trim()) return;
     say(text, true); input.value = '';
     const r = await api('/assistant', { method: 'POST', body: { text, lang: state.lang } });
-    const f = r.filters; const summary = smartLabel(f);
-    chat.insertAdjacentHTML('beforeend', html`<div class="bubble">${r.reply}${summary || f.q ? html`<small class="rj-sum">${[f.q && '« ' + f.q + ' »', summary].filter(Boolean).join(' · ')}</small>` : ''}</div>
+    const f = r.filters || {}; const summary = r.query ? smartLabel(f) : '';
+    chat.insertAdjacentHTML('beforeend', html`<div class="bubble">${r.reply}${r.query && (summary || f.q) ? html`<small class="rj-sum">${[f.q && '« ' + f.q + ' »', summary].filter(Boolean).join(' · ')}</small>` : ''}</div>
       ${r.listings.length ? html`<div class="hrow rj-row">${r.listings.map((l) => cardTpl(l))}</div>` : ''}
+      ${r.links && r.links.length ? html`<div class="row rj-actions">${r.links.map((k) => html`<a class="btn ghost small" href="${k.href}">${k.label}</a>`)}</div>` : ''}
       ${r.query ? html`<div class="row rj-actions"><a class="btn small" href="/search?${r.query}" data-close>${t('seeAll')}</a><button class="btn ghost small" data-alertq="${r.query}">🔔 ${t('createAlert')}</button></div>` : ''}`.s);
     chat.scrollTop = chat.scrollHeight;
     chat.querySelectorAll('a[href]').forEach((a) => a.addEventListener('click', () => el.remove()));

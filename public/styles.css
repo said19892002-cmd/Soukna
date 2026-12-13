@@ -234,7 +234,8 @@ textarea { min-height: 120px; resize: vertical; }
 .rjab-chat { display: flex; flex-direction: column; gap: 8px; min-height: 40dvh; max-height: 58dvh; overflow-y: auto; padding: 12px 0; }
 .rjab-chat .chips button { font-size: 13px; }
 .rj-sum { display: block; margin-top: 4px; opacity: .75; font-size: 12px; }
-.rj-row { margin: 0; padding: 0; grid-auto-columns: 40%; }
+.rj-row { margin: 0; padding: 0; grid-auto-columns: 40%; flex-shrink: 0; }
+.rjab-chat > * { flex-shrink: 0; }
 .rj-actions { gap: 8px; } .rj-actions > * { flex: 0 0 auto; }
 .rjab-form { display: flex; gap: 8px; }
 .rjab-form input { border-radius: 24px; }

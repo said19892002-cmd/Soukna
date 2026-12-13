@@ -121,9 +121,29 @@ test('Rjab eSamsar comprend la darija et les suggestions marchent', async () => 
   assert.equal(r.data.filters.category, 'vehicles'); assert.equal(r.data.filters.governorate, 'sfax'); assert.equal(r.data.filters.max, 50000);
   assert.ok(r.data.listings.some((l) => l.id === listingId), 'la Golf à 45 000 DT à Sfax est trouvée');
   const ar = await anon('/assistant', { method: 'POST', body: { text: 'كرهبة في صفاقس تحت 30 مليون' } });
-  assert.equal(ar.data.filters.max, 30000); assert.equal(ar.data.listings.length, 0);
+  assert.equal(ar.data.filters.max, 30000);
+  assert.ok(ar.data.listings.every((l) => l.price > 30000), 'rien sous 30 000 : Rjab élargit la recherche au lieu de répondre vide');
   const sg = await anon('/suggest?q=golf');
   assert.ok(sg.data.suggestions.some((x) => /golf/i.test(x.label)));
+});
+
+test('Rjab assistant : utilise le profil du membre connecté, jamais celui des autres', async () => {
+  const fav = await buyer('/favorites/' + listingId, { method: 'PUT' });
+  assert.ok(fav.status < 300);
+  const f = await buyer('/assistant', { method: 'POST', body: { text: 'Mes favoris' } });
+  assert.ok(f.data.listings.some((l) => l.id === listingId), 'le buyer voit SES favoris');
+  const fa = await anon('/assistant', { method: 'POST', body: { text: 'Mes favoris' } });
+  assert.equal(fa.data.listings.length, 0); assert.ok(fa.data.links.some((k) => k.href === '/login'), 'un visiteur doit se connecter');
+  const fs = await seller('/assistant', { method: 'POST', body: { text: 'المفضّلة متاعي' } });
+  assert.ok(!fs.data.listings.some((l) => l.id === listingId), 'le vendeur ne voit pas les favoris du buyer');
+  const mine = await seller('/assistant', { method: 'POST', body: { text: 'mes annonces' } });
+  assert.match(mine.data.reply, /Karhba Golf 7/);
+  const price = await anon('/assistant', { method: 'POST', body: { text: 'combien vaut une Golf ?' } });
+  assert.match(price.data.reply, /45 000 DT/);
+  const sell = await seller('/assistant', { method: 'POST', body: { text: 'nbi3 karhba golf' } });
+  assert.ok(sell.data.links.some((k) => k.href === '/sell'));
+  const reco = await buyer('/assistant', { method: 'POST', body: { text: 'Propose-moi des annonces' } });
+  assert.ok(reco.data.listings.length > 0 && /v.hicules/i.test(reco.data.reply), 'propositions selon ses goûts (véhicules)');
 });
 
 test('on ne peut pas modifier l\'annonce d\'un autre', async () => {
@@ -163,7 +183,7 @@ test('signalements : masquage automatique après 3 signalements de comptes diff�
 
 test('désactiver « Pour toi » efface l\'historique', async () => {
   await buyer('/me', { method: 'PATCH', body: { personalize: false } });
-  const n = await pool.query('SELECT count(*)::int n FROM interest_events');
+  const n = await pool.query("SELECT count(*)::int n FROM interest_events e JOIN users u ON u.id=e.user_id WHERE u.display_name='Test 78'");
   assert.equal(n.rows[0].n, 0);
   assert.equal((await buyer('/feed')).data.mode, 'recent');
 });
