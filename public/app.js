@@ -71,6 +71,7 @@ async function render() {
   const params = new URLSearchParams(location.search);
   const app = $('#app');
   renderTabs(path);
+  renderRjabFab(path);
   for (const [re, fn] of routes) {
     const m = path.match(re);
     if (m) {
@@ -141,8 +142,7 @@ route(/^\/$/, async (app) => {
     <div class="home-head"><a class="brand" href="/">Souk<b>na</b></a>
       <a class="disc" href="/decouvrir">${raw('<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8 5v14l11-7z"/></svg>')} ${t('discoverMode')}</a></div>
     <div class="hsearch-wrap"><form id="hs" class="hsearch" role="search">${icon('search')}<input name="q" type="search" autocomplete="off" placeholder="${t('searchPh')}" enterkeyhint="search" aria-label="${t('search')}">
-      <button type="button" class="hfilter" id="hfilter" aria-label="${t('filters')}">${icon('sliders')}</button></form>
-      <button type="button" class="rjab-btn" id="rjabbtn" aria-label="Rjab eSamsar"><img src="/icons/rjab.webp" alt=""><span>Rjab</span></button></div>
+      <button type="button" class="hfilter" id="hfilter" aria-label="${t('filters')}">${icon('sliders')}</button></form></div>
     <div class="cats" id="cats">${state.meta.categories.map((c) => html`<a href="/search?category=${c.id}"><span>${catIcon(c.id)}</span>${c[state.lang]}</a>`)}</div>
     ${recents.length ? html`<section class="hsec"><div class="hsec-h"><h2>${t('recentSearches')}</h2></div>
       <div class="chips">${recents.map((r) => html`<a class="chip" href="/search?${r}">${icon('search')} ${recentLabel(r)}</a>`)}</div></section>` : ''}
@@ -159,7 +159,6 @@ route(/^\/$/, async (app) => {
   $('#hs').onsubmit = (e) => { e.preventDefault(); const v = e.target.q.value.trim(); go('/search' + (v ? '?q=' + encodeURIComponent(v) : '')); };
   attachSuggest($('#hs').q);
   $('#hfilter').onclick = () => openFilters({ q: $('#hs').q.value.trim() });
-  $('#rjabbtn').onclick = () => openRjab();
   const fill = async (sel, title, more, url) => {
     try { const { listings } = await api(url); const el = $(sel); if (el) mount(el, rowTpl(title, more, listings)); } catch {}
   };
@@ -781,7 +780,41 @@ function openFilters(f = {}) {
 }
 
 // ---------- Rjab eSamsar : recherche assistée ----------
-function openRjab() {
+// ---------- 3am Rjab flottant en bas de l'écran, façon assistant des sites d'antan ----------
+const RJAB_HIDDEN = /^\/(decouvrir|c\/|sell|login|admin|legal)/;
+let rjabTipTimer;
+function renderRjabFab(path) {
+  let fab = $('#rjabfab');
+  if (!fab) {
+    fab = document.createElement('div'); fab.id = 'rjabfab';
+    fab.innerHTML = html`<div class="rj-tip" hidden><button type="button" class="rj-tip-x" aria-label="${t('close')}">✕</button><span></span></div>
+      <button type="button" class="rj-fab" aria-label="Rjab eSamsar"><img src="/icons/rjab.webp" alt=""></button>`.s;
+    document.body.appendChild(fab);
+    fab.querySelector('.rj-fab').onclick = () => { hideTip(); openRjab(fab.dataset.ask || ''); };
+    fab.querySelector('.rj-tip span').onclick = () => { hideTip(); openRjab(fab.dataset.ask || ''); };
+    fab.querySelector('.rj-tip-x').onclick = (e) => { e.stopPropagation(); hideTip(); sessionStorage.rjTipOff = '1'; };
+  }
+  const hideTip = () => { fab.querySelector('.rj-tip').hidden = true; };
+  fab.hidden = RJAB_HIDDEN.test(path.slice(0)) ;
+  hideTip(); clearTimeout(rjabTipTimer); fab.dataset.ask = '';
+  if (fab.hidden || sessionStorage.rjTipOff) return;
+  const shown = Number(sessionStorage.rjTips || 0);
+  if (shown >= 3) return;
+  rjabTipTimer = setTimeout(() => {
+    let tip = t('rjTipHome');
+    if (path.startsWith('/annonce/')) {
+      const title = $('#app h1')?.textContent?.trim();
+      if (title) { tip = t('rjTipListing'); fab.dataset.ask = (state.lang === 'ar' ? 'قداش ' : '9addech ') + title.split(/[,(–-]/)[0].trim(); }
+    } else if (path.startsWith('/search')) tip = t('rjTipSearch');
+    else if (path.startsWith('/me') || path.startsWith('/favorites')) tip = t('rjTipMe');
+    fab.querySelector('.rj-tip span').textContent = tip;
+    fab.querySelector('.rj-tip').hidden = false;
+    sessionStorage.rjTips = shown + 1;
+    rjabTipTimer = setTimeout(hideTip, 9000);
+  }, path === '/' ? 2500 : 4000);
+}
+
+function openRjab(prefill = '') {
   const el = sheet(html`<div class="rjab-head"><img src="/icons/rjab.webp" alt=""><div><b>Rjab eSamsar</b><small>${t('rjabTag')}</small></div><button class="ibtn" data-close aria-label="${t('back')}" style="margin-inline-start:auto;background:none">✕</button></div>
     <div class="rjab-chat" id="rchat"><div class="bubble">${t('rjabHello')}</div>
       <div class="chips" style="flex-wrap:wrap">${t('rjabExamples').split('|').map((x) => html`<button type="button" data-ex="${x}">${x}</button>`)}</div></div>
@@ -806,7 +839,7 @@ function openRjab() {
   };
   el.querySelectorAll('[data-ex]').forEach((b) => b.onclick = () => ask(b.dataset.ex));
   el.querySelector('#rform').onsubmit = (e) => { e.preventDefault(); ask(input.value); };
-  setTimeout(() => input.focus(), 300);
+  if (prefill) ask(prefill); else setTimeout(() => input.focus(), 300);
 }
 
 // ---------- Notifications push (proposées au bon moment, jamais à l'ouverture) ----------
