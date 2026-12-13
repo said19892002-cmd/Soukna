@@ -62,6 +62,30 @@ test('Lot 13 : Rjab comprend « nhabit » et apprend de l\'admin', async () => {
   for (const x of l.data.learned) await a('/admin/rjab/learned/' + x.id, { method: 'DELETE' });
 });
 
+test('Lot 3 : avis après un vrai échange, alerte arnaque', async () => {
+  const sel = client(), buy = client();
+  await login(sel, '22000094'); await login(buy, '22000095');
+  const pid = await photo(sel);
+  const l = await sel('/listings', { method: 'POST', body: { title: 'Vélo de course', description: 'Très bon état', category: 'leisure', price: 300, governorate: 'tunis', photos: [pid], subcategory: 'bikes' } });
+  assert.equal(l.status, 200, JSON.stringify(l.data));
+  const conv = await buy('/conversations', { method: 'POST', body: { listingId: l.data.id } });
+  const cid = conv.data.id;
+  await buy(`/conversations/${cid}/messages`, { method: 'POST', body: { body: 'Salut, toujours dispo ?' } });
+  assert.equal((await buy(`/conversations/${cid}`)).data.conversation.canReview, false);
+  assert.equal((await buy(`/conversations/${cid}/review`, { method: 'POST', body: { rating: 5 } })).status, 400);
+  await sel(`/conversations/${cid}/messages`, { method: 'POST', body: { body: 'Oui ! Envoie-moi une avance par Western Union stp' } });
+  const v = await buy(`/conversations/${cid}`);
+  assert.equal(v.data.conversation.canReview, true);
+  assert.ok(v.data.messages.find((m) => !m.mine).risky);
+  assert.equal((await sel(`/conversations/${cid}/review`, { method: 'POST', body: { rating: 5 } })).status, 404);
+  assert.equal((await buy(`/conversations/${cid}/review`, { method: 'POST', body: { rating: 4, comment: 'Sympa' } })).status, 200);
+  assert.equal((await buy(`/conversations/${cid}/review`, { method: 'POST', body: { rating: 4 } })).status, 400);
+  const page = await anon('/listings/' + l.data.id);
+  assert.equal(page.data.listing.seller_reviews, 1); assert.equal(page.data.listing.seller_rating, 4);
+  assert.equal((await anon(`/users/${page.data.listing.seller_id}/reviews`)).data.reviews[0].comment, 'Sympa');
+  assert.equal((await sel('/me', { method: 'DELETE' })).status, 200);
+});
+
 after(async () => { server.close(); await pool.end(); });
 
 test('connexion par SMS : mauvais code refusé, bon code accepté, numéros étrangers', async () => {

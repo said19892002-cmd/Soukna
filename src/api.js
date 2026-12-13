@@ -165,6 +165,8 @@ const LISTING_COLS = `l.id, l.title, l.description, l.price, l.category, l.subca
   l.negotiable, l.exchange, l.delivery, l.condition, u.whatsapp AS seller_whatsapp,
   l.created_at, l.user_id, l.user_id AS seller_id, u.display_name AS seller_name, u.created_at AS seller_since,
   (SELECT count(*)::int FROM listings x WHERE x.user_id=l.user_id AND x.status='active') AS seller_count,
+  (SELECT round(avg(rating)::numeric, 1)::float FROM reviews r WHERE r.seller_id=l.user_id) AS seller_rating,
+  (SELECT count(*)::int FROM reviews r WHERE r.seller_id=l.user_id) AS seller_reviews,
   COALESCE((SELECT json_agg(p.id ORDER BY p.position) FROM photos p WHERE p.listing_id=l.id), '[]') AS photos`;
 const favCol = (uid) => uid ? `, EXISTS(SELECT 1 FROM favorites f WHERE f.listing_id=l.id AND f.user_id=${Number(uid)}) AS is_fav,
   EXISTS(SELECT 1 FROM follows fo WHERE fo.seller_id=l.user_id AND fo.follower_id=${Number(uid)}) AS is_following` : ', false AS is_fav, false AS is_following';
@@ -811,13 +813,25 @@ async function myConversation(req) {
     WHERE c.id=$1 AND (c.buyer_id=$2 OR c.seller_id=$2)`, [Number(req.params.id), req.user.id]);
 }
 
+// Anti-arnaque : messages qui ressemblent aux escroqueries courantes (avance, code reçu par SMS, virement à l'étranger, lien…).
+const RISKY = /\b(avance|acompte|arr?h?ou?bou?n|3arbou?n|3rbou?n|payer? (avant|d'abord|en avance)|paiement (avant|d'avance|anticipe)|khal+e?s 9bal|ab3ath (el|l) ?flous|b3athli (el|l) ?flous|western|moneygram|ria money|mandat (minute|cash)|carte (bancaire|bleue)|numero de (ta |la )?carte|cvv|code (de )?(confirmation|verification|validation|sms|recu)|a3tini (el|l) ?code|ab3athli (el|l) ?code|douane|frais de (livraison|transport|dossier) (a|à) payer|transfert d'argent|send (me )?(the )?code|pay (first|in advance)|wire transfer)\b|https?:\/\/|www\.|عربون|ابعثلي الكود|خلّص قبل|خلص قبل/i;
+const isRisky = (b) => RISKY.test(String(b).normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
+
 api.get('/conversations/:id', requireUser, wrap(async (req, res) => {
   const c = await myConversation(req);
   if (!c) return res.sendStatus(404);
   const after = Number(req.query.after) || 0;
   const msgs = await many(`SELECT id, body, created_at, sender_id=$2 AS mine FROM messages WHERE conversation_id=$1 AND id>$3 ORDER BY id LIMIT 200`, [c.id, req.user.id, after]);
+  for (const m of msgs) if (!m.mine && isRisky(m.body)) m.risky = true;
   await q('UPDATE messages SET read_at=now() WHERE conversation_id=$1 AND sender_id<>$2 AND read_at IS NULL', [c.id, req.user.id]);
-  res.json({ conversation: { id: c.id, listingId: c.listing_id, title: c.title, price: c.price, otherName: c.other_name }, messages: msgs });
+  // L'acheteur peut noter le vendeur une fois qu'ils se sont vraiment écrit (chacun au moins un message).
+  let canReview = false;
+  if (!after && c.buyer_id === req.user.id) {
+    const r = await one(`SELECT bool_or(sender_id=c.buyer_id) b, bool_or(sender_id=c.seller_id) s,
+      EXISTS (SELECT 1 FROM reviews WHERE listing_id=$2 AND reviewer_id=$3) done FROM messages, conversations c WHERE c.id=$1 AND conversation_id=c.id`, [c.id, c.listing_id, req.user.id]);
+    canReview = Boolean(r?.b && r?.s && !r.done);
+  }
+  res.json({ conversation: { id: c.id, listingId: c.listing_id, title: c.title, price: c.price, otherName: c.other_name, canReview }, messages: msgs });
 }));
 
 api.post('/conversations/:id/messages', requireUser, limiter(60, 5), wrap(async (req, res) => {
@@ -830,6 +844,25 @@ api.post('/conversations/:id/messages', requireUser, limiter(60, 5), wrap(async 
   const other = c.buyer_id === req.user.id ? c.seller_id : c.buyer_id;
   notifyUser(other, { title: `${req.user.display_name} · ${c.title}`, body: body.slice(0, 120), url: `/c/${c.id}`, tag: `conv-${c.id}` }).catch(() => {});
   res.json({ message: m });
+}));
+
+// ---------- Avis ----------
+api.post('/conversations/:id/review', requireUser, limiter(20, 60), wrap(async (req, res) => {
+  const c = await myConversation(req);
+  if (!c || c.buyer_id !== req.user.id) return res.sendStatus(404);
+  const rating = Number(req.body.rating);
+  if (!Number.isInteger(rating) || rating < 1 || rating > 5) return bad(res, 'bad_rating');
+  const r = await one(`SELECT bool_or(sender_id=$2) b, bool_or(sender_id=$3) s FROM messages WHERE conversation_id=$1`, [c.id, c.buyer_id, c.seller_id]);
+  if (!r?.b || !r?.s) return bad(res, 'no_exchange');
+  const ins = await one(`INSERT INTO reviews(listing_id, reviewer_id, seller_id, rating, comment) VALUES ($1,$2,$3,$4,$5)
+    ON CONFLICT (listing_id, reviewer_id) DO NOTHING RETURNING id`, [c.listing_id, req.user.id, c.seller_id, rating, str(req.body.comment, 300) || null]);
+  if (!ins) return bad(res, 'already');
+  res.json({ ok: true });
+}));
+api.get('/users/:id/reviews', wrap(async (req, res) => {
+  const rows = await many(`SELECT r.rating, r.comment, r.created_at, split_part(coalesce(u.display_name, '?'), ' ', 1) AS name FROM reviews r
+    JOIN users u ON u.id=r.reviewer_id WHERE r.seller_id=$1 ORDER BY r.created_at DESC LIMIT 20`, [Number(req.params.id) || 0]);
+  res.json({ reviews: rows });
 }));
 
 // ---------- Signalements et modération ----------

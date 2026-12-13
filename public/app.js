@@ -588,7 +588,7 @@ route(/^\/annonce\/(\d+)/, async (app, m) => {
     ${specsTpl(l)}
     <p class="desc">${l.description}</p>
     <div class="seller"><div class="avatar">${(l.seller_name || '?')[0].toUpperCase()}</div>
-      <div><b>${l.seller_name || t('seller')}</b> <span class="verified">✓ ${t('verified')}</span><div class="mut">${t('memberSince')} ${fmtDate(l.seller_since)}${l.seller_count > 1 ? ` · ${l.seller_count} ${t('listingsWord')}` : ''}</div></div></div>
+      <div><b>${l.seller_name || t('seller')}</b> <span class="verified">✓ ${t('verified')}</span>${l.seller_reviews >= 3 && l.seller_rating >= 4.5 ? html` <span class="trusted">🏅 ${t('trusted')}</span>` : ''}${l.seller_reviews ? html`<div class="rating"><button type="button" class="linkbtn" id="seerev">★ ${String(l.seller_rating).replace('.', ',')} · ${l.seller_reviews} ${t('reviewsWord')}</button></div>` : ''}<div class="mut">${t('memberSince')} ${fmtDate(l.seller_since)}${l.seller_count > 1 ? ` · ${l.seller_count} ${t('listingsWord')}` : ''}</div></div></div>
     ${l.is_mine ? html`
       <div class="safety">${l.views || 0} ${t('views')} · ${t('shareTip')}</div>
 <div class="sharebar"><span>${t('shareOn')}</span><button type="button" class="sb wa" data-act="shareWa">WhatsApp</button><button type="button" class="sb fb" data-act="shareFb">Facebook</button><button type="button" class="sb" data-act="copyLink">🔗 ${t('copyLink')}</button></div>
@@ -606,6 +606,11 @@ route(/^\/annonce\/(\d+)/, async (app, m) => {
   app.querySelectorAll('[data-act]').forEach((b) => b.onclick = () => actions[b.dataset.act](l, b).then(() => {
     if (b.dataset.act === 'fav') toast(l.is_fav ? '♥' : '♡');
   }));
+  const sr = $('#seerev');
+  if (sr) sr.onclick = async () => {
+    const { reviews } = await api(`/users/${l.seller_id}/reviews`);
+    mount(sr.parentElement, html`${reviews.map((r) => html`<div class="rev"><span class="st">${'★'.repeat(r.rating)}${'☆'.repeat(5 - r.rating)}</span> <b>${r.name}</b> <span class="mut">${fmtDate(r.created_at)}</span>${r.comment ? html`<p>${r.comment}</p>` : ''}</div>`)}`);
+  };
   const bump = $('#bump');
   if (bump) bump.onclick = async () => { try { await api(`/listings/${l.id}/bump`, { method: 'POST' }); toast(t('bumped')); bump.disabled = true; } catch { toast(t('bumpLater')); } };
   const { listings: sim } = await api(`/listings/${l.id}/similar`);
@@ -925,12 +930,22 @@ route(/^\/c\/(\d+)$/, async (app, m) => {
   const add = (list) => {
     for (const msg of list) {
       if (msg.id <= last) continue; last = msg.id;
-      box.insertAdjacentHTML('beforeend', html`<div class="bubble ${msg.mine ? 'mine' : ''}">${msg.body}<time>${fmtTime(msg.created_at)}</time></div>`.s);
+      box.insertAdjacentHTML('beforeend', html`<div class="bubble ${msg.mine ? 'mine' : ''}">${msg.body}<time>${fmtTime(msg.created_at)}</time></div>${msg.risky ? html`<div class="riskwarn">⚠️ ${t('riskWarn')}</div>` : ''}`.s);
     }
     box.scrollTop = box.scrollHeight;
   };
   add(first.messages);
   refreshUnread();
+  // Après un vrai échange, l'acheteur peut noter le vendeur (étoiles + petit mot).
+  if (c.canReview) {
+    let stars = 0;
+    box.insertAdjacentHTML('beforeend', html`<div class="reviewbox" id="rv"><b>${t('reviewAsk')} ${c.otherName || ''} ?</b>
+      <div class="stars">${[1, 2, 3, 4, 5].map((n) => html`<button type="button" data-star="${n}" aria-label="${n}/5">★</button>`)}</div>
+      <input id="rvc" maxlength="300" placeholder="${t('reviewPh')}"><button class="btn small" id="rvs" disabled>${t('send')}</button></div>`.s);
+    box.querySelectorAll('[data-star]').forEach((b) => b.onclick = () => { stars = Number(b.dataset.star); box.querySelectorAll('[data-star]').forEach((x) => x.classList.toggle('on', Number(x.dataset.star) <= stars)); $('#rvs').disabled = false; });
+    $('#rvs').onclick = async () => { try { await api(`/conversations/${id}/review`, { method: 'POST', body: { rating: stars, comment: $('#rvc').value } }); $('#rv').innerHTML = `<b>${t('reviewThanks')}</b>`; } catch { toast(t('errorGeneric')); } };
+    box.scrollTop = box.scrollHeight;
+  }
   $('#mf').onsubmit = async (e) => {
     e.preventDefault();
     const body = $('#mi').value.trim(); if (!body) return;

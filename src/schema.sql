@@ -179,3 +179,16 @@ CREATE TABLE IF NOT EXISTS rjab_learned (
 
 -- Lot 2 croissance : invitations de la bêta
 ALTER TABLE users ADD COLUMN IF NOT EXISTS invited_by BIGINT REFERENCES users(id) ON DELETE SET NULL;
+
+-- Lot 3 confiance : avis de l'acheteur sur le vendeur (après un vrai échange de messages)
+CREATE TABLE IF NOT EXISTS reviews (
+  id          BIGSERIAL PRIMARY KEY,
+  listing_id  BIGINT REFERENCES listings(id) ON DELETE SET NULL,
+  reviewer_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  seller_id   BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  rating      SMALLINT NOT NULL CHECK (rating BETWEEN 1 AND 5),
+  comment     TEXT,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (listing_id, reviewer_id)
+);
+CREATE INDEX IF NOT EXISTS reviews_seller_idx ON reviews(seller_id, created_at DESC);
