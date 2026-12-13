@@ -3,8 +3,11 @@ import { readFile } from 'node:fs/promises';
 
 const { Pool } = pg;
 pg.types.setTypeParser(20, Number); // BIGINT → nombre JS
+// NEON_DATABASE_URL (base gratuite sans date limite) passe avant la base Render du blueprint.
+const url = (process.env.NEON_DATABASE_URL || process.env.DATABASE_URL || 'postgres://postgres@localhost/soukna')
+  .replace(/[?&]channel_binding=[^&]*/, '').replace(/\?&/, '?');
 export const pool = new Pool({
-  connectionString: process.env.DATABASE_URL || 'postgres://postgres@localhost/soukna',
+  connectionString: url,
   max: 10,
   ssl: process.env.DATABASE_SSL === 'true' ? { rejectUnauthorized: false } : undefined,
 });
