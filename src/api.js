@@ -242,10 +242,13 @@ api.get('/listings/:id/similar', wrap(async (req, res) => {
   if (!base) return res.json({ listings: [] });
   const rows = await many(`SELECT ${LISTING_COLS} ${favCol(req.user?.id)} FROM listings l JOIN users u ON u.id=l.user_id
     WHERE l.status='active' AND l.category=$1 AND l.id<>$2
-    ORDER BY (l.governorate=$3) DESC, abs(COALESCE(l.price,0) - COALESCE($4::int,0)) ASC, l.bumped_at DESC LIMIT 6`,
+    ORDER BY (l.governorate=$3) DESC, abs(COALESCE(l.price,0) - COALESCE($4::int,0)) ASC, l.bumped_at DESC LIMIT 10`,
     [base.category, base.id, base.governorate, base.price]);
-  rows.forEach((r) => delete r.user_id);
-  res.json({ listings: rows });
+  // « Ça peut aussi te plaire » : d'autres annonces récentes pour ne jamais laisser une page vide.
+  const more = rows.length >= 10 ? [] : await many(`SELECT ${LISTING_COLS} ${favCol(req.user?.id)} FROM listings l JOIN users u ON u.id=l.user_id
+    WHERE l.status='active' AND l.category<>$1 AND l.id<>$2 ORDER BY (l.governorate=$3) DESC, l.bumped_at DESC LIMIT 10`, [base.category, base.id, base.governorate]);
+  [...rows, ...more].forEach((r) => delete r.user_id);
+  res.json({ listings: rows, more });
 }));
 
 api.delete('/listings/:id', requireUser, wrap(async (req, res) => {

@@ -141,9 +141,19 @@ if (location.hash.startsWith('/')) history.replaceState(null, '', location.hash.
 
 function renderTabs(path) {
   const tabs = [['/', 'home', t('home')], ['/search', 'search', t('search')], ['/sell', 'plus', t('sell')], ['/messages', 'chat', t('messages')], ['/me', 'user', t('me')]];
-  mount($('#tabbar'), html`<a href="/" class="tb-brand" aria-label="Soukna">Souk<b>na</b></a>${tabs.map(([p, ic, label]) => html`<a href="${p}" class="${p === '/sell' ? 'sell ' : ''}${(p === '/' ? path === '/' : path.startsWith(p)) ? 'on' : ''}">
+  const cats = state.meta?.categories || [];
+  mount($('#foot'), /^\/(decouvrir|c\/)/.test(path) ? html`` : html`<div class="f-in">
+    <div><a href="/" class="tb-brand f-brand">Souk<span>na</span></a><p>${t('footTag')}</p></div>
+    <div><b>${t('footCats')}</b>${cats.map((c) => html`<a href="/search?category=${c.id}">${c[state.lang]}</a>`)}</div>
+    <div><b>${t('footHelp')}</b><a href="/sell">${t('sell')}</a><a href="/me">${t('me')}</a><a href="/legal/cgu">${t('terms')}</a><a href="/legal/privacy">${t('privacy')}</a></div>
+    <div><b>${t('footLang')}</b>${[['fr', 'Français'], ['ar', 'العربية'], ['en', 'English']].map(([v, n]) => html`<button type="button" class="linkbtn f-lang ${state.lang === v ? 'on' : ''}" data-flang="${v}">${n}</button>`)}<p class="mut">© ${new Date().getFullYear()} Soukna</p></div></div>`);
+  $('#foot').querySelectorAll('[data-flang]').forEach((b) => b.onclick = () => { state.lang = localStorage.lang = b.dataset.flang; applyLang(); if (state.user) api('/me', { method: 'PATCH', body: { lang: state.lang } }).catch(() => {}); render(); });
+  mount($('#tabbar'), html`<div class="tb-row"><a href="/" class="tb-brand" aria-label="Soukna">Souk<b>na</b></a>
+    <form class="tb-search" role="search" id="tbs">${icon('search')}<input name="q" type="search" placeholder="${t('searchPh')}" aria-label="${t('search')}" value="${path === '/search' ? new URLSearchParams(location.search).get('q') || '' : ''}"><button>${t('search')}</button></form>${tabs.map(([p, ic, label]) => html`<a href="${p}" class="${p === '/sell' ? 'sell ' : ''}${(p === '/' ? path === '/' : path.startsWith(p)) ? 'on' : ''}">
     ${p === '/sell' ? html`<span class="plus">${icon(ic)}</span>` : icon(ic)}<span>${label}</span>
-    ${p === '/messages' && state.unread ? html`<span class="badge">${state.unread}</span>` : ''}</a>`)}`);
+    ${p === '/messages' && state.unread ? html`<span class="badge">${state.unread}</span>` : ''}</a>`)}</div>
+    <div class="tb-cats">${cats.map((c) => html`<a href="/search?category=${c.id}" class="${new URLSearchParams(location.search).get('category') === c.id ? 'on' : ''}">${c[state.lang]}</a>`)}</div>`);
+  $('#tbs').onsubmit = (e) => { e.preventDefault(); const q = e.target.q.value.trim(); go('/search' + (q ? '?q=' + encodeURIComponent(q) : '')); };
 }
 
 function needLogin(app, back) {
@@ -181,7 +191,7 @@ route(/^\/$/, async (app) => {
   const gov = state.user?.governorate;
   const recents = recentSearches();
   mount(app, html`<div class="page home">
-    <div class="home-head"><a class="brand" href="/">Souk<b>na</b></a>
+    <div class="home-head"><a class="brand" href="/">Souk<b>na</b></a><div class="hero-txt"><h1>${t('heroTitle')}</h1><p>${t('heroSub')}</p></div>
       <div class="hh-right"><select class="langsel" id="langsel" aria-label="${t('language')}">${[['fr', 'FR'], ['ar', 'ع'], ['en', 'EN']].map(([v, l]) => html`<option value="${v}" ${raw(state.lang === v ? 'selected' : '')}>${l}</option>`)}</select>
       <a class="disc" href="/decouvrir">${raw('<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8 5v14l11-7z"/></svg>')} ${t('discoverMode')}</a></div></div>
     <div class="hsearch-wrap"><form id="hs" class="hsearch" role="search">${icon('search')}<input name="q" type="search" autocomplete="off" placeholder="${t('searchPh')}" enterkeyhint="search" aria-label="${t('search')}">
@@ -580,16 +590,30 @@ function specsTpl(l) {
 }
 route(/^\/annonce\/(\d+)/, async (app, m) => {
   const { listing: l } = await api('/listings/' + m[1]);
+  const crumbs = [[t('home'), '/'], [catName(l.category), '/search?category=' + l.category],
+    ...(l.subcategory ? [[subName(l.category, l.subcategory), `/search?category=${l.category}&sub=${l.subcategory}`]] : []),
+    ...(l.governorate ? [[govName(l.governorate), `/search?category=${l.category}${l.subcategory ? '&sub=' + l.subcategory : ''}&governorate=${l.governorate}`]] : [])];
   mount(app, html`<div class="page detail">
     <div class="topbar"><button data-back aria-label="${t('back')}">${icon('back', 'flip')}</button></div>
-    <div class="gallery">${l.photos.map((p) => html`<img src="${photo(p)}" alt="${l.title}">`)}</div>
-    <div class="price">${fmtPrice(l.price)} ${l.status === 'sold' ? html`<span class="pill sold">${t('sold')}</span>` : ''}</div>
-    <h1 style="margin-top:0">${l.title}</h1>
-    <p class="mut">${[l.city, govName(l.governorate)].filter(Boolean).join(', ')} · ${l.subcategory ? subName(l.category, l.subcategory) : catName(l.category)} · ${new Date(l.created_at).toLocaleDateString(LOCALE())}</p>
-    <div class="tags">${l.condition ? html`<span>${t('cond_' + l.condition)}</span>` : ''}${l.negotiable ? html`<span>💬 ${t('negotiable')}</span>` : ''}
-      ${l.exchange ? html`<span>🔄 ${t('exchange')}</span>` : ''}${l.delivery ? html`<span>🚚 ${t('delivery')}</span>` : ''}</div>
-    ${specsTpl(l)}
-    <p class="desc">${l.description}</p>
+    <nav class="crumbs" aria-label="breadcrumb">${crumbs.map(([n, h], i) => html`${i ? html`<span aria-hidden="true">›</span>` : ''}<a href="${h}">${n}</a>`)}</nav>
+    <div class="d-main">
+      <div class="gallery" id="gal">${l.photos.map((p) => html`<img src="${photo(p)}" alt="${l.title}">`)}</div>
+      ${l.photos.length > 1 ? html`<div class="gthumbs">${l.photos.map((p, i) => html`<button type="button" data-g="${i}" class="${i ? '' : 'on'}"><img src="${photo(p, 'thumb')}" alt=""></button>`)}</div>` : ''}
+      <div class="d-body">
+        ${specsTpl(l)}
+        <h2 class="d-desc-h">${t('description')}</h2>
+        <p class="desc">${l.description}</p>
+      </div>
+    </div>
+    <aside class="d-side"><div class="buybox">
+      <div class="bb-head">
+        <div class="price">${fmtPrice(l.price)} ${l.status === 'sold' ? html`<span class="pill sold">${t('sold')}</span>` : ''}</div>
+        <h1>${l.title}</h1>
+        <p class="mut">📍 ${[l.city, govName(l.governorate)].filter(Boolean).join(', ')} · ${new Date(l.created_at).toLocaleDateString(LOCALE())}</p>
+        <div class="tags">${l.condition ? html`<span>${t('cond_' + l.condition)}</span>` : ''}${l.negotiable ? html`<span>💬 ${t('negotiable')}</span>` : ''}
+          ${l.exchange ? html`<span>🔄 ${t('exchange')}</span>` : ''}${l.delivery ? html`<span>🚚 ${t('delivery')}</span>` : ''}</div>
+      </div>
+      <div class="bb-actions">
     <div class="seller"><div class="avatar">${(l.seller_name || '?')[0].toUpperCase()}</div>
       <div><b>${l.seller_name || t('seller')}</b> <span class="verified">✓ ${t('verified')}</span>${l.seller_reviews >= 3 && l.seller_rating >= 4.5 ? html` <span class="trusted">🏅 ${t('trusted')}</span>` : ''}${l.seller_reviews ? html`<div class="rating"><button type="button" class="linkbtn" id="seerev">★ ${String(l.seller_rating).replace('.', ',')} · ${l.seller_reviews} ${t('reviewsWord')}</button></div>` : ''}<div class="mut">${t('memberSince')} ${fmtDate(l.seller_since)}${l.seller_count > 1 ? ` · ${l.seller_count} ${t('listingsWord')}` : ''}</div></div></div>
     ${l.is_mine ? html`
@@ -605,7 +629,12 @@ route(/^\/annonce\/(\d+)/, async (app, m) => {
       <div class="sharebar"><span>${t('shareOn')}</span><button type="button" class="sb wa" data-act="shareWa">WhatsApp</button><button type="button" class="sb fb" data-act="shareFb">Facebook</button><button type="button" class="sb" data-act="copyLink">🔗 ${t('copyLink')}</button></div>
       <div class="safety">${t('safety')}</div>
       <button class="btn ghost small" style="margin-top:16px" data-act="report">${icon('flag')} ${t('report')}</button>`}
+      </div>
+    </div></aside>
+    <section class="d-more" id="dmore"></section>
   </div>`);
+  const gal = $('#gal');
+  app.querySelectorAll('[data-g]').forEach((b) => b.onclick = () => { gal.scrollTo({ left: gal.clientWidth * Number(b.dataset.g) * (document.dir === 'rtl' ? -1 : 1), behavior: 'smooth' }); app.querySelectorAll('[data-g]').forEach((x) => x.classList.toggle('on', x === b)); });
   app.querySelectorAll('[data-act]').forEach((b) => b.onclick = () => actions[b.dataset.act](l, b).then(() => {
     if (b.dataset.act === 'fav') toast(l.is_fav ? '♥' : '♡');
   }));
@@ -616,8 +645,11 @@ route(/^\/annonce\/(\d+)/, async (app, m) => {
   };
   const bump = $('#bump');
   if (bump) bump.onclick = async () => { try { await api(`/listings/${l.id}/bump`, { method: 'POST' }); toast(t('bumped')); bump.disabled = true; } catch { toast(t('bumpLater')); } };
-  const { listings: sim } = await api(`/listings/${l.id}/similar`);
-  if (sim.length) app.querySelector('.detail').insertAdjacentHTML('beforeend', html`<h2>${t('similar')}</h2><div class="grid">${sim.map((x) => cardTpl(x))}</div>`.s);
+  const { listings: sim, more } = await api(`/listings/${l.id}/similar`);
+  const few = sim.length < 5;
+  const first = few ? [...sim, ...(more || [])].slice(0, 10) : sim;
+  mount($('#dmore'), html`${first.length ? html`<h2>${few && !sim.length ? t('mayLike') : t('similar')}</h2><div class="grid">${first.map((x) => cardTpl(x))}</div>` : ''}
+    ${!few && more?.length ? html`<h2>${t('mayLike')}</h2><div class="grid">${more.map((x) => cardTpl(x))}</div>` : ''}`);
 });
 
 // ---------- Connexion ----------
