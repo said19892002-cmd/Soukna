@@ -453,11 +453,11 @@ route(/^\/annonce\/(\d+)/, async (app, m) => {
 // ---------- Connexion ----------
 route(/^\/login$/, async (app, _m, params) => {
   const next = params.get('next') || '/';
-  let mode = localStorage.loginMode || 'email', phone = '', email = '', country = localStorage.cc || '216';
+  let mode = state.meta.smsLogin ? (localStorage.loginMode || 'email') : 'email', phone = '', email = '', country = localStorage.cc || '216';
   const body = () => (mode === 'email' ? { email } : { phone, country });
   const step1 = () => {
     mount(app, html`<div class="page"><h1>${t('loginTitle')}</h1><p class="mut">${t('loginIntroEmail')}</p>
-      <div class="seg" role="tablist"><button type="button" data-mode="email" class="${mode === 'email' ? 'on' : ''}">✉️ ${t('email')}</button><button type="button" data-mode="phone" class="${mode === 'phone' ? 'on' : ''}">📱 SMS</button></div>
+      ${state.meta.smsLogin ? html`<div class="seg" role="tablist"><button type="button" data-mode="email" class="${mode === 'email' ? 'on' : ''}">✉️ ${t('email')}</button><button type="button" data-mode="phone" class="${mode === 'phone' ? 'on' : ''}">📱 SMS</button></div>` : ''}
       <form id="f1">${mode === 'email' ? html`<label for="em">${t('email')}</label>
         <input id="em" type="email" inputmode="email" autocomplete="email" maxlength="254" placeholder="nom@exemple.com" dir="ltr" required value="${email}">`
       : html`<label for="ph">${t('phone')}</label>

@@ -21,7 +21,9 @@ const str = (v, max) => String(v ?? '').trim().slice(0, max);
 const bad = (res, error) => res.status(400).json({ error });
 
 // ---------- Infos générales ----------
-api.get('/meta', (_req, res) => res.json({ categories: CATEGORIES, governorates: GOVERNORATES, demoCodes: process.env.DEMO_SHOW_CODE === 'true' }));
+api.get('/meta', (_req, res) => res.json({ categories: CATEGORIES, governorates: GOVERNORATES, demoCodes: process.env.DEMO_SHOW_CODE === 'true', smsLogin: smsOn() }));
+// Connexion par SMS désactivée tant que LOGIN_SMS n'est pas à true (bêta : e-mail seulement, gratuit).
+const smsOn = () => process.env.LOGIN_SMS === 'true' || process.env.NODE_ENV === 'test';
 
 // ---------- Connexion par SMS ----------
 // Identifiant de connexion : une adresse e-mail (gratuit) ou un numéro de téléphone (SMS).
@@ -30,8 +32,9 @@ function loginId(b) {
   const p = normalizePhone(b.phone, b.country); return p ? { kind: 'phone', id: p } : null;
 }
 api.post('/auth/request-code', limiter(5, 15), wrap(async (req, res) => {
+  if (req.body.email === undefined && !smsOn()) return bad(res, 'sms_disabled');
   const li = loginId(req.body);
-  if (!li) return bad(res, li === null && req.body.email !== undefined ? 'bad_email' : 'bad_phone');
+  if (!li) return bad(res, req.body.email !== undefined ? 'bad_email' : 'bad_phone');
   const recent = await one(`SELECT count(*)::int n FROM otp_codes WHERE phone=$1 AND created_at>now()-interval '1 hour'`, [li.id]);
   if (recent.n >= 5) return res.status(429).json({ error: 'too_many' });
   const code = String(crypto.randomInt(0, 1e6)).padStart(6, '0');
