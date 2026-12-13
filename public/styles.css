@@ -204,3 +204,8 @@ textarea { min-height: 120px; resize: vertical; }
 .btn.wa { background: #25D366; color: #06270F; }
 .btn.wa svg { width: 22px; height: 22px; }
 .feed-top .logo svg { width: 24px; height: 24px; }
+.cats span { position: relative; overflow: hidden; }
+.cats a.ph span { width: 68px; height: 68px; border-radius: 18px; border: 2px solid var(--line); }
+.cats span img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cats span em { position: absolute; bottom: 3px; inset-inline-end: 3px; font-style: normal; font-size: 10px; font-weight: 800; background: var(--red); color: #fff; border-radius: 6px; padding: 1px 4px; }
+.cats a:first-child.ph span { border-color: var(--red); }

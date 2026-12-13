@@ -289,6 +289,36 @@ api.get('/feed/new-count', wrap(async (req, res) => {
   res.json({ count: r.n });
 }));
 
+// Catégories de l'accueil : une vraie photo d'annonce tendance par catégorie,
+// triées selon les goûts de l'utilisateur (s'il a la personnalisation) puis selon l'activité du moment.
+api.get('/categories', wrap(async (req, res) => {
+  const uid = req.user?.personalize ? req.user.id : 0;
+  const rows = await many(`
+    WITH stats AS (
+      SELECT category, count(*)::int AS total,
+        count(*) FILTER (WHERE created_at > now() - interval '7 days')::int AS fresh,
+        COALESCE(sum(views) FILTER (WHERE bumped_at > now() - interval '14 days'), 0)::int AS heat
+      FROM listings WHERE status='active' GROUP BY category),
+    top AS (
+      SELECT DISTINCT ON (l.category) l.category, p.id AS photo
+      FROM listings l JOIN photos p ON p.listing_id=l.id AND p.position=0
+      WHERE l.status='active'
+      ORDER BY l.category, (l.views + 20 * (l.bumped_at > now() - interval '3 days')::int) DESC, l.bumped_at DESC),
+    mine AS (
+      SELECT category, count(*)::int AS w FROM interest_events
+      WHERE user_id=$1 AND created_at > now() - interval '90 days' AND category IS NOT NULL GROUP BY category)
+    SELECT s.category, s.total, s.fresh, t.photo, COALESCE(m.w, 0) AS mine, s.heat
+    FROM stats s LEFT JOIN top t USING (category) LEFT JOIN mine m USING (category)`, [uid]);
+  const by = Object.fromEntries(rows.map((r) => [r.category, r]));
+  const list = CATEGORIES.map((c, i) => {
+    const r = by[c.id] || {};
+    return { id: c.id, photo: r.photo || null, total: r.total || 0, fresh: r.fresh || 0,
+      score: (r.mine || 0) * 100 + (r.heat || 0) + (r.fresh || 0) * 5 - i * 0.01 };
+  }).sort((a, b) => b.score - a.score);
+  list.forEach((x) => delete x.score);
+  res.set('Cache-Control', 'private, max-age=60').json({ categories: list });
+}));
+
 // ---------- Abonnements aux vendeurs ----------
 api.put('/follow/:id', requireUser, wrap(async (req, res) => {
   const id = Number(req.params.id);

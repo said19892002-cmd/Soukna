@@ -108,6 +108,14 @@ test('infos tunisiennes, WhatsApp sur accord du vendeur, alertes', async () => {
   await seller('/listings/' + r.data.id, { method: 'DELETE' });
 });
 
+test('catégories de l\'accueil : photo réelle et tri selon les goûts', async () => {
+  const r = await buyer('/categories');
+  assert.equal(r.data.categories.length, 8);
+  const veh = r.data.categories.find((c) => c.id === 'vehicles');
+  assert.ok(veh.photo, 'une vraie photo pour la catégorie véhicules');
+  assert.equal(r.data.categories[0].id, 'vehicles', 'le buyer a regardé des véhicules : catégorie en premier');
+});
+
 test('on ne peut pas modifier l\'annonce d\'un autre', async () => {
   const r = await buyer('/listings/' + listingId, { method: 'PATCH', body: { title: 'Piraté' } });
   assert.equal(r.status, 404);
