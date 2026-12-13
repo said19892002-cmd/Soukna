@@ -1,0 +1,20 @@
+# Sauvegarde quotidienne de la base Neon (gardée 14 jours dans GitHub, onglet Actions → Sauvegarde).
+name: Sauvegarde base
+on:
+  schedule: [{ cron: '30 2 * * *' }]
+  workflow_dispatch:
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Dump
+        env: { DB: '${{ secrets.NEON_DATABASE_URL }}' }
+        run: |
+          if [ -z "$DB" ]; then echo "Secret NEON_DATABASE_URL pas encore ajouté : rien à faire"; exit 0; fi
+          docker run --rm -e DB postgres:17 sh -c 'pg_dump "$DB" --no-owner --no-privileges -Fc' > soukna-$(date +%F).dump
+          ls -lh soukna-*.dump
+          test -s soukna-*.dump
+      - uses: actions/upload-artifact@v4
+        if: ${{ hashFiles('soukna-*.dump') != '' }}
+        with: { name: 'soukna-base', path: 'soukna-*.dump', retention-days: 14 }

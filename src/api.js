@@ -13,6 +13,7 @@ import { processPhoto } from './images.js';
 import sharp from 'sharp';
 import { notifyUser, pushKey } from './push.js';
 import { parseQuery, replyFor, detectLang, LEARNED_SYN } from './assistant.js';
+import { r2On, putPhoto, getPhoto } from './storage.js';
 import { guessIntent, logMiss, loadLearned, TEACHABLE } from './rjab-learn.js';
 import { smallTalk, hello, flavor } from './rjab-voice.js';
 import { normalizePhone, hashCode, createSession, destroySession, requireUser, requireAdmin } from './auth.js';
@@ -115,10 +116,25 @@ api.delete('/me', requireUser, wrap(async (req, res) => {
 }));
 
 // ---------- Photos ----------
+// Petit cache mémoire des photos R2 les plus vues (vignettes surtout), pour répondre vite.
+const PHOTO_CACHE = new Map(); let photoCacheBytes = 0;
+async function cachedPhoto(key) {
+  if (PHOTO_CACHE.has(key)) { const b = PHOTO_CACHE.get(key); PHOTO_CACHE.delete(key); PHOTO_CACHE.set(key, b); return b; }
+  const b = await getPhoto(key);
+  PHOTO_CACHE.set(key, b); photoCacheBytes += b.length;
+  for (const [k, v] of PHOTO_CACHE) { if (photoCacheBytes <= 40e6) break; PHOTO_CACHE.delete(k); photoCacheBytes -= v.length; }
+  return b;
+}
 api.post('/photos', requireUser, limiter(60, 15), upload.single('photo'), wrap(async (req, res) => {
   if (!req.file) return bad(res, 'no_file');
   let out;
   try { out = await processPhoto(req.file.buffer); } catch { return bad(res, 'bad_image'); }
+  if (r2On()) { // en ligne : photos sur Cloudflare R2, la base reste légère
+    const key = `p/${crypto.randomUUID()}`;
+    await Promise.all([putPhoto(key + '/full.webp', out.full), putPhoto(key + '/thumb.webp', out.thumb)]);
+    const p = await one('INSERT INTO photos(user_id, storage_key) VALUES ($1,$2) RETURNING id', [req.user.id, key]);
+    return res.json({ id: p.id });
+  }
   const p = await one('INSERT INTO photos(user_id, full_data, thumb_data) VALUES ($1,$2,$3) RETURNING id', [req.user.id, out.full, out.thumb]);
   res.json({ id: p.id });
 }));
@@ -126,8 +142,9 @@ api.post('/photos', requireUser, limiter(60, 15), upload.single('photo'), wrap(a
 api.get('/photos/:id/:size', wrap(async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isSafeInteger(id)) return res.sendStatus(404);
-  const col = req.params.size === 'thumb' ? 'thumb_data' : 'full_data';
-  const p = await one(`SELECT ${col} AS data FROM photos WHERE id=$1`, [id]);
+  const thumb = req.params.size === 'thumb';
+  const p = await one(`SELECT ${thumb ? 'thumb_data' : 'full_data'} AS data, storage_key FROM photos WHERE id=$1`, [id]);
+  if (p && !p.data && p.storage_key) p.data = await cachedPhoto(`${p.storage_key}/${thumb ? 'thumb' : 'full'}.webp`).catch(() => null);
   if (!p?.data) return res.sendStatus(404);
   res.set('Cache-Control', 'public, max-age=31536000, immutable');
   // Format « og » : JPEG 1200×630 pour les aperçus WhatsApp / Facebook.
