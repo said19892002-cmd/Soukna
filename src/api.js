@@ -5,6 +5,7 @@ import { rateLimit } from 'express-rate-limit';
 import { q, one, many } from './db.js';
 import { CATEGORIES, GOVERNORATES, isCategory, isGovernorate } from './catalog.js';
 import { expandQuery } from './search.js';
+import { SUBCATEGORIES, subOf, subList, cleanAttrs, attrFilters, pickFilters, matchFilters } from './taxonomy.js';
 import { sendSms } from './sms.js';
 import { sendMail, normalizeEmail } from './mail.js';
 import { processPhoto } from './images.js';
@@ -22,7 +23,7 @@ const str = (v, max) => String(v ?? '').trim().slice(0, max);
 const bad = (res, error) => res.status(400).json({ error });
 
 // ---------- Infos générales ----------
-api.get('/meta', (_req, res) => res.json({ categories: CATEGORIES, governorates: GOVERNORATES, demoCodes: process.env.DEMO_SHOW_CODE === 'true', smsLogin: smsOn() }));
+api.get('/meta', (_req, res) => res.json({ categories: CATEGORIES, subcategories: SUBCATEGORIES, governorates: GOVERNORATES, demoCodes: process.env.DEMO_SHOW_CODE === 'true', smsLogin: smsOn() }));
 // Connexion par SMS désactivée tant que LOGIN_SMS n'est pas à true (bêta : e-mail seulement, gratuit).
 const smsOn = () => process.env.LOGIN_SMS === 'true' || process.env.NODE_ENV === 'test';
 
@@ -133,7 +134,7 @@ api.get('/photos/:id/:size', wrap(async (req, res) => {
 }));
 
 // ---------- Annonces ----------
-const LISTING_COLS = `l.id, l.title, l.description, l.price, l.category, l.governorate, l.city, l.status,
+const LISTING_COLS = `l.id, l.title, l.description, l.price, l.category, l.subcategory, l.attrs, l.governorate, l.city, l.status,
   l.negotiable, l.exchange, l.delivery, l.condition, u.whatsapp AS seller_whatsapp,
   l.created_at, l.user_id, l.user_id AS seller_id, u.display_name AS seller_name, u.created_at AS seller_since,
   (SELECT count(*)::int FROM listings x WHERE x.user_id=l.user_id AND x.status='active') AS seller_count,
@@ -149,7 +150,11 @@ function validListing(b) {
   if (!isGovernorate(b.governorate)) return { error: 'bad_governorate' };
   if (price !== null && (!Number.isInteger(price) || price < 0 || price > 50_000_000)) return { error: 'bad_price' };
   const condition = ['new', 'likenew', 'good', 'repair'].includes(b.condition) ? b.condition : null;
-  return { title, description, city, price, category: b.category, governorate: b.governorate, condition,
+  const subcategory = subOf(b.category, b.subcategory) ? b.subcategory : null;
+  const attrs = subcategory ? cleanAttrs(b.category, subcategory, b.attrs) : {};
+  const miss = (subOf(b.category, subcategory)?.fields || []).find((f) => f.required && attrs[f.id] == null);
+  if (miss) return { error: 'missing_' + miss.id };
+  return { title, description, city, price, category: b.category, subcategory, attrs, governorate: b.governorate, condition,
     negotiable: b.negotiable === true, exchange: b.exchange === true, delivery: b.delivery === true };
 }
 
@@ -166,9 +171,9 @@ api.post('/listings', requireUser, limiter(20, 60), wrap(async (req, res) => {
   const v = validListing(req.body);
   if (v.error) return bad(res, v.error);
   if (!Array.isArray(req.body.photos) || req.body.photos.length === 0) return bad(res, 'photo_needed');
-  const l = await one(`INSERT INTO listings(user_id,title,description,price,category,governorate,city,condition,negotiable,exchange,delivery)
-    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
-    [req.user.id, v.title, v.description, v.price, v.category, v.governorate, v.city, v.condition, v.negotiable, v.exchange, v.delivery]);
+  const l = await one(`INSERT INTO listings(user_id,title,description,price,category,governorate,city,condition,negotiable,exchange,delivery,subcategory,attrs)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`,
+    [req.user.id, v.title, v.description, v.price, v.category, v.governorate, v.city, v.condition, v.negotiable, v.exchange, v.delivery, v.subcategory, JSON.stringify(v.attrs)]);
   await attachPhotos(req.user.id, l.id, req.body.photos);
   matchSavedSearches({ id: l.id, userId: req.user.id, ...v }).catch(() => {});
   // Prévenir (gentiment) les abonnés du vendeur.
@@ -189,8 +194,8 @@ api.patch('/listings/:id', requireUser, wrap(async (req, res) => {
   }
   const v = validListing({ ...l, ...req.body });
   if (v.error) return bad(res, v.error);
-  await q(`UPDATE listings SET title=$2,description=$3,price=$4,category=$5,governorate=$6,city=$7,condition=$8,negotiable=$9,exchange=$10,delivery=$11 WHERE id=$1`,
-    [l.id, v.title, v.description, v.price, v.category, v.governorate, v.city, v.condition, v.negotiable, v.exchange, v.delivery]);
+  await q(`UPDATE listings SET title=$2,description=$3,price=$4,category=$5,governorate=$6,city=$7,condition=$8,negotiable=$9,exchange=$10,delivery=$11,subcategory=$12,attrs=$13 WHERE id=$1`,
+    [l.id, v.title, v.description, v.price, v.category, v.governorate, v.city, v.condition, v.negotiable, v.exchange, v.delivery, v.subcategory, JSON.stringify(v.attrs)]);
   if (req.body.photos) await attachPhotos(req.user.id, l.id, req.body.photos);
   res.json({ ok: true });
 }));
@@ -247,6 +252,11 @@ async function searchListings(query, user) {
   const params = [];
   const add = (v) => { params.push(v); return '$' + params.length; };
   if (isCategory(req.query.category)) where.push(`l.category=${add(req.query.category)}`);
+  if (isCategory(req.query.category) && subList(req.query.category, req.query.sub).length) {
+    // Les anciennes annonces sans sous-catégorie restent visibles (tant qu'aucun filtre de caractéristique n'est demandé).
+    where.push(`(l.subcategory = ANY(${add(subList(req.query.category, req.query.sub))}) OR l.subcategory IS NULL)`);
+    where.push(...attrFilters(req.query.category, req.query.sub, req.query, add));
+  }
   if (isGovernorate(req.query.governorate)) where.push(`l.governorate=${add(req.query.governorate)}`);
   if (req.query.delivery === '1') where.push('l.delivery');
   if (req.query.exchange === '1') where.push('l.exchange');
@@ -379,6 +389,23 @@ const GREET_W = new Set(('salut slt salam salem slm salamou salemou bonjour bjr 
   'سلام السلام اهلا أهلا عسلامة مرحبا صباح مساء الخير النور يا رجب عم').split(' '));
 const isGreet = (s) => { const w = s.replace(/[!.?,;:]+/g, ' ').trim().split(/\s+/).map((x) => x.replace(/(.)\1+/g, '$1')); return w.length <= 5 && w.every((x) => GREET_W.has(x) || GREET_W.has(x.replace(/(.)\1+/g, '$1'))) && !w.every((x) => /^(ya|rjab|rajab|3am|sidi)$/.test(x)); };
 const catLabel = (id, ar) => { const c = CATEGORIES.find((x) => x.id === id); return c ? (ar ? c.ar : c.fr) : ''; };
+const subLabel = (cat, sub, ar) => String(sub).split(',').map((x) => subOf(cat, x)?.[ar ? 'ar' : 'fr']).filter(Boolean).join(' / ');
+// « Diesel », « 2015 et + », « ≤ 150 000 km » : les caractéristiques comprises par Rjab, pour qu'il les répète.
+function attrLabels(f, ar) {
+  if (!f.category || !f.sub) return [];
+  const out = [];
+  for (const x of String(f.sub).split(',').flatMap((s) => subOf(f.category, s)?.fields || [])) {
+    const a = f.attrs || {};
+    if (x.type === 'select' && a[x.id]) out.push(x.options.find((o) => o.id === a[x.id])?.[ar ? 'ar' : 'fr']);
+    if (x.type === 'multi' && a[x.id]) out.push(String(a[x.id]).split(',').map((v) => x.options.find((o) => o.id === v)?.[ar ? 'ar' : 'fr']).join(', '));
+    if (x.type === 'number') {
+      const u = x.unit ? ' ' + x.unit : '';
+      if (a[x.id + '_min'] != null && a[x.id + '_min'] === a[x.id + '_max']) out.push(a[x.id + '_min'] + u);
+      else { if (a[x.id + '_min'] != null) out.push(x.id === 'year' ? `${a.year_min}+` : `≥ ${a[x.id + '_min']}${u}`); if (a[x.id + '_max'] != null) out.push(x.id === 'year' ? `≤ ${a.year_max}` : `≤ ${Number(a[x.id + '_max']).toLocaleString('fr-FR')}${u}`); }
+    }
+  }
+  return [...new Set(out.filter(Boolean))];
+}
 const govLabel = (id, ar) => { const g = GOVERNORATES.find((x) => x.id === id); return g ? (ar ? g.ar : g.fr) : ''; };
 const median = (a) => { const s = [...a].sort((x, y) => x - y); const m = s.length >> 1; return s.length % 2 ? s[m] : Math.round((s[m - 1] + s[m]) / 2); };
 const fmt = (n) => Math.round(n).toLocaleString('fr-FR').replace(/ /g, ' ') + ' DT';
@@ -398,8 +425,8 @@ async function priceStats(f) {
   return prices.length ? { n: prices.length, med: median(prices), min: Math.min(...prices), max: Math.max(...prices) } : null;
 }
 function toQuery(f) {
-  return new URLSearchParams(Object.entries({ q: f.q, category: f.category, governorate: f.governorate, min: f.min, max: f.max,
-    delivery: f.delivery ? '1' : '', exchange: f.exchange ? '1' : '' }).filter(([, v]) => v)).toString();
+  return new URLSearchParams(Object.entries({ q: f.q, category: f.category, sub: f.category && f.sub, ...(f.category && f.sub ? f.attrs || {} : {}), governorate: f.governorate, min: f.min, max: f.max,
+    delivery: f.delivery ? '1' : '', exchange: f.exchange ? '1' : '' }).filter(([, v]) => v != null && v !== '' && v !== false)).toString();
 }
 
 // « Parle-moi en français », « bil tounsi », « in English »… : Rjab change de langue et s'en souvient.
@@ -458,17 +485,33 @@ async function rjabInner(text, uiLang, user, pref, ctx) {
     if (!uid) return needLogin;
     const n = await one('SELECT count(*)::int n FROM saved_searches WHERE user_id=$1', [uid]);
     if (n.n >= 20) return { reply: T('Tu as déjà 20 alertes, supprime-en une dans ton profil 🙏', 'عندك 20 تنبيه، فسخ واحد من حسابك 🙏', 'You already have 20 alerts, delete one from your profile 🙏', '3andek deja 20 alerte, fassa5 wa7da men compte mte3ek 🙏'), listings: [], links: [{ href: '/me', label: T('Mes alertes', 'التنبيهات', 'My alerts', 'Alertes mte3i') }] };
-    await q('INSERT INTO saved_searches(user_id, q, category, governorate, min_price, max_price) VALUES ($1,$2,$3,$4,$5,$6)', [uid, f.q.slice(0, 100), f.category, f.governorate, f.min, f.max]);
-    const what = [f.q && '« ' + f.q + ' »', catLabel(f.category, ar), govLabel(f.governorate, ar), f.max && '≤ ' + fmt(f.max), f.min && '≥ ' + fmt(f.min)].filter(Boolean).join(' · ');
+    const sub = f.category && f.sub ? f.sub : null;
+    await q('INSERT INTO saved_searches(user_id, q, category, governorate, min_price, max_price, subcategory, filters) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
+      [uid, f.q.slice(0, 100), f.category, f.governorate, f.min, f.max, sub, JSON.stringify(sub ? pickFilters(f.category, sub, f.attrs || {}) : {})]);
+    const what = [f.q && '« ' + f.q + ' »', f.sub ? subLabel(f.category, f.sub, ar) : catLabel(f.category, ar), ...attrLabels(f, ar), govLabel(f.governorate, ar), f.max && '≤ ' + fmt(f.max), f.min && '≥ ' + fmt(f.min)].filter(Boolean).join(' · ');
     return { reply: T(`C'est noté 🔔 Je surveille : ${what}. Je te préviens dès qu'une annonce arrive !`, `تسجّل 🔔 نراقبلك: ${what}. نعلمك أول ما يجي إعلان!`, `Done 🔔 I'm watching: ${what}. I'll let you know as soon as a listing shows up!`, `Tsajjel 🔔 Nraqbelek : ${what}. Nkhabrek awel ma yji i3lan, rani mafay9 !`), listings: [], links: [{ href: '/me', label: T('Mes alertes', 'التنبيهات', 'My alerts', 'Alertes mte3i') }], alertCreated: true };
   }
 
   if (intent === 'title') {
     const f = parseQuery(String(text).replace(/(?<![\p{L}\d])(titre|title|nom|annonce|r[ée]dige[rz]?|[ée]cris|description|d[ée]cris|ktebli|اكتبلي|عنوان|write|my|a|the|for|pour|mon|ma|de|du|l|aide[- ]moi|help me|with|3onwen)(?![\p{L}\d])/giu, ' '));
-    if (!f.q) return { reply: T('Dis-moi ce que tu vends avec les détails, ex : « titre pour iPhone 13 128 Go noir ».', 'قلّي شنوة تبيع بالتفاصيل، مثلا «عنوان لايفون 13 128 جيغا كحل».', 'Tell me what you\'re selling with details, e.g. "title for iPhone 13 128GB black".', '9olli chnowa tbi3 bel tafasil, mathalan « titre l iPhone 13 128 Go k7al ».'), listings: [], links: [] };
+    // Caractéristiques comprises (« diesel », « 2016 », « 128 go ») : elles vont dans le titre et pré-remplissent le formulaire.
+    const sub1 = f.category && f.sub ? f.sub.split(',')[0] : null;
+    const exact = {};
+    for (const [k, v] of Object.entries(f.attrs || {})) { const b = k.replace(/_(min|max)$/, ''); if (exact[b] == null) exact[b] = v; }
+    const specWords = [];
+    for (const x of subOf(f.category, sub1)?.fields || []) {
+      const v = exact[x.id]; if (v == null) continue;
+      if (['fuel', 'gearbox', 'cpu', 'platform'].includes(x.id)) specWords.push(x.options.find((o) => o.id === v)?.fr);
+      else if (x.id === 'storage') specWords.push(x.options.find((o) => o.id === v)?.fr);
+      else if (x.id === 'ram') specWords.push(x.options.find((o) => o.id === v)?.fr + ' RAM');
+      else if (x.id === 'rooms') specWords.push('S+' + v);
+      else if (x.id === 'year') specWords.push(String(v));
+      else if (x.id === 'km') specWords.push(Number(v).toLocaleString('fr-FR').replace(/\s/g, ' ') + ' km');
+    }
+    if (!f.q && !specWords.length) return { reply: T('Dis-moi ce que tu vends avec les détails, ex : « titre pour iPhone 13 128 Go noir ».', 'قلّي شنوة تبيع بالتفاصيل، مثلا «عنوان لايفون 13 128 جيغا كحل».', 'Tell me what you\'re selling with details, e.g. "title for iPhone 13 128GB black".', '9olli chnowa tbi3 bel tafasil, mathalan « titre l iPhone 13 128 Go k7al ».'), listings: [], links: [] };
     const BRAND = { iphone: 'iPhone', ipad: 'iPad', ps5: 'PS5', ps4: 'PS4', bmw: 'BMW', tv: 'TV', go: 'Go', gb: 'Go', to: 'To', pc: 'PC' };
-    const words = f.q.split(' ').map((w) => BRAND[w] || (/^\d/.test(w) ? w : w[0].toUpperCase() + w.slice(1)));
-    const base = words.join(' ').replace(/\s+/g, ' ').trim();
+    const words = (f.q ? f.q.split(' ') : []).map((w) => BRAND[w] || (/^\d/.test(w) ? w : w[0].toUpperCase() + w.slice(1)));
+    const base = [...words, ...specWords.filter((w) => w && !words.join(' ').toLowerCase().includes(String(w).toLowerCase()))].join(' ').replace(/\s+/g, ' ').trim();
     const extra = { phones: T('très bon état', 'حالة ممتازة', 'excellent condition'), vehicles: T('première main', 'يد أولى', 'first owner'), realestate: T('bien situé', 'بلاصة باهية', 'great location'), home: T('comme neuf', 'كيف الجديد', 'like new') }[f.category] || T('bon état', 'حالة باهية', 'good condition');
     const title = `${base}, ${extra}`.slice(0, 80);
     const st = await priceStats(f);
@@ -476,7 +519,8 @@ async function rjabInner(text, uiLang, user, pref, ctx) {
       'في الوصف قول: الحالة، قدّاش عندو، شنوة معاه (كرطونة، فاتورة، أكسسوارات)، علاش تبيع، ووين تنجم الناس تشوفو.',
       'In the description, mention: real condition, age, what\'s included (box, receipt, accessories), why you\'re selling, and where it can be seen.', 'Fel description 9oul : el 7ala el 7a9i9iya, 9addech 3andou, chnowa m3ah (carton, facture, accessoires), 3lech tbi3, w win tnajem ennes tchoufou.');
     const price = st ? T(` Prix conseillé : autour de ${fmt(st.med * 0.95)}.`, ` السوم المقترح: حوالي ${fmt(st.med * 0.95)}.`, ` Suggested price: around ${fmt(st.med * 0.95)}.`, ` Soum n9tara7houlek : 7awel ${fmt(st.med * 0.95)}.`) : '';
-    const qs = new URLSearchParams({ title, ...(f.category ? { category: f.category } : {}), ...(st ? { price: String(Math.round(st.med * 0.95)) } : {}) }).toString();
+    const prefill = sub1 ? Object.fromEntries(Object.entries(cleanAttrs(f.category, sub1, { ...exact, features: exact.features ? String(exact.features).split(',') : undefined })).map(([k, v]) => ['a.' + k, Array.isArray(v) ? v.join(',') : String(v)])) : {};
+    const qs = new URLSearchParams({ title, ...(f.category ? { category: f.category } : {}), ...(sub1 ? { sub: sub1 } : {}), ...prefill, ...(st ? { price: String(Math.round(st.med * 0.95)) } : {}) }).toString();
     return { reply: T(`Je te propose ce titre : « ${title} ». `, `نقترحلك العنوان هذا: «${title}». `, `Here's a title for you: "${title}". `, `N9tara7lek el 3onwen hedha : « ${title} ». `) + desc + price, listings: [], links: [{ href: '/sell?' + qs, label: T('Publier avec ce titre', 'نحط إعلان بالعنوان هذا', 'Post with this title', 'Na7ot i3lan bel 3onwen hedha') }] };
   }
 
@@ -563,6 +607,11 @@ async function rjabInner(text, uiLang, user, pref, ctx) {
     const alt = await searchListings(Object.fromEntries(new URLSearchParams(toQuery(g))), user);
     if (alt.length) { f.q = g.q; query = toQuery(f); listings = alt; reply = replyFor(f, lang, alt.length); }
   }
+  if (!listings.length && f.attrs && Object.keys(f.attrs).length) { // trop précis (année, km…) : on garde la sous-catégorie, on lâche les détails
+    const g = { ...f, attrs: {} };
+    const alt = await searchListings(Object.fromEntries(new URLSearchParams(toQuery(g))), user);
+    if (alt.length) { reply = T(`Rien avec exactement ces caractéristiques, mais voilà ${alt.length} annonce${alt.length > 1 ? 's' : ''} proche${alt.length > 1 ? 's' : ''} 👇 Dis « crée une alerte » et je surveille pour toi !`, `ما لقيتش بالمواصفات هاذي بالضبط، أما هاذم ${alt.length} قراب 👇 قول «اعمل تنبيه» ونراقبلك!`, `Nothing with those exact specs, but here are ${alt.length} close ones 👇 Say "create an alert" and I'll watch for you!`, `Ma l9itech b el caractéristiques hedhom bel dhabt, ama hedhom ${alt.length} 9rab 👇 9oul « a3mel alerte » w nraqbelek !`); listings = alt; query = toQuery(g); }
+  }
   if (!listings.length && (f.governorate || f.max || f.min)) {
     const g = { ...f, governorate: null, min: null, max: null };
     const alt = await searchListings(Object.fromEntries(new URLSearchParams(toQuery(g))), user);
@@ -623,9 +672,10 @@ api.post('/alerts', requireUser, wrap(async (req, res) => {
   const b = req.body;
   const n = await one('SELECT count(*)::int n FROM saved_searches WHERE user_id=$1', [req.user.id]);
   if (n.n >= 20) return bad(res, 'too_many');
-  const a = await one(`INSERT INTO saved_searches(user_id, q, category, governorate, min_price, max_price) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
-    [req.user.id, str(b.q, 100), isCategory(b.category) ? b.category : null, isGovernorate(b.governorate) ? b.governorate : null,
-      Number(b.min) > 0 ? Math.round(Number(b.min)) : null, Number(b.max) > 0 ? Math.round(Number(b.max)) : null]);
+  const cat = isCategory(b.category) ? b.category : null, sub = cat && subList(cat, b.sub).length ? subList(cat, b.sub).join(',') : null;
+  const a = await one(`INSERT INTO saved_searches(user_id, q, category, governorate, min_price, max_price, subcategory, filters) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
+    [req.user.id, str(b.q, 100), cat, isGovernorate(b.governorate) ? b.governorate : null,
+      Number(b.min) > 0 ? Math.round(Number(b.min)) : null, Number(b.max) > 0 ? Math.round(Number(b.max)) : null, sub, JSON.stringify(sub ? pickFilters(cat, sub, b) : {})]);
   res.json({ alert: a });
 }));
 api.delete('/alerts/:id', requireUser, wrap(async (req, res) => {
@@ -643,6 +693,7 @@ async function matchSavedSearches(l) {
   for (const a of rows) {
     if (notified.has(a.user_id)) continue;
     if (!expandQuery(a.q).every((group) => group.some((w) => text.includes(w)))) continue;
+    if (a.subcategory && (!a.subcategory.split(',').includes(l.subcategory) || !matchFilters(l.category, a.subcategory, a.filters || {}, l.attrs || {}))) continue;
     notified.add(a.user_id);
     notifyUser(a.user_id, { title: `Nouvelle annonce pour « ${a.q || 'ta recherche'} »`, body: `${l.title}${l.price != null ? ' · ' + l.price + ' DT' : ''}`, url: `/annonce/${l.id}`, tag: `alert-${a.id}` }).catch(() => {});
   }

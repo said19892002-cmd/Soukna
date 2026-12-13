@@ -151,3 +151,11 @@ CREATE INDEX IF NOT EXISTS saved_searches_user_idx ON saved_searches(user_id);
 ALTER TABLE users ADD COLUMN IF NOT EXISTS email TEXT;
 CREATE UNIQUE INDEX IF NOT EXISTS users_email_idx ON users(lower(email));
 ALTER TABLE users ALTER COLUMN phone DROP NOT NULL;
+
+-- Lot 11 : sous-catégories et caractéristiques (marque, année, km, carburant, pièces, RAM…)
+ALTER TABLE listings ADD COLUMN IF NOT EXISTS subcategory TEXT;
+ALTER TABLE listings ADD COLUMN IF NOT EXISTS attrs JSONB NOT NULL DEFAULT '{}'::jsonb;
+CREATE INDEX IF NOT EXISTS listings_sub_idx ON listings(category, subcategory);
+CREATE INDEX IF NOT EXISTS listings_attrs_idx ON listings USING GIN (attrs);
+ALTER TABLE saved_searches ADD COLUMN IF NOT EXISTS subcategory TEXT;
+ALTER TABLE saved_searches ADD COLUMN IF NOT EXISTS filters JSONB NOT NULL DEFAULT '{}'::jsonb;

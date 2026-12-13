@@ -254,3 +254,39 @@ test('examen de Rjab : comprend au moins 95 % des phrases tunisiennes du corpus'
   assert.ok(ok / n >= 0.95, `Rjab : ${ok}/${n}. Ratés : ${ko.join(' | ')}`);
 });
 
+
+test('sous-catégories et caractéristiques : publication, filtres, Rjab', async () => {
+  const seller = client(), buyer = client(); await login(seller, '22000091'); await login(buyer, '22000092');
+  const meta = await anon('/meta');
+  assert.ok(meta.data.subcategories.vehicles.some((s) => s.id === 'cars'), 'les sous-catégories sont envoyées au site');
+  const mk = async (title, sub, attrs, extra = {}) => seller('/listings', { method: 'POST', body: { title, price: 30000, category: 'vehicles', subcategory: sub, attrs, governorate: 'sousse', photos: [await photo(seller)], ...extra } });
+  const a = await mk('Clio 4 dCi', 'cars', { brand: 'renault', fuel: 'diesel', year: 2017, km: 98000, gearbox: 'manual', bidon: 'x', fuel2: 1 });
+  const b = await mk('Polo 7 TSI', 'cars', { brand: 'volkswagen', fuel: 'essence', year: 2012, km: 210000 });
+  assert.equal(a.status, 200);
+  const la = (await anon('/listings/' + a.data.id)).data.listing;
+  assert.equal(la.subcategory, 'cars'); assert.equal(la.attrs.fuel, 'diesel'); assert.equal(la.attrs.year, 2017);
+  assert.equal(la.attrs.bidon, undefined, 'les champs inconnus sont ignorés');
+  // Filtres
+  const ids = async (qs) => (await anon('/listings?' + qs)).data.listings.map((l) => l.id);
+  assert.ok((await ids('category=vehicles&sub=cars&fuel=diesel')).includes(a.data.id));
+  assert.ok(!(await ids('category=vehicles&sub=cars&fuel=diesel')).includes(b.data.id));
+  assert.ok((await ids('category=vehicles&sub=cars&year_min=2015')).includes(a.data.id));
+  assert.ok(!(await ids('category=vehicles&sub=cars&year_min=2015')).includes(b.data.id));
+  assert.ok(!(await ids('category=vehicles&sub=cars&km_max=150000')).includes(b.data.id));
+  assert.ok((await ids('category=vehicles&sub=motos')).every((id) => id !== a.data.id), 'une voiture n\'apparaît pas dans les motos');
+  // Valeurs impossibles refusées, champ obligatoire (vente/location) pour l'immobilier
+  const bad = await mk('Clio', 'cars', { year: 1800, fuel: 'eau' });
+  assert.deepEqual((await anon('/listings/' + bad.data.id)).data.listing.attrs, {});
+  const flat = await seller('/listings', { method: 'POST', body: { title: 'S+2 Ennasr', category: 'realestate', subcategory: 'apartments', attrs: { rooms: '2' }, governorate: 'ariana', photos: [await photo(seller)] } });
+  assert.equal(flat.status, 400);
+  // Rjab comprend les caractéristiques et les transmet à la recherche
+  const r = await anon('/assistant', { method: 'POST', body: { text: 'nheb karhba diesel ba3d 2015 fi sousse' } });
+  assert.equal(r.data.filters.sub, 'cars'); assert.equal(r.data.filters.attrs.fuel, 'diesel'); assert.equal(r.data.filters.attrs.year_min, 2015);
+  assert.match(r.data.query, /fuel=diesel/);
+  assert.ok(r.data.listings.some((l) => l.id === a.data.id) && !r.data.listings.some((l) => l.id === b.data.id));
+  // Alerte avec caractéristiques
+  const al = await buyer('/assistant', { method: 'POST', body: { text: 'nabbahni ki tji karhba diesel' } });
+  assert.ok(al.data.alertCreated);
+  const list = (await buyer('/alerts')).data.alerts;
+  assert.ok(list.some((x) => x.subcategory === 'cars' && x.filters.fuel === 'diesel'));
+});

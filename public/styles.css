@@ -290,3 +290,22 @@ textarea { min-height: 120px; resize: vertical; }
 .btn.ghost, .topbar button { color: var(--txt); }
 .btn.ghost.on { color: var(--red); }
 .topbar svg { width: 26px; height: 26px; display: block; }
+/* Sous-catégories, filtres et caractéristiques (lot 11) */
+.subchips { margin-top: 8px; }
+.subchips button { font-size: 13px; padding: 6px 12px; }
+.chips.wrap { flex-wrap: wrap; }
+.morefilters { margin-top: 10px; background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 4px 14px; }
+.morefilters summary { cursor: pointer; font-weight: 700; padding: 10px 0; display: flex; align-items: center; gap: 8px; list-style: none; }
+.morefilters summary::-webkit-details-marker { display: none; }
+.morefilters summary svg { width: 18px; height: 18px; color: var(--red); }
+.morefilters .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--red); display: inline-block; }
+.fgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; padding-bottom: 12px; }
+.fgrid > div { min-width: 0; }
+.fgrid .span2 { grid-column: 1 / -1; }
+.fgrid label { font-size: 13px; margin: 10px 0 4px; }
+.fgrid select, .fgrid input { padding: 11px 12px; font-size: 15px; }
+.card .ct .attrs { color: var(--txt); font-weight: 600; font-size: 12px; }
+.specs { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; margin: 0 0 8px; }
+.specs div { background: #fff; padding: 10px 12px; }
+.specs dt { font-size: 12px; color: var(--mut); }
+.specs dd { margin: 2px 0 0; font-weight: 700; font-size: 15px; }

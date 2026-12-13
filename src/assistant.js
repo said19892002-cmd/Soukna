@@ -1,8 +1,10 @@
 // Rjab eSamsar : comprend une phrase en darija, arabe ou français et la transforme en recherche.
 // Version sans IA externe (gratuite, instantanée). Une IA générative pourra être branchée plus tard.
 import { GOVERNORATES } from './catalog.js';
+import { SUBCATEGORIES } from './taxonomy.js';
+import { extractAttrs } from './attrs-nlp.js';
 
-const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+export const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
   .replace(/[’'`]/g, ' ').replace(/[^\p{L}\p{N}+\s]/gu, ' ').replace(/\s+/g, ' ').trim();
 
 const CAT_WORDS = {
@@ -12,7 +14,7 @@ const CAT_WORDS = {
   home: ['klimatizeur', 'klimatizor', 'klima', 'tawla', 'tawlet', 'kraser', 'korsi', 'kanape', 'canape', 'farch', 'matelas', 'cuisiniere', 'microonde', 'micro onde', 'plaque', 'aspirateur', 'tapis', 'zarbia', 'rideaux', 'armoire', 'placard', 'commode', 'lampe', 'ventilateur', 'chauffage', 'chauffe', 'vaisselle', 'mixeur', 'cafetiere', 'tabouna', 'kouzina', 'machinet', 'sabboun', 'كوجينة', 'مكينة', 'فرش', 'طاولة', 'كراسي', 'furniture', 'fridge', 'sofa', 'bed', 'washing', 'oven', 'meuble', 'meubles', 'salon', 'صالون', 'frigo', 'thalaja', 'ثلاجة', 'تلاجة', 'clim', 'climatiseur', 'machine', 'lit', 'table', 'chaise', 'cuisine', 'four'],
   fashion: ['sbabet', 'sebbat', 'basket', 'baskets', 'espadrille', 'kabbous', 'chechia', 'chachia', 'kachabia', 'blouza', 'sefsari', 'serwel', 'pantalon', 'jean', 'chemise', 'tricot', 'manteau', 'lunettes', 'bijoux', 'khatem', 'bague', 'collier', 'mdhalla', 'nike', 'adidas', 'ملابس', 'سباط', 'شاشية', 'clothes', 'shoes', 'dress', 'jacket', 'bag', 'watch', 'vetement', 'habits', 'hwayej', '7wayej', 'حوايج', 'robe', 'veste', 'chaussure', 'sabbat', 'صباط', 'sac', 'montre', 'parfum', 'jebba', 'جبة'],
   jobs: ['blombi', 'plombi', 'trisian', 'etrisien', 'menuisier', 'njar', 'dahhan', 'peintre', 'bennay', 'ma3allem', 'chauffeur', 'livreur', 'baby sitter', 'nounou', 'femme de menage', 'demenagement', 'transport', 'reparation', 'tasli7', 'formation', 'stage', 'cours particuliers', 'etude', 'خدمة', 'قراية', 'work', 'plumber', 'electrician', 'cleaning', 'tutor', 'travail', 'emploi', 'job', 'khedma', '5edma', 'خدمة', 'شغل', 'cours', 'prof', 'plombier', 'electricien', 'menage', 'service'],
-  leisure: ['bechklita', 'beskleta', 'bisklet', 'bisklette', 'bicyclette', 'ballon', 'kora', 'kteb', 'ktab', 'kotob', 'roman', 'halteres', 'trottinette', 'tente', 'kitab', 'كتاب', 'كورة', 'بيسكلات', 'bike', 'bicycle', 'guitar', 'book', 'game', 'fishing', 'velo', 'بسكلات', 'sport', 'football', 'guitare', 'livre', 'jeu', 'camping', 'peche'],
+  leisure: ['chiot', 'chien', 'kelb', 'qattous', 'gattous', 'chaton', 'oiseau', 'perroquet', 'canari', 'cheval', 'mouton', '3allouch', 'aquarium', 'كلب', 'قطوس', 'علوش', 'vtt', 'trottinette', 'piano', 'oud', 'darbouka', 'bechklita', 'beskleta', 'bisklet', 'bisklette', 'bicyclette', 'ballon', 'kora', 'kteb', 'ktab', 'kotob', 'roman', 'halteres', 'trottinette', 'tente', 'kitab', 'كتاب', 'كورة', 'بيسكلات', 'bike', 'bicycle', 'guitar', 'book', 'game', 'fishing', 'velo', 'بسكلات', 'sport', 'football', 'guitare', 'livre', 'jeu', 'camping', 'peche'],
 };
 // Expressions de plusieurs mots, prioritaires (« bit nom » = chambre à coucher, pas un logement).
 const BRANDS = new Set(['samsung', 'xiaomi', 'redmi', 'oppo', 'huawei', 'kia', 'peugeot', 'renault', 'bmw', 'mercedes', 'nike', 'adidas', 'toyota', 'hyundai', 'fiat', 'ford', 'opel', 'lg', 'hp', 'dell']);
@@ -26,10 +28,10 @@ GOV_WORDS.nabeul.push('hammamet', 'kelibia'); GOV_WORDS.medenine.push('djerba', 
 GOV_WORDS.benarous.push('ben arous', 'mourouj', 'megrine', 'rades'); GOV_WORDS.monastir.push('mestir');
 
 // Mots génériques : une fois la catégorie trouvée, inutile de les exiger dans le texte de l'annonce.
-const GENERIC = new Set(['car', 'cars', 'phone', 'smartphone', 'house', 'apartment', 'flat', 'rent', 'rental', 'furniture', 'clothes', 'work', 'karhba', 'karehba', 'kar7ba', 'كرهبة', 'سيارة', 'voiture', 'auto', 'telephone', 'tilifoun', 'tel', 'portable', 'تليفون', 'هاتف',
+const GENERIC = new Set(['pc', 'laptop', 'ordinateur', 'ordi', 'ssd', 'hdd', 'villa', 'studio', 'appartement', 'appart', 'scooter', 'smartphone', 'car', 'cars', 'phone', 'smartphone', 'house', 'apartment', 'flat', 'rent', 'rental', 'furniture', 'clothes', 'work', 'karhba', 'karehba', 'kar7ba', 'كرهبة', 'سيارة', 'voiture', 'auto', 'telephone', 'tilifoun', 'tel', 'portable', 'تليفون', 'هاتف',
   'dar', 'دار', 'kra', 'kira', 'كراء', 'location', 'louer', 'maison', 'appartement', 'appart', 'شقة', 'meuble', 'meubles', 'vetement', 'habits', 'hwayej', '7wayej', 'حوايج',
   'travail', 'emploi', 'job', 'khedma', '5edma', 'خدمة', 'شغل', 'sport']);
-const STOP = new Set(('walla wala ou or rkhis rkhisa ghali ghalia mouch moch t3adech t3addech tfoutech yfoutech portes porte nbi3 nebi3 nbe3 tbi3 nbiw mezyena mezyen mizyena zarga nheb n7eb nhab je cherche cherche veux voudrais un une des de du le la les l fi f b bi a à au aux dans pour avec sans ' +
+const STOP = new Set(('ma ba3d men avant apres 9bal qbal depuis vendre vente avec lel walla wala ou or rkhis rkhisa ghali ghalia mouch moch t3adech t3addech tfoutech yfoutech portes porte nbi3 nebi3 nbe3 tbi3 nbiw mezyena mezyen mizyena zarga nheb n7eb nhab je cherche cherche veux voudrais un une des de du le la les l fi f b bi a à au aux dans pour avec sans ' +
   'men mta3 mte3 3la ala w et ou chay haja 7aja خاطر نحب في ب من على و ال انا ena ani nlawej nlawjou 3andek 3andkom svp stp ' +
   'pas cher moins plus max maximum minimum min taht fouk akther a9al akal budget prix dt dinars dinar د ت alf alef ألف الف mille melyoun million k ' +
   'livraison twassel توصيل echange tbadel troc تبديل neuf jdid جديد occasion تحت فوق مليون اقل اكثر ' +
@@ -69,13 +71,14 @@ export function fixSpelling(text) {
 export function parseQuery(text) {
   const raw = fixSpelling(String(text || '').slice(0, 300));
   let s = ' ' + norm(raw) + ' ';
-  const out = { q: '', category: null, governorate: null, min: null, max: null, delivery: false, exchange: false };
+  const out = { q: '', category: null, sub: null, attrs: {}, governorate: null, min: null, max: null, delivery: false, exchange: false };
 
   // Prix : « 30 melyoun » (= 30 000 DT), « 20 alf », « 30k », « 30 000 dt », « moins de / taht / max » ou « plus de / fouk ».
-  const priceRe = /(?<![\p{L}\d])(less than|under|below|cheaper than|ma t3adech|ma t3addech|ma tfoutech|ma yfoutech|ma ta3dich|ma tfoutch|pas plus de|lehna|more than|over|above|moins de|max|maximum|taht|ta7t|a9al men|akal men|اقل من|تحت|budget|jusqu a|plus de|fouk|akther men|aktar men|اكثر من|فوق|min|minimum|b|bi|a|à|ب)?\s*(\d[\d\s.,]*?)\s*(melyoun|mlyn|mlayen|mlayn|mlyoun|malyoun|malayen|million|millions|مليون|ملاين|alf|alef|ألف|الف|mille|k|dt|dinars?|د ت)?(?=\s|$)/gu;
+  const priceRe = /(?<![\p{L}\d])(less than|under|below|cheaper than|ma t3adech|ma t3addech|ma tfoutech|ma yfoutech|ma ta3dich|ma tfoutch|pas plus de|lehna|more than|over|above|moins de|max|maximum|taht|ta7t|a9al men|akal men|اقل من|تحت|budget|jusqu a|plus de|fouk|akther men|aktar men|اكثر من|فوق|min|minimum|b|bi|a|à|ب)?\s*(\d[\d\s.,]*?)\s*(melyoun|mlyn|mlayen|mlayn|mlyoun|malyoun|malayen|million|millions|مليون|ملاين|alf|alef|ألف|الف|mille|k|dt|dinars?|د ت)?(?=\s|$)(?! ?km)/gu;
   let m; const prices = [];
   while ((m = priceRe.exec(s))) {
     const n = Number(m[2].replace(/[\s.,]/g, '')); if (!n) continue;
+    if (/^ ?(alf|alef|mille|k)? ?km/.test(s.slice(m.index + m[0].length))) continue; // « 150 alf km » = kilométrage, pas un prix
     const unit = m[3] || ''; const pre = (m[1] || '').trim();
     if (!unit && !pre) continue; // un nombre seul (ex : « s+2 », « iphone 13 ») n'est pas un prix
     let v = n;
@@ -105,6 +108,10 @@ export function parseQuery(text) {
     for (const w of words) { const i = s.indexOf(' ' + norm(w) + ' '); if (i >= 0 && i < govAt) { govAt = i; out.governorate = gov; } }
   }
   if (out.governorate) for (const words of Object.values(GOV_WORDS)) for (const w of words) s = s.split(' ' + norm(w) + ' ').join(' ');
+  // Sous-catégorie et caractéristiques (carburant, année, km, pièces, RAM…)
+  const ex = extractAttrs(s, out.category, SUBCATEGORIES);
+  out.sub = ex.sub; out.attrs = ex.attrs;
+  for (const w of ex.used) s = s.replace(' ' + w + ' ', ' ');
   if (/livraison|twassel|توصيل|livr|delivery|deliver/.test(s)) out.delivery = true;
   if (/echange|tbadel|troc|تبديل|swap|exchange|trade/.test(s)) out.exchange = true;
 

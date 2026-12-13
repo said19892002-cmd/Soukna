@@ -15,7 +15,7 @@ const DEMO = [
   ['Veste en cuir homme taille L', 'fashion', 'tunis', 'Centre-ville', 180, 'Cuir véritable, portée deux fois.', ['#92400E', '#1C0A00']],
   ['Cours particuliers de maths (bac)', 'jobs', 'sfax', 'Route de Tunis', 30, 'Professeur expérimenté, prix par séance d\'une heure.', ['#14B8A6', '#042F2E']],
   ['Vélo VTT Rockrider 27,5"', 'leisure', 'bizerte', 'Bizerte', 600, 'Freins à disque, révisé récemment.', ['#EF4444', '#1F2937']],
-  ['PlayStation 5 + 2 manettes', 'leisure', 'ariana', 'La Soukra', 1750, 'Version lecteur, avec FIFA et GTA.', ['#2563EB', '#020617']],
+  ['PlayStation 5 + 2 manettes', 'phones', 'ariana', 'La Soukra', 1750, 'Version lecteur, avec FIFA et GTA.', ['#2563EB', '#020617']],
   ['Climatiseur 12000 BTU inverter', 'home', 'sousse', 'Khezama', 1300, 'Installé il y a 2 ans, garantie restante.', ['#06B6D4', '#083344']],
   ['Laptop HP i5 16 Go RAM', 'phones', 'kairouan', 'Kairouan', 1450, 'SSD 512 Go, idéal étudiant.', ['#6366F1', '#1E1B4B']],
 ];
