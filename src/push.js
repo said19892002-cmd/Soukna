@@ -16,7 +16,7 @@ export async function initPush() {
       ({ pub, priv } = JSON.parse((await one(`SELECT value FROM settings WHERE key='vapid'`)).value));
     }
   }
-  webpush.setVapidDetails(process.env.PUSH_CONTACT || 'mailto:contact@swikna.tn', pub, priv);
+  webpush.setVapidDetails(process.env.PUSH_CONTACT || 'mailto:contact@swikna.com', pub, priv);
   ready = pub;
 }
 

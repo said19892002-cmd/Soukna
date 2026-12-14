@@ -19,7 +19,7 @@ services:
     image: caddy:2-alpine
     restart: always
     ports: ["80:80", "443:443"]
-    command: caddy reverse-proxy --from ${DOMAIN:-swikna.tn} --to app:3000
+    command: caddy reverse-proxy --from ${DOMAIN:-swikna.com} --to app:3000
     volumes: [caddydata:/data]
     depends_on: [app]
 volumes:
