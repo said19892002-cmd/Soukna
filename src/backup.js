@@ -23,11 +23,11 @@ export async function backupIfDue() {
   if (last && Date.now() - Number(last.value) < 23 * 3600e3) return;
   const dump = await makeDump();
   const day = dump.at.slice(0, 10);
-  await putObject(`backups/soukna-${day}.json.gz`, gzipSync(JSON.stringify(dump)), 'application/gzip');
+  await putObject(`backups/swikna-${day}.json.gz`, gzipSync(JSON.stringify(dump)), 'application/gzip');
   await q(`INSERT INTO settings(key, value) VALUES ('last_backup', $1) ON CONFLICT (key) DO UPDATE SET value=$1`, [String(Date.now())]);
-  const old = (await listObjects('backups/')).filter((k) => k < `backups/soukna-${new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10)}`);
+  const old = (await listObjects('backups/')).filter((k) => k < `backups/swikna-${new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10)}`);
   for (const k of old) await delObject(k);
-  console.log(`Sauvegarde faite : backups/soukna-${day}.json.gz`);
+  console.log(`Sauvegarde faite : backups/swikna-${day}.json.gz`);
 }
 export function startBackups() {
   const run = () => backupIfDue().catch((e) => console.error('sauvegarde', e.message));

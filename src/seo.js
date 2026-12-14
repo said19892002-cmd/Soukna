@@ -16,7 +16,7 @@ function page({ title, description, image, url, jsonld, body }) {
   const head = `<title>${esc(title)}</title>
 <meta name="description" content="${esc(description)}">
 <link rel="canonical" href="${esc(url)}">
-<meta property="og:type" content="website"><meta property="og:site_name" content="Soukna">
+<meta property="og:type" content="website"><meta property="og:site_name" content="Swikna">
 <meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(description)}">
 <meta property="og:url" content="${esc(url)}">${image ? `<meta property="og:image" content="${esc(image)}"><meta name="twitter:card" content="summary_large_image">` : ''}
 ${jsonld ? `<script type="application/ld+json">${JSON.stringify(jsonld).replace(/</g, '\\u003c')}</script>` : ''}`;
@@ -35,7 +35,7 @@ export async function listingPage(req, res, next) {
     const gov = GOVERNORATES.find((g) => g.id === l.governorate)?.fr || '';
     const cat = CATEGORIES.find((c) => c.id === l.category)?.fr || '';
     const url = `${base(req)}/annonce/${l.id}`;
-    const title = `${l.title} – ${price(l.price)} – ${l.city ? l.city + ', ' : ''}${gov} | Soukna`;
+    const title = `${l.title} – ${price(l.price)} – ${l.city ? l.city + ', ' : ''}${gov} | Swikna`;
     const description = `${cat} à ${l.city || gov}. ${l.description}`.slice(0, 180);
     const image = l.photo ? `${base(req)}/og/annonce/${l.id}.jpg` : null;
     const jsonld = {
@@ -84,8 +84,8 @@ export async function categoryPage(req, res, next) {
     if (!hit || (req.params.where && !g)) return next();
     const rows = await searchListings({ category: hit.category, sub: hit.sub || '', governorate: g?.id || '' }, null);
     const where = g ? ` à ${g.fr}` : ' en Tunisie';
-    const title = `${hit.label}${where} : ${rows.length ? rows.length + ' annonce' + (rows.length > 1 ? 's' : '') : 'annonces'} entre particuliers | Soukna`;
-    const description = `${hit.label}${where} : achète et vends entre particuliers sur Soukna. Annonces vérifiées, messagerie sécurisée, numéro masqué. Gratuit.`;
+    const title = `${hit.label}${where} : ${rows.length ? rows.length + ' annonce' + (rows.length > 1 ? 's' : '') : 'annonces'} entre particuliers | Swikna`;
+    const description = `${hit.label}${where} : achète et vends entre particuliers sur Swikna. Annonces vérifiées, messagerie sécurisée, numéro masqué. Gratuit.`;
     const url = `${base(req)}${seoPath(hit.category, hit.sub, g?.id)}`;
     const others = GOVERNORATES.filter((x) => x.id !== g?.id).map((x) => `<a href="${esc(seoPath(hit.category, hit.sub, x.id))}">${esc(hit.label)} à ${esc(x.fr)}</a>`).join(' · ');
     const body = `<h1>${esc(hit.label)}${esc(where)}</h1><ul>${rows.slice(0, 40).map((l) => `<li><a href="/annonce/${l.id}">${esc(l.title)}</a> – ${esc(price(l.price))}</li>`).join('')}</ul><p>${others}</p>`;
@@ -94,7 +94,7 @@ export async function categoryPage(req, res, next) {
   } catch (e) { next(e); }
 }
 
-// ---------- Image d'aperçu WhatsApp / Facebook : photo + prix + logo Soukna ----------
+// ---------- Image d'aperçu WhatsApp / Facebook : photo + prix + logo Swikna ----------
 const xml = (t) => String(t).replace(/[&<>"']/g, (c) => ESC[c]);
 export async function ogImage(req, res, next) {
   try {
@@ -111,7 +111,7 @@ export async function ogImage(req, res, next) {
     const svg = `<svg width="1200" height="630" xmlns="http://www.w3.org/2000/svg">
       <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0.45" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.75"/></linearGradient></defs>
       <rect width="1200" height="630" fill="url(#g)"/>
-      <rect x="40" y="36" rx="14" width="210" height="64" fill="#E30613"/><text x="145" y="80" font-family="DejaVu Sans, Arial, sans-serif" font-size="36" font-weight="700" fill="#fff" text-anchor="middle">Soukna</text>
+      <rect x="40" y="36" rx="14" width="210" height="64" fill="#E30613"/><text x="145" y="80" font-family="DejaVu Sans, Arial, sans-serif" font-size="36" font-weight="700" fill="#fff" text-anchor="middle">Swikna</text>
       <text x="48" y="520" font-family="DejaVu Sans, Arial, sans-serif" font-size="46" font-weight="700" fill="#fff">${xml(title)}</text>
       <text x="48" y="580" font-family="DejaVu Sans, Arial, sans-serif" font-size="32" fill="#eee">${xml([l.city, gov].filter(Boolean).join(', '))}</text>
       <rect x="${1160 - (price(l.price).length * 28 + 56)}" y="30" rx="38" width="${price(l.price).length * 28 + 56}" height="76" fill="#fff"/>

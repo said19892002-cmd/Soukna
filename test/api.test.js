@@ -446,7 +446,7 @@ test('sauvegarde et restauration : la copie est identique', async () => {
   await assert.rejects(restoreDump(dump), /pas vide/);
 });
 
-test('Rjab plus malin : questions sur Soukna, suite de conversation, apprend tout seul', async () => {
+test('Rjab plus malin : questions sur Swikna, suite de conversation, apprend tout seul', async () => {
   const c = client();
   const ask = async (text, extra = {}) => (await c('/assistant', { method: 'POST', body: { text, lang: 'fr', ...extra } })).data;
   assert.equal((await ask('c\'est gratuit ?')).faq, 'free');
@@ -461,7 +461,7 @@ test('Rjab plus malin : questions sur Soukna, suite de conversation, apprend tou
   const d = await ask('ar5es', { context: b.context });
   assert.match(d.query, /sort=price_asc/);
   // Apprend tout seul après 2 reformulations
-  const miss = 'blablouti zorgamouch';
+  const miss = 'blablouti zorgamouch ' + ['ki', 'ka', 'ko', 'ku'][Math.floor(Math.random() * 4)] + Date.now().toString(36).replace(/[0-9]/g, '');
   for (let i = 0; i < 2; i++) { assert.equal((await ask(miss)).intent, 'none'); await ask('nheb nbi3 karhbti', { prevMiss: miss }); }
   assert.equal((await ask(miss)).intent, 'sell');
   const row = await pool.query(`SELECT source FROM rjab_learned WHERE text=$1`, [miss]);

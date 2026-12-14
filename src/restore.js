@@ -1,5 +1,5 @@
-// Restauration d'une sauvegarde (backups/soukna-AAAA-MM-JJ.json.gz) dans une base VIDE.
-// Usage : DATABASE_URL=postgres://… node src/restore.js chemin/vers/soukna-2026-12-14.json.gz
+// Restauration d'une sauvegarde (backups/swikna-AAAA-MM-JJ.json.gz) dans une base VIDE.
+// Usage : DATABASE_URL=postgres://… node src/restore.js chemin/vers/swikna-2026-12-14.json.gz
 // 1) crée les tables (schema.sql), 2) recopie les lignes dans le bon ordre (parents avant enfants), 3) recale les compteurs d'id.
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';

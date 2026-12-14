@@ -47,8 +47,8 @@ api.post('/auth/request-code', limiter(5, 15), wrap(async (req, res) => {
   if (recent.n >= 5) return res.status(429).json({ error: 'too_many' });
   const code = String(crypto.randomInt(0, 1e6)).padStart(6, '0');
   await q(`INSERT INTO otp_codes(phone, code_hash, expires_at) VALUES ($1,$2, now()+interval '10 minutes')`, [li.id, hashCode(li.id, code)]);
-  if (li.kind === 'email') await sendMail(li.id, `Soukna : ton code ${code}`, `Ahla ! Ton code de connexion Soukna est ${code}.\nIl est valable 10 minutes. Ne le partage avec personne.\n\nSi ce n'est pas toi, ignore simplement ce message.`);
-  else await sendSms(li.id, `Soukna : ton code est ${code}. Ne le partage avec personne.`);
+  if (li.kind === 'email') await sendMail(li.id, `Swikna : ton code ${code}`, `Ahla ! Ton code de connexion Swikna est ${code}.\nIl est valable 10 minutes. Ne le partage avec personne.\n\nSi ce n'est pas toi, ignore simplement ce message.`);
+  else await sendSms(li.id, `Swikna : ton code est ${code}. Ne le partage avec personne.`);
   res.json({ ok: true, ...(process.env.DEMO_SHOW_CODE === 'true' ? { demoCode: code } : {}) });
 }));
 
@@ -76,7 +76,7 @@ api.post('/auth/verify', limiter(10, 15), wrap(async (req, res) => {
   res.json({ user: publicMe(user) });
 }));
 
-// Bêta : combien d'amis ont rejoint Soukna grâce à mon lien d'invitation.
+// Bêta : combien d'amis ont rejoint Swikna grâce à mon lien d'invitation.
 api.get('/me/invites', requireUser, wrap(async (req, res) => {
   const r = await one('SELECT count(*)::int n FROM users WHERE invited_by=$1', [req.user.id]);
   res.json({ count: r.n });
@@ -118,7 +118,7 @@ api.get('/me/export', requireUser, wrap(async (req, res) => {
     messages: await many('SELECT conversation_id, body, created_at FROM messages WHERE sender_id=$1', [id]),
     personnalisation: await many('SELECT kind, category, governorate, price, created_at FROM interest_events WHERE user_id=$1', [id]),
   };
-  res.set('Content-Disposition', 'attachment; filename="mes-donnees-soukna.json"').json(data);
+  res.set('Content-Disposition', 'attachment; filename="mes-donnees-swikna.json"').json(data);
 }));
 
 // Droit à l'effacement : supprime le compte et tout ce qui y est lié.
@@ -543,9 +543,9 @@ async function rjabInner(text, uiLang, user, pref, ctx) {
   const learnRetry = () => { if (ctx.force) return null; const g = guessIntent(text); if (!g) return null; ctx.force = g.intent; ctx.learned = g; return rjabInner(text, uiLang, user, pref, ctx); };
   const needLogin = { reply: T('Pour ça, connecte-toi d\'abord : je ne regarde que TON compte 🔒', 'لازمك تدخل لحسابك قبل، وما نشوف كان حسابك انت 🔒', 'Please log in first: I only look at YOUR account 🔒', 'Lazmek todkhel l compte mte3ek 9bal : ena ma nchouf ken compte mte3ek enti 🔒'),
     links: [{ href: '/login', label: T('Me connecter', 'ندخل', 'Log in', 'Odkhel') }], listings: [] };
-  const scope = T('Moi je m\'occupe de Soukna : chercher une annonce, te proposer des affaires, estimer un prix, t\'aider à rédiger ton annonce, créer des alertes, résumer tes favoris, messages et annonces.',
-    'أنا نخدم كان على سوقنا: نلوّجلك، نقترحلك، نقلّك السوم، نعاونك تكتب إعلانك، نعمللك تنبيهات، ونلخّصلك المفضّلة والميساجات والإعلانات متاعك.',
-    'I take care of Soukna: finding listings, suggesting deals, estimating prices, helping you write your ad, creating alerts, and summarising your favourites, messages and ads.', 'Ena nekhdem ken 3la Soukna : nlawajlek 3al i3lanet, n9tara7lek affaires behin, n9ollek el soum, n3awnek tekteb i3lanek, na3mellek alertes, w nlakhaslek el favoris, el messages w el i3lanet mte3ek.');
+  const scope = T('Moi je m\'occupe de Swikna : chercher une annonce, te proposer des affaires, estimer un prix, t\'aider à rédiger ton annonce, créer des alertes, résumer tes favoris, messages et annonces.',
+    'أنا نخدم كان على سويقنا: نلوّجلك، نقترحلك، نقلّك السوم، نعاونك تكتب إعلانك، نعمللك تنبيهات، ونلخّصلك المفضّلة والميساجات والإعلانات متاعك.',
+    'I take care of Swikna: finding listings, suggesting deals, estimating prices, helping you write your ad, creating alerts, and summarising your favourites, messages and ads.', 'Ena nekhdem ken 3la Swikna : nlawajlek 3al i3lanet, n9tara7lek affaires behin, n9ollek el soum, n3awnek tekteb i3lanek, na3mellek alertes, w nlakhaslek el favoris, el messages w el i3lanet mte3ek.');
 
   const hint = T('Dis-moi par exemple « karhba fi Sfax » ou « 9addech iPhone 13 ? » 😉', 'قلّي مثلا «كرهبة في صفاقس» ولا «قداش ايفون 13؟» 😉', 'Try e.g. "car in Sfax" or "how much is an iPhone 13?" 😉', '9olli mathalan « karhba fi Sfax » walla « 9addech iPhone 13 ? » 😉');
   ctx.intent = intent || 'search';
@@ -557,7 +557,7 @@ async function rjabInner(text, uiLang, user, pref, ctx) {
   // Politesse et petites conversations : Rjab répond comme un Tunisien bien élevé, puis revient à son rôle.
   const talk = smallTalk(text, lang, name);
   if (talk) { ctx.intent = 'talk'; return { reply: talk, listings: [], links: [] }; }
-  // Questions sur le fonctionnement de Soukna (gratuit ? supprimer ? arnaque ? livraison ?…)
+  // Questions sur le fonctionnement de Swikna (gratuit ? supprimer ? arnaque ? livraison ?…)
   if (!ctx.force) {
     const fq = matchFaq(text);
     // Jamais quand la phrase parle d'un objet (« iPhone avec livraison » reste une recherche).
@@ -773,7 +773,7 @@ api.get('/listings/:id/whatsapp', requireUser, limiter(30, 60), wrap(async (req,
   const r = await one(`SELECT u.phone, l.title, l.id FROM listings l JOIN users u ON u.id=l.user_id
     WHERE l.id=$1 AND l.status='active' AND u.whatsapp`, [Number(req.params.id)]);
   if (!r) return res.sendStatus(404);
-  const text = `Salam, je suis intéressé(e) par ton annonce « ${r.title} » sur Soukna : ${process.env.PUBLIC_URL || ''}/annonce/${r.id}`;
+  const text = `Salam, je suis intéressé(e) par ton annonce « ${r.title} » sur Swikna : ${process.env.PUBLIC_URL || ''}/annonce/${r.id}`;
   if (!r.phone) return res.sendStatus(404);
   res.json({ url: `https://wa.me/${r.phone.replace('+', '')}?text=${encodeURIComponent(text)}` });
 }));
@@ -1092,14 +1092,14 @@ api.post('/admin/listings/:id', requireUser, requireAdmin, wrap(async (req, res)
   await alog(req, action, 'listing', id, reason);
   // On prévient le vendeur (notification + e-mail) quand on touche à son annonce.
   const MSG = {
-    fix: [`Ton annonce « ${l.title} » est à corriger`, `L'équipe Soukna te demande une petite correction : ${reason}\nTon annonce est en pause. Corrige-la ici, elle reviendra en ligne tout de suite :`],
-    hide: [`Ton annonce « ${l.title} » a été masquée`, `Elle ne respecte pas les règles de Soukna${reason ? ' : ' + reason : '.'}\nTu peux répondre à ce message si tu penses que c'est une erreur.`],
-    delete: [`Ton annonce « ${l.title} » a été retirée`, `Elle ne respecte pas les règles de Soukna${reason ? ' : ' + reason : '.'}`],
+    fix: [`Ton annonce « ${l.title} » est à corriger`, `L'équipe Swikna te demande une petite correction : ${reason}\nTon annonce est en pause. Corrige-la ici, elle reviendra en ligne tout de suite :`],
+    hide: [`Ton annonce « ${l.title} » a été masquée`, `Elle ne respecte pas les règles de Swikna${reason ? ' : ' + reason : '.'}\nTu peux répondre à ce message si tu penses que c'est une erreur.`],
+    delete: [`Ton annonce « ${l.title} » a été retirée`, `Elle ne respecte pas les règles de Swikna${reason ? ' : ' + reason : '.'}`],
   }[action];
   if (MSG) {
     const url = action === 'fix' ? `/sell?edit=${id}` : '/me';
     notifyUser(l.user_id, { title: MSG[0], body: reason || MSG[1].split('\n')[0], url, tag: `mod-${id}` }).catch(() => {});
-    if (l.email && process.env.NODE_ENV !== 'test') sendMail(l.email, `Soukna : ${MSG[0]}`, `Ahla,\n\n${MSG[1]}${action === 'fix' ? `\n${process.env.PUBLIC_URL || 'https://soukna-h19h.onrender.com'}${url}` : ''}\n\nL'équipe Soukna`).catch(() => {});
+    if (l.email && process.env.NODE_ENV !== 'test') sendMail(l.email, `Swikna : ${MSG[0]}`, `Ahla,\n\n${MSG[1]}${action === 'fix' ? `\n${process.env.PUBLIC_URL || 'https://soukna-h19h.onrender.com'}${url}` : ''}\n\nL'équipe Swikna`).catch(() => {});
   }
   res.json({ ok: true });
 }));

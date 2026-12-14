@@ -4,22 +4,22 @@ services:
     image: postgres:16-alpine
     restart: always
     environment:
-      POSTGRES_USER: soukna
+      POSTGRES_USER: swikna
       POSTGRES_PASSWORD: ${DB_PASSWORD:?Choisis un mot de passe DB_PASSWORD}
-      POSTGRES_DB: soukna
+      POSTGRES_DB: swikna
     volumes: [dbdata:/var/lib/postgresql/data]
   app:
     build: .
     restart: always
     env_file: .env
     environment:
-      DATABASE_URL: postgres://soukna:${DB_PASSWORD}@db:5432/soukna
+      DATABASE_URL: postgres://swikna:${DB_PASSWORD}@db:5432/swikna
     depends_on: [db]
   caddy:
     image: caddy:2-alpine
     restart: always
     ports: ["80:80", "443:443"]
-    command: caddy reverse-proxy --from ${DOMAIN:-soukna.tn} --to app:3000
+    command: caddy reverse-proxy --from ${DOMAIN:-swikna.tn} --to app:3000
     volumes: [caddydata:/data]
     depends_on: [app]
 volumes:

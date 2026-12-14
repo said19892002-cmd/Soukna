@@ -1,4 +1,4 @@
-# Soukna – V1
+# Swikna – V1
 
 Site de petites annonces pour la Tunisie, pensé d'abord pour le téléphone (application web installable, « PWA »).
 
@@ -20,7 +20,7 @@ Sessions dans des cookies protégés (httpOnly), seuls des empreintes des jetons
 ## Lancer en local (développeur)
 ```bash
 npm install
-export DATABASE_URL=postgres://postgres@localhost/soukna DEMO_SHOW_CODE=true
+export DATABASE_URL=postgres://postgres@localhost/swikna DEMO_SHOW_CODE=true
 npm run seed   # annonces de démonstration
 npm run dev    # http://localhost:3000
 ```

@@ -1,4 +1,4 @@
--- Soukna : schéma de base de données (PostgreSQL 14+)
+-- Swikna : schéma de base de données (PostgreSQL 14+)
 CREATE EXTENSION IF NOT EXISTS unaccent;
 
 CREATE TABLE IF NOT EXISTS users (
@@ -194,7 +194,7 @@ CREATE TABLE IF NOT EXISTS reviews (
 CREATE INDEX IF NOT EXISTS reviews_seller_idx ON reviews(seller_id, created_at DESC);
 
 -- Administration (bêta) : vérification, suspension, journal des actions des admins.
-ALTER TABLE users ADD COLUMN IF NOT EXISTS verified BOOLEAN NOT NULL DEFAULT FALSE;   -- « Vérifié par Soukna »
+ALTER TABLE users ADD COLUMN IF NOT EXISTS verified BOOLEAN NOT NULL DEFAULT FALSE;   -- « Vérifié par Swikna »
 ALTER TABLE users ADD COLUMN IF NOT EXISTS suspended_until TIMESTAMPTZ;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS mod_note TEXT;                             -- raison de la dernière sanction
 CREATE TABLE IF NOT EXISTS admin_log (

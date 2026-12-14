@@ -64,7 +64,7 @@ export const CORPUS = [
   ['est ce que c est un bon prix', { i: 'price' }], ['قداش سوم ايفون 13', { i: 'price', L: 'ar' }], ['how much is a ps5', { i: 'price', L: 'en' }], ['yeswa 2000 ?', { i: 'price' }],
   // --- Vendre / publier
   ['n7eb nbi3 karhbti', { i: 'sell' }], ['nheb nbi3 telifouni', { i: 'sell' }], ['kifech n7ot i3lan', { i: 'sell' }], ['comment publier une annonce', { i: 'sell' }],
-  ['je veux vendre mon frigo', { i: 'sell' }], ['n7eb nbi3', { i: 'sell' }], ['kifeh nbi3 fi soukna', { i: 'sell' }], ['nzid annonce', { i: 'sell' }],
+  ['je veux vendre mon frigo', { i: 'sell' }], ['n7eb nbi3', { i: 'sell' }], ['kifeh nbi3 fi swikna', { i: 'sell' }], ['nzid annonce', { i: 'sell' }],
   // --- Titre
   ['a3tini titre l iphone 13', { i: 'title' }], ['ktebli 3onwen l golf 7', { i: 'title' }], ['aide-moi pour le titre : clio 4', { i: 'title' }], ['chnowa nekteb fel annonce', { i: 'title' }],
   // --- Alertes
@@ -150,10 +150,10 @@ export const CORPUS = [
   ['je veux deposer une annonce', { i: 'sell' }], ['habatli annonce', { i: 'sell' }], ['n7eb nensher i3lan', { i: 'sell' }],
   ['est-ce que quelqu un m a ecrit', { i: 'messages' }], ['kalemni ki tal9a dar fi sousse', { i: 'alertCreate' }], ['aatini des idees', { i: 'reco' }],
   ['chkoun ba3athli', { i: 'messages' }], ['favoriii mte3i', { i: 'favorites' }],
-  // Lot 14 : questions sur Soukna (réponses de la base de connaissances)
-  ['soukna gratuit walla lé ?', { i: 'faq' }], ['il faut payer pour mettre une annonce ?', { i: 'faq' }], ['how can i remove my ad', { i: 'faq' }],
+  // Lot 14 : questions sur Swikna (réponses de la base de connaissances)
+  ['swikna gratuit walla lé ?', { i: 'faq' }], ['il faut payer pour mettre une annonce ?', { i: 'faq' }], ['how can i remove my ad', { i: 'faq' }],
   ['nheb nfasakh el compte mte3i', { i: 'faq' }], ['comment éviter une arnaque', { i: 'faq' }], ['est-ce que vous livrez à sfax', { i: 'faq' }],
   ['comment je contacte le vendeur', { i: 'faq' }], ['le code ne vient pas', { i: 'faq' }], ['كيفاش نفسخ الحساب متاعي', { i: 'faq' }],
-  ['comment signaler un vendeur bizarre', { i: 'faq' }], ['famma application soukna', { i: 'faq' }], ['comment laisser une note au vendeur', { i: 'faq' }],
+  ['comment signaler un vendeur bizarre', { i: 'faq' }], ['famma application swikna', { i: 'faq' }], ['comment laisser une note au vendeur', { i: 'faq' }],
   ['kifech nbaddel esm mte3i', { i: 'faq' }], ['what is this website', { i: 'faq' }],
 ];

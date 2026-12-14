@@ -64,7 +64,7 @@ export async function logMiss(text, lang) {
   } catch { /* jamais bloquant */ }
 }
 
-// Questions sur Soukna : le sujet dont un exemple ressemble le plus à la question.
+// Questions sur Swikna : le sujet dont un exemple ressemble le plus à la question.
 const FAQ = KNOWLEDGE.flatMap((k) => k.q.map((t) => ({ k, f: features(t) })));
 const noShadda = (x) => String(x).replace(/\u0651/g, '');
 const KW = KNOWLEDGE.filter((k) => k.kw).map((k) => ({ k, re: new RegExp(noShadda(k.kw.source), k.kw.flags.replace('g', '') + (k.kw.flags.includes('i') ? '' : 'i')) }));

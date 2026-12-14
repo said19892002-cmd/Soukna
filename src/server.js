@@ -68,7 +68,7 @@ await import('./backfill.js').then((m) => m.backfillSubcategories()).catch((e) =
 await initPush().catch((e) => console.error('Notifications désactivées', e.message));
 setInterval(() => cleanup().catch(console.error), 6 * 3600e3).unref();
 const port = Number(process.env.PORT) || 3000;
-const server = app.listen(port, () => console.log(`Soukna en ligne sur http://localhost:${port}`));
+const server = app.listen(port, () => console.log(`Swikna en ligne sur http://localhost:${port}`));
 process.on('unhandledRejection', (e) => console.error('Erreur non gérée', e));
 // Arrêt propre lors d'une mise à jour : on finit les requêtes en cours.
 process.on('SIGTERM', () => server.close(() => pool.end().then(() => process.exit(0))));

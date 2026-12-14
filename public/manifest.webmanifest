@@ -1,6 +1,6 @@
 {
-  "name": "Soukna – Petites annonces en Tunisie",
-  "short_name": "Soukna",
+  "name": "Swikna – Petites annonces en Tunisie",
+  "short_name": "Swikna",
   "description": "Achète et vends près de chez toi en Tunisie.",
   "start_url": "/?source=pwa",
   "scope": "/",

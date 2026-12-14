@@ -143,12 +143,12 @@ function renderTabs(path) {
   const tabs = [['/', 'home', t('home')], ['/search', 'search', t('search')], ['/sell', 'plus', t('sell')], ['/messages', 'chat', t('messages')], ['/me', 'user', t('me')]];
   const cats = state.meta?.categories || [];
   mount($('#foot'), /^\/(decouvrir|c\/)/.test(path) ? html`` : html`<div class="f-in">
-    <div><a href="/" class="tb-brand f-brand">Souk<span>na</span></a><p>${t('footTag')}</p></div>
+    <div><a href="/" class="tb-brand f-brand">Swik<span>na</span></a><p>${t('footTag')}</p></div>
     <div><b>${t('footCats')}</b>${cats.map((c) => html`<a href="/search?category=${c.id}">${c[state.lang]}</a>`)}</div>
     <div><b>${t('footHelp')}</b><a href="/sell">${t('sell')}</a><a href="/me">${t('me')}</a><a href="/legal/cgu">${t('terms')}</a><a href="/legal/privacy">${t('privacy')}</a></div>
-    <div><b>${t('footLang')}</b>${[['fr', 'Français'], ['ar', 'العربية'], ['en', 'English']].map(([v, n]) => html`<button type="button" class="linkbtn f-lang ${state.lang === v ? 'on' : ''}" data-flang="${v}">${n}</button>`)}<p class="mut">© ${new Date().getFullYear()} Soukna</p></div></div>`);
+    <div><b>${t('footLang')}</b>${[['fr', 'Français'], ['ar', 'العربية'], ['en', 'English']].map(([v, n]) => html`<button type="button" class="linkbtn f-lang ${state.lang === v ? 'on' : ''}" data-flang="${v}">${n}</button>`)}<p class="mut">© ${new Date().getFullYear()} Swikna</p></div></div>`);
   $('#foot').querySelectorAll('[data-flang]').forEach((b) => b.onclick = () => { state.lang = localStorage.lang = b.dataset.flang; applyLang(); if (state.user) api('/me', { method: 'PATCH', body: { lang: state.lang } }).catch(() => {}); render(); });
-  mount($('#tabbar'), html`<div class="tb-row"><a href="/" class="tb-brand" aria-label="Soukna">Souk<b>na</b></a>
+  mount($('#tabbar'), html`<div class="tb-row"><a href="/" class="tb-brand" aria-label="Swikna">Swik<b>na</b></a>
     <form class="tb-search" role="search" id="tbs">${icon('search')}<input name="q" type="search" placeholder="${t('searchPh')}" aria-label="${t('search')}" value="${path === '/search' ? new URLSearchParams(location.search).get('q') || '' : ''}"><button>${t('search')}</button></form>${tabs.map(([p, ic, label]) => html`<a href="${p}" class="${p === '/sell' ? 'sell ' : ''}${(p === '/' ? path === '/' : path.startsWith(p)) ? 'on' : ''}">
     ${p === '/sell' ? html`<span class="plus">${icon(ic)}</span>` : icon(ic)}<span>${label}</span>
     ${p === '/messages' && state.unread ? html`<span class="badge">${state.unread}</span>` : ''}</a>`)}</div>
@@ -191,7 +191,7 @@ route(/^\/$/, async (app) => {
   const gov = state.user?.governorate;
   const recents = recentSearches();
   mount(app, html`<div class="page home">
-    <div class="home-head"><a class="brand" href="/">Souk<b>na</b></a><div class="hero-txt"><h1>${t('heroTitle')}</h1><p>${t('heroSub')}</p></div>
+    <div class="home-head"><a class="brand" href="/">Swik<b>na</b></a><div class="hero-txt"><h1>${t('heroTitle')}</h1><p>${t('heroSub')}</p></div>
       <div class="hh-right"><select class="langsel" id="langsel" aria-label="${t('language')}">${[['fr', 'FR'], ['ar', 'ع'], ['en', 'EN']].map(([v, l]) => html`<option value="${v}" ${raw(state.lang === v ? 'selected' : '')}>${l}</option>`)}</select>
       <a class="disc" href="/decouvrir">${raw('<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8 5v14l11-7z"/></svg>')} ${t('discoverMode')}</a></div></div>
     <div class="hsearch-wrap"><form id="hs" class="hsearch" role="search">${icon('search')}<input name="q" type="search" autocomplete="off" placeholder="${t('searchPh')}" enterkeyhint="search" aria-label="${t('search')}">
@@ -400,12 +400,12 @@ const actions = {
     const { id } = await api('/conversations', { method: 'POST', body: { listingId: l.id } });
     go('/c/' + id);
   },
-  async shareWa(l) { window.open('https://wa.me/?text=' + encodeURIComponent(`${l.title} – ${fmtPrice(l.price)} sur Soukna ${shareUrl('/annonce/' + l.id)}`), '_blank', 'noopener'); },
+  async shareWa(l) { window.open('https://wa.me/?text=' + encodeURIComponent(`${l.title} – ${fmtPrice(l.price)} sur Swikna ${shareUrl('/annonce/' + l.id)}`), '_blank', 'noopener'); },
   async shareFb(l) { window.open('https://www.facebook.com/sharer/sharer.php?u=' + encodeURIComponent(shareUrl('/annonce/' + l.id)), '_blank', 'noopener'); },
   async copyLink(l) { try { await navigator.clipboard.writeText(shareUrl('/annonce/' + l.id)); toast(t('linkCopied')); } catch { prompt('', shareUrl('/annonce/' + l.id)); } },
   async share(l) {
     const url = shareUrl('/annonce/' + l.id);
-    const text = `${l.title} – ${fmtPrice(l.price)} sur Soukna`;
+    const text = `${l.title} – ${fmtPrice(l.price)} sur Swikna`;
     if (navigator.share) { try { await navigator.share({ title: l.title, text, url }); } catch {} return; }
     window.open('https://wa.me/?text=' + encodeURIComponent(text + ' ' + url), '_blank', 'noopener');
   },
@@ -559,7 +559,7 @@ async function searchPage(app, _m, params) {
   if (f.category) api('/subcounts?category=' + f.category).then(({ counts }) => app.querySelectorAll('[data-cnt]').forEach((el) => { el.textContent = counts[el.dataset.cnt] ? ' ' + counts[el.dataset.cnt] : ''; })).catch(() => {});
   const submit = () => {
     const p = new URLSearchParams([...new FormData(form)].filter(([, v]) => v));
-    // Nouveau texte tapé : on laisse Soukna retrouver la bonne catégorie et ses filtres.
+    // Nouveau texte tapé : on laisse Swikna retrouver la bonne catégorie et ses filtres.
     if (form.q.value.trim() && form.q.value.trim() !== (f.q || '')) { p.delete('category'); p.delete('sub'); p.delete('sort'); for (const x of fieldsOf(f.category, f.sub)) { p.delete(x.id); p.delete(x.id + '_min'); p.delete(x.id + '_max'); } }
     go('/search' + (p.toString() ? '?' + p : ''));
   };
@@ -1166,7 +1166,7 @@ route(/^\/admin$/, async (app) => {
   } else if (tab === 'words') {
     const { words } = await api('/admin/words');
     mount(app, html`<div class="page adm">${admHead(app, tab)}
-      <p class="mut">Soukna bloque déjà les grossièretés courantes en derja (même écrites avec 3, 7, 9…), en arabe, en français et en anglais, dans les annonces, les messages et les noms. Ajoute ici les mots que tu veux bloquer en plus.</p>
+      <p class="mut">Swikna bloque déjà les grossièretés courantes en derja (même écrites avec 3, 7, 9…), en arabe, en français et en anglais, dans les annonces, les messages et les noms. Ajoute ici les mots que tu veux bloquer en plus.</p>
       <form id="wf" class="adm-search"><input name="w" maxlength="40" placeholder="Mot à bloquer"><button class="btn small">Ajouter</button></form>
       <div class="pills">${words.length ? words.map((w) => html`<button class="pill" data-wdel="${w}">${w} ✕</button>`) : html`<span class="mut">Aucun mot ajouté pour l'instant.</span>`}</div></div>`);
     $('#wf').onsubmit = async (e) => { e.preventDefault(); const w = e.target.w.value.trim(); if (!w) return; await api('/admin/words', { method: 'POST', body: { word: w } }); toast('Mot ajouté ✔'); render(); };

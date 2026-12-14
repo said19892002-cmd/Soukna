@@ -9,7 +9,7 @@ export async function sendMail(to, subject, text) {
       method: 'POST',
       headers: { 'api-key': process.env.BREVO_API_KEY || '', 'Content-Type': 'application/json', accept: 'application/json' },
       body: JSON.stringify({
-        sender: { name: 'Soukna', email: process.env.MAIL_FROM },
+        sender: { name: 'Swikna', email: process.env.MAIL_FROM },
         to: [{ email: to }], subject, textContent: text,
         htmlContent: `<div style="font-family:sans-serif;font-size:16px">${text.replace(/\n/g, '<br>').replace(/(\d{6})/, '<b style="font-size:28px;letter-spacing:4px">$1</b>')}</div>`,
       }),
@@ -27,7 +27,7 @@ export async function sendMail(to, subject, text) {
       host: process.env.SMTP_HOST || 'smtp-relay.brevo.com', port: Number(process.env.SMTP_PORT || 587), secure: false,
       auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS },
     });
-    await transport.sendMail({ from: `Soukna <${process.env.MAIL_FROM}>`, to, subject, text,
+    await transport.sendMail({ from: `Swikna <${process.env.MAIL_FROM}>`, to, subject, text,
       html: `<div style="font-family:sans-serif;font-size:16px">${text.replace(/\n/g, '<br>').replace(/(\d{6})/, '<b style="font-size:28px;letter-spacing:4px">$1</b>')}</div>` });
     return;
   }
