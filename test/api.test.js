@@ -467,3 +467,44 @@ test('Rjab plus malin : questions sur Swikna, suite de conversation, apprend tou
   const row = await pool.query(`SELECT source FROM rjab_learned WHERE text=$1`, [miss]);
   assert.equal(row.rows[0].source, 'auto');
 });
+
+test('filtres par catégorie : état, modèle, référence OEM, compteur exact, fiches techniques', async () => {
+  const s = client(); await login(s, '22000081');
+  const mk = async (title, category, subcategory, attrs, extra = {}) => (await s('/listings', { method: 'POST', body: { description: 'Annonce de test en très bon état, à voir sur place.', title, price: 500, category, subcategory, attrs, governorate: 'nabeul', photos: [await photo(s)], ...extra } })).data.id;
+  const tipo = await mk('Fiat Tipo diesel', 'vehicles', 'cars', { brand: 'fiat', model: 'Tipo', version: '1.3 Multijet 95 ch', color: 'white' }, { condition: 'good' });
+  const punto = await mk('Fiat Punto', 'vehicles', 'cars', { brand: 'fiat', model: 'Grande Punto Évo', color: 'red' }, { condition: 'repair' });
+  const filtre = await mk('Filtre à huile 208', 'vehicles', 'parts', { forvehicle: 'car', type: 'service', forbrand: 'peugeot', formodel: '208', ref: '1109.CK', origin: 'oem' }, { condition: 'new' });
+  const robe = await mk('Robe Zara rouge', 'fashion', 'women', { type: 'dress', size: 'M', color: 'red', brand: 'Zara' }, { condition: 'likenew' });
+  const ids = async (qs) => (await anon('/listings?' + qs)).data.listings.map((l) => l.id);
+  // Modèle : « contient », sans accents ni majuscules
+  assert.deepEqual(await ids('category=vehicles&sub=cars&brand=fiat&model=tipo'), [tipo]);
+  assert.deepEqual(await ids('category=vehicles&sub=cars&model=punto%20evo'), [punto]);
+  // Couleur, état (plusieurs choix)
+  assert.deepEqual(await ids('category=vehicles&sub=cars&brand=fiat&color=white'), [tipo]);
+  assert.deepEqual((await ids('category=vehicles&condition=good,repair')).sort(), [tipo, punto].sort());
+  assert.deepEqual(await ids('category=vehicles&condition=new'), [filtre]);
+  // Référence OEM : espaces, points et tirets ignorés
+  assert.deepEqual(await ids('category=vehicles&sub=parts&ref=1109%20ck'), [filtre]);
+  assert.deepEqual(await ids('category=vehicles&sub=parts&forbrand=peugeot&formodel=208&origin=oem'), [filtre]);
+  assert.deepEqual(await ids('category=fashion&sub=women&type=dress&size=M&color=red'), [robe]);
+  assert.deepEqual(await ids('category=fashion&sub=women&color=black'), []);
+  // Compteur exact pour le bouton « Voir N annonces »
+  assert.equal((await anon('/listings/count?category=vehicles&sub=cars&brand=fiat')).data.count, 2);
+  assert.equal((await anon('/listings/count?category=fashion&condition=likenew')).data.count, 1);
+  // Les nouveaux champs sont gardés, les valeurs inventées refusées
+  const l = (await anon('/listings/' + tipo)).data.listing;
+  assert.equal(l.attrs.version, '1.3 Multijet 95 ch'); assert.equal(l.attrs.color, 'white');
+  const bad = await mk('Robe', 'fashion', 'women', { type: 'tutu', color: 'fluo' });
+  assert.deepEqual((await anon('/listings/' + bad)).data.listing.attrs, {});
+  // Fiches techniques pour « Vendre »
+  const sp = (await anon('/specs')).data;
+  assert.ok(sp.specs.cars.fiat.Tipo.engines.some((e) => e.fuel === 'diesel'));
+  assert.deepEqual(sp.specs.smartphones.apple['iPhone 13'].storage, ['128', '256', '512']);
+  // Chaque champ a son libellé en arabe et en anglais
+  const meta = (await anon('/meta')).data;
+  for (const subs of Object.values(meta.subcategories)) for (const x of subs) for (const f of x.fields) assert.ok(f.ar && f.en, 'libellés manquants : ' + f.fr);
+  // Alerte avec état : seulement les annonces neuves
+  assert.equal((await s('/alerts', { method: 'POST', body: { category: 'vehicles', sub: 'cars', condition: 'new', brand: 'fiat' } })).status, 200);
+  const al = (await s('/alerts')).data.alerts[0];
+  assert.equal(al.filters.condition, 'new'); assert.equal(al.filters.brand, 'fiat');
+});

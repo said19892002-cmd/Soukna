@@ -5,6 +5,7 @@ import { rateLimit } from 'express-rate-limit';
 import { q, one, many } from './db.js';
 import { CATEGORIES, GOVERNORATES, isCategory, isGovernorate } from './catalog.js';
 import { expandQuery } from './search.js';
+import { SPECS, FASHION_BRANDS } from './specs.js';
 import { SUBCATEGORIES, MODELS, subOf, subList, cleanAttrs, attrFilters, pickFilters, matchFilters, attrSort } from './taxonomy.js';
 import { guessAttrs } from './backfill.js';
 import { sendSms } from './sms.js';
@@ -29,6 +30,8 @@ const bad = (res, error, extra = {}) => res.status(400).json({ error, ...extra }
 const rude = (res, ...texts) => { const w = findBadWord(...texts); if (w) { bad(res, 'bad_words', { word: w }); return true; } return false; };
 
 // ---------- Infos générales ----------
+// Fiches techniques (marque → modèle → années, moteurs, stockage…) : chargées seulement par le formulaire « Vendre ».
+api.get('/specs', (_req, res) => { res.set('Cache-Control', 'public, max-age=86400'); res.json({ specs: SPECS, fashionBrands: FASHION_BRANDS }); });
 api.get('/meta', (_req, res) => res.json({ categories: CATEGORIES, subcategories: SUBCATEGORIES, models: MODELS, governorates: GOVERNORATES, demoCodes: process.env.DEMO_SHOW_CODE === 'true', smsLogin: smsOn() }));
 // Connexion par SMS désactivée tant que LOGIN_SMS n'est pas à true (bêta : e-mail seulement, gratuit).
 const smsOn = () => process.env.LOGIN_SMS === 'true' || process.env.NODE_ENV === 'test';
@@ -252,6 +255,12 @@ api.post('/listings/:id/bump', requireUser, wrap(async (req, res) => {
   res.json({ ok: true });
 }));
 
+// Nombre exact de résultats, pour le bouton « Voir 128 annonces » pendant qu'on règle les filtres.
+api.get('/listings/count', wrap(async (req, res) => {
+  const { where, params } = searchWhere(req.query, null);
+  const r = await one(`SELECT count(*)::int n FROM listings l WHERE ${where.join(' AND ')}`, params);
+  res.json({ count: r.n });
+}));
 api.get('/listings/:id/similar', wrap(async (req, res) => {
   const base = await one('SELECT id, category, governorate, price FROM listings WHERE id=$1', [Number(req.params.id)]);
   if (!base) return res.json({ listings: [] });
@@ -294,7 +303,9 @@ function track(userId, kind, l) {
 }
 
 // Recherche + filtres
-export async function searchListings(query, user) {
+const CONDITIONS = ['new', 'likenew', 'good', 'repair'];
+const pickConditions = (v) => String(v || '').split(',').filter((x) => CONDITIONS.includes(x));
+function searchWhere(query, user) {
   const req = { query, user };
   const where = [`l.status='active'`];
   const params = [];
@@ -308,6 +319,7 @@ export async function searchListings(query, user) {
   if (isGovernorate(req.query.governorate)) where.push(`l.governorate=${add(req.query.governorate)}`);
   if (req.query.delivery === '1') where.push('l.delivery');
   if (req.query.exchange === '1') where.push('l.exchange');
+  if (pickConditions(req.query.condition).length) where.push(`l.condition = ANY(${add(pickConditions(req.query.condition))})`);
   if (req.query.min) where.push(`l.price>=${add(Number(req.query.min) || 0)}`);
   if (req.query.max) where.push(`l.price<=${add(Number(req.query.max) || 0)}`);
   if (req.query.mine === '1' && req.user) { where[0] = `l.status IN ('active','sold','hidden','fix')`; where.push(`l.user_id=${add(req.user.id)}`); }
@@ -318,6 +330,11 @@ export async function searchListings(query, user) {
   if (req.user?.personalize && (req.query.q || req.query.category)) {
     track(req.user.id, 'search', { category: isCategory(req.query.category) ? req.query.category : null, governorate: isGovernorate(req.query.governorate) ? req.query.governorate : null });
   }
+  return { where, params };
+}
+export async function searchListings(query, user) {
+  const req = { query, user };
+  const { where, params } = searchWhere(query, user);
   const sort = (isCategory(req.query.category) && attrSort(req.query.category, req.query.sub, req.query.sort)) || (req.query.sort === 'price_asc' ? 'l.price ASC NULLS LAST' : req.query.sort === 'price_desc' ? 'l.price DESC NULLS LAST' : 'l.bumped_at DESC');
   const offset = Math.max(0, Math.min(5000, Number(req.query.offset) || 0));
   const rows = await many(`SELECT ${LISTING_COLS} ${favCol(req.user?.id)} FROM listings l JOIN users u ON u.id=l.user_id
@@ -789,7 +806,7 @@ api.post('/alerts', requireUser, wrap(async (req, res) => {
   const cat = isCategory(b.category) ? b.category : null, sub = cat && subList(cat, b.sub).length ? subList(cat, b.sub).join(',') : null;
   const a = await one(`INSERT INTO saved_searches(user_id, q, category, governorate, min_price, max_price, subcategory, filters) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
     [req.user.id, str(b.q, 100), cat, isGovernorate(b.governorate) ? b.governorate : null,
-      Number(b.min) > 0 ? Math.round(Number(b.min)) : null, Number(b.max) > 0 ? Math.round(Number(b.max)) : null, sub, JSON.stringify(sub ? pickFilters(cat, sub, b) : {})]);
+      Number(b.min) > 0 ? Math.round(Number(b.min)) : null, Number(b.max) > 0 ? Math.round(Number(b.max)) : null, sub, JSON.stringify({ ...(sub ? pickFilters(cat, sub, b) : {}), ...(pickConditions(b.condition).length ? { condition: pickConditions(b.condition).join(',') } : {}) })]);
   res.json({ alert: a });
 }));
 api.delete('/alerts/:id', requireUser, wrap(async (req, res) => {
@@ -807,6 +824,7 @@ async function matchSavedSearches(l) {
   for (const a of rows) {
     if (notified.has(a.user_id)) continue;
     if (!expandQuery(a.q).every((group) => group.some((w) => text.includes(w)))) continue;
+    if (a.filters?.condition && !String(a.filters.condition).split(',').includes(l.condition)) continue;
     if (a.subcategory && (!a.subcategory.split(',').includes(l.subcategory) || !matchFilters(l.category, a.subcategory, a.filters || {}, l.attrs || {}))) continue;
     notified.add(a.user_id);
     notifyUser(a.user_id, { title: `Nouvelle annonce pour « ${a.q || 'ta recherche'} »`, body: `${l.title}${l.price != null ? ' · ' + l.price + ' DT' : ''}`, url: `/annonce/${l.id}`, tag: `alert-${a.id}` }).catch(() => {});
