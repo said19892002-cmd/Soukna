@@ -420,7 +420,17 @@ html, body { overflow-x: clip; }
   .hsec { background: #fff; border-radius: 18px; padding: 18px 20px; margin-bottom: 18px; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
   .hsec .hsec-h h2 { margin-top: 0; }
   .card { transition: transform .15s, box-shadow .15s; } .card:hover { transform: translateY(-3px); box-shadow: 0 10px 24px rgba(0,0,0,.10); }
-  #sf .fgrid { grid-template-columns: repeat(4, 1fr); }
+  /* Résultats : filtres dans une colonne à gauche (collante), annonces à droite, comme Leboncoin */
+  .page:has(#sf) { display: grid; grid-template-columns: 330px minmax(0, 1fr); gap: 0 24px; align-items: start; }
+  .page:has(#sf) > #sf { grid-column: 1; grid-row: 1 / span 3; position: sticky; top: 124px; max-height: calc(100vh - 140px); overflow-y: auto; background: #fff; border-radius: 16px; padding: 16px; box-shadow: 0 1px 2px rgba(0,0,0,.05); scrollbar-width: thin; }
+  .page:has(#sf) > .pills, .page:has(#sf) > #res { grid-column: 2; }
+  .page:has(#sf) > #res { margin-top: 0 !important; }
+  #sf .chips { flex-wrap: wrap; overflow: visible; }
+  #sf .chips:has([data-cat]) { display: none; } /* les catégories sont déjà dans l'en-tête */
+  #sf .chips:has([data-cat]) + .subchips { margin-top: 10px; }
+  #sf .filterbox { border: 0; padding: 0; margin: 4px 0; }
+  #sf .fgrid { grid-template-columns: 1fr 1fr; }
+  #sf #seeres { position: sticky; bottom: 0; }
   /* Fiche annonce : grande galerie + vignettes à gauche, « boîte d'achat » collante à droite */
   .page.detail { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 8px 28px; align-items: start; }
   .page.detail > .topbar { display: none; }
@@ -518,3 +528,15 @@ html, body { overflow-x: clip; }
 .adm .row.wrap > select { min-width: 100px; }
 .adm-lr a, .adm-row > a { text-decoration: none; color: var(--dark); }
 .rjabcheck #rjc { display: block; margin-top: 4px; color: var(--red); font-weight: 700; }
+
+/* Filtre « État » et fiche technique proposée dans « Vendre » */
+.cond { margin: 6px 0 4px; } .cond label { font-size: 13px; margin: 6px 0 4px; display: block; }
+.specbox { display: flex; gap: 10px; background: #F0F6FF; border: 1px solid #C9DDFB; border-radius: 14px; padding: 10px 12px; margin: 10px 0; font-size: 14px; }
+.specbox > img { width: 32px; height: 32px; border-radius: 50%; flex: none; }
+.specbox > div { flex: 1; min-width: 0; }
+.specrow { margin-top: 8px; } .specrow small { display: block; color: #4B5563; margin-bottom: 4px; font-weight: 600; }
+.specrow .chips button small { opacity: .75; color: inherit; font-size: 11px; margin-inline-start: 4px; }
+.specbox .row { align-items: center; margin-top: 10px; gap: 8px; } .specbox .row span { flex: 1; }
+.sheet #ffattrs .filterbox { margin: 10px 0 0; }
+.specrow .chips button { background: #fff; color: var(--dark); border-color: #D6DEE8; } .specrow .chips button.on { background: var(--dark); color: #fff; border-color: var(--dark); }
+.specrow .chips button small { display: block; }

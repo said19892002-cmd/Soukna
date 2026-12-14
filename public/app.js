@@ -23,6 +23,15 @@ const govName = (id) => state.meta.governorates.find((g) => g.id === id)?.[state
 const subsOf = (cat) => state.meta.subcategories?.[cat] || [];
 const subName = (cat, sub) => String(sub || '').split(',').map((x) => subsOf(cat).find((s) => s.id === x)?.[state.lang]).filter(Boolean).join(' / ');
 const fieldsOf = (cat, sub) => { const m = new Map(); for (const x of String(sub || '').split(',')) for (const f of subsOf(cat).find((s) => s.id === x)?.fields || []) if (!m.has(f.id)) m.set(f.id, f); return [...m.values()]; };
+// Modèles proposés pour un champ « Modèle » selon la marque choisie (voitures, téléphones, PC ; pièces auto → modèles de voitures).
+const modelList = (sub, x, vals) => {
+  if (!x.models) return null;
+  const brand = vals[typeof x.models === 'string' ? x.models : 'brand'];
+  return state.meta.models?.[x.id === 'formodel' ? 'cars' : sub]?.[brand] || null;
+};
+// État de l'objet (neuf, comme neuf…) : filtre commun, sauf là où ça n'a pas de sens.
+const CONDITIONS = ['new', 'likenew', 'good', 'repair'];
+const hasCondition = (cat) => !['realestate', 'jobs'].includes(cat);
 const optName = (f, v) => f.options?.find((o) => o.id === String(v))?.[state.lang] || v;
 const numFmt = (n) => Number(n).toLocaleString('fr-FR').replace(/\s/g, ' ');
 function attrValue(f, v) {
@@ -443,7 +452,19 @@ function filterFieldTpl(x, f) {
     <input name="${x.id}_max" type="number" inputmode="numeric" placeholder="${t('max')}" value="${f[x.id + '_max'] || ''}" data-attr></div></div>`;
   if (x.type === 'multi') return html`<div class="span2"><label>${x[state.lang]}</label><input type="hidden" name="${x.id}" value="${f[x.id] || ''}">
     <div class="chips wrap">${x.options.map((o) => html`<button type="button" data-multi="${x.id}" data-v="${o.id}" class="${String(f[x.id] || '').split(',').includes(o.id) ? 'on' : ''}">${o[state.lang]}</button>`)}</div></div>`;
+  if (x.type === 'text') {
+    const models = modelList(String(f.sub || '').split(',')[0], x, f);
+    return html`<div><label>${x[state.lang]}</label><input name="${x.id}" maxlength="60" autocomplete="off" placeholder="${models?.length ? t('modelPick') : x.placeholder || ''}" value="${f[x.id] || ''}" data-attr
+      ${raw(models?.length ? `list="fdl-${x.id}"` : '')}>${models?.length ? html`<datalist id="fdl-${x.id}">${models.map((m) => html`<option value="${m}">`)}</datalist>` : ''}</div>`;
+  }
   return '';
+}
+// État (neuf, comme neuf, bon état, à réparer) : plusieurs choix possibles.
+function conditionTpl(f) {
+  if (!hasCondition(f.category)) return '';
+  const on = String(f.condition || '').split(',');
+  return html`<div class="cond"><label>${t('condition')}</label><input type="hidden" name="condition" value="${f.condition || ''}">
+    <div class="chips wrap">${CONDITIONS.map((c) => html`<button type="button" data-multi="condition" data-v="${c}" class="${on.includes(c) ? 'on' : ''}">${t('cond_' + c)}</button>`)}</div></div>`;
 }
 function attrFiltersTpl(f) {
   if (!f.category || !f.sub) return '';
@@ -471,6 +492,7 @@ function activePillsTpl(f) {
       if (f[x.id + '_max']) pills.push([x.id + '_max', x.id === 'year' ? `${t('until')} ${f[x.id + '_max']}` : `${x[state.lang]} ≤ ${attrValue(x, f[x.id + '_max'])}`]);
     } else if (f[x.id] && x.filter) pills.push([x.id, attrValue(x, f[x.id])]);
   }
+  if (f.condition) pills.push(['condition', String(f.condition).split(',').map((c) => t('cond_' + c)).join(', ')]);
   if (f.delivery) pills.push(['delivery', t('deliveryShort')]); if (f.exchange) pills.push(['exchange', t('exchangeShort')]);
   if (!pills.length) return '';
   return html`<div class="pills">${pills.map(([k, l]) => html`<button type="button" class="pill-x" data-rm="${k}">${l} <span aria-hidden="true">×</span></button>`)}
@@ -485,12 +507,14 @@ function bindAttrFilters(form) {
     timer = setTimeout(async () => {
       const p = new URLSearchParams([...new FormData(form)].filter(([, v]) => v));
       try {
-        const { listings } = await api('/listings?' + p);
-        btn.querySelector('span').textContent = listings.length ? `${t('see')} ${listings.length >= 24 ? '24+' : listings.length} ${listings.length > 1 ? t('listingsWord') : t('listingWord')}` : t('noResultsShort');
+        const { count: n } = await api('/listings/count?' + p);
+        btn.querySelector('span').textContent = n ? `${t('see')} ${numFmt(n)} ${n > 1 ? t('listingsWord') : t('listingWord')}` : t('noResultsShort');
       } catch {}
     }, 250);
   };
   form.querySelectorAll('select[data-attr]').forEach((s) => s.onchange = count);
+  // Changer de marque met à jour la liste des modèles proposés.
+  form.querySelectorAll('select[name=brand], select[name=forbrand]').forEach((s) => { if (form.querySelector('input[name=model], input[name=formodel]')) s.onchange = () => (form.dataset.live ? form.dispatchEvent(new Event('refresh')) : form.requestSubmit()); });
   form.querySelectorAll('input[data-attr], input[name=min], input[name=max]').forEach((i) => { i.oninput = count; i.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); form.requestSubmit(); } }; });
   form.querySelectorAll('[data-multi]').forEach((b) => b.onclick = () => {
     const inp = form.elements[b.dataset.multi]; const set = new Set(inp.value.split(',').filter(Boolean));
@@ -525,6 +549,7 @@ async function searchPage(app, _m, params) {
         <button type="button" data-sub="" class="${!f.sub ? 'on' : ''}">${t('allSubs')}</button>
         ${subsOf(f.category).map((x) => html`<button type="button" data-sub="${x.id}" class="${f.sub === x.id ? 'on' : ''}">${x[state.lang]}<small class="cnt" data-cnt="${x.id}"></small></button>`)}</div>` : ''}
       ${attrFiltersTpl(f)}
+      ${conditionTpl(f)}
       <div class="row">
         <select name="governorate" aria-label="${t('governorate')}"><option value="">${t('allGovs')}</option>
           ${govs.map((g) => html`<option value="${g.id}" ${raw(f.governorate === g.id ? 'selected' : '')}>${g[state.lang]}</option>`)}</select>
@@ -808,13 +833,62 @@ function attrFormTpl(d) {
     if (x.type === 'select') return html`<div>${lab}<select data-af="${x.id}"><option value="">—</option>${x.options.map((o) => html`<option value="${o.id}" ${raw(String(v) === o.id ? 'selected' : '')}>${o[state.lang]}</option>`)}</select></div>`;
     if (x.type === 'number') return html`<div>${lab}<input data-af="${x.id}" type="number" inputmode="numeric" min="${x.min ?? 0}" max="${x.max ?? ''}" value="${v}"></div>`;
     if (x.type === 'text') {
-      const models = x.id === 'model' ? state.meta.models?.[d.subcategory]?.[d.attrs.brand] : null;
-      if (models?.length) return html`<div>${lab}<input data-af="${x.id}" maxlength="60" list="dl-model" placeholder="${t('modelHint')}" value="${v}"><datalist id="dl-model">${models.map((m) => html`<option value="${m}">`)}</datalist></div>`;
+      const models = modelList(d.subcategory, x, d.attrs);
+      // La fiche technique du modèle s'affiche juste sous le champ « Modèle ».
+      const specs = x.id === 'model' && ['cars', 'smartphones'].includes(d.subcategory) ? html`<div class="span2" id="specs">${specTpl(d)}</div>` : '';
+      if (models?.length) return html`<div>${lab}<input data-af="${x.id}" maxlength="60" list="dl-${x.id}" placeholder="${t('modelHint')}" value="${v}"><datalist id="dl-${x.id}">${models.map((m) => html`<option value="${m}">`)}</datalist></div>${specs}`;
       return html`<div>${lab}<input data-af="${x.id}" maxlength="60" placeholder="${x.placeholder || ''}" value="${v}"></div>`;
     }
     if (x.type === 'multi') return html`<div class="span2">${lab}<div class="chips wrap">${x.options.map((o) => html`<button type="button" data-am="${x.id}" data-v="${o.id}" class="${(d.attrs[x.id] || []).includes(o.id) ? 'on' : ''}">${o[state.lang]}</button>`)}</div></div>`;
     return '';
   })}</div>`;
+}
+
+// Fiche technique du modèle choisi (voitures, téléphones) : Rjab propose, le vendeur choisit d'un geste.
+let SPECS = null;
+const loadSpecs = () => SPECS ? Promise.resolve(SPECS) : api('/specs').then((r) => (SPECS = r)).catch(() => null);
+function specOf(d) {
+  const table = SPECS?.specs?.[d.subcategory]?.[d.attrs.brand]; if (!table || !d.attrs.model) return null;
+  const m = String(d.attrs.model).trim().toLowerCase();
+  const key = Object.keys(table).find((k) => k.toLowerCase() === m) || Object.keys(table).find((k) => m.startsWith(k.toLowerCase() + ' '));
+  return key ? { name: key, ...table[key] } : null;
+}
+function specTpl(d) {
+  const sp = specOf(d); if (!sp) return '';
+  const fields = fieldsOf(d.category, d.subcategory), fld = (id) => fields.find((x) => x.id === id);
+  const chip = (id, v, label) => html`<button type="button" data-spec="${id}" data-v="${v}" class="${String(d.attrs[id] ?? '') === String(v) ? 'on' : ''}">${label}</button>`;
+  const row = (title, chips) => html`<div class="specrow"><small>${title}</small><div class="chips wrap">${chips}</div></div>`;
+  if (d.subcategory === 'cars') {
+    const engines = sp.engines.filter((e) => !d.attrs.fuel || e.fuel === d.attrs.fuel);
+    return html`<div class="specbox"><img src="/icons/rjab.webp" alt=""><div><b>${sp.name}</b> <span class="mut">· ${sp.from} – ${sp.to > new Date().getFullYear() ? t('today') : sp.to} · ${optName(fld('body'), sp.body)}</span>
+      ${sp.fuels.length > 1 ? row(fld('fuel')[state.lang], sp.fuels.map((f) => chip('fuel', f, optName(fld('fuel'), f)))) : ''}
+      ${row(t('pickEngine'), engines.map((e) => html`<button type="button" data-engine="${e.label}" data-fuel="${e.fuel}" class="${d.attrs.version === e.label ? 'on' : ''}">${e.label} <small>${optName(fld('fuel'), e.fuel)}</small></button>`))}
+      ${sp.gearbox.length > 1 ? row(fld('gearbox')[state.lang], sp.gearbox.map((g) => chip('gearbox', g, optName(fld('gearbox'), g)))) : ''}
+      ${row(fld('year')[state.lang], (() => { const ys = []; for (let y = Math.min(sp.to, new Date().getFullYear()); y >= sp.from && ys.length < 14; y--) ys.push(y); return ys.map((y) => chip('year', y, String(y))); })())}
+      ${(() => { const auto = specAuto(d, sp); return auto.length ? html`<div class="row"><span class="mut">${t('specSuggest')} <b>${auto.map(([k, v]) => attrValue(fld(k), v)).join(' · ')}</b></span><button type="button" class="btn small" id="specapply">${t('apply')}</button></div>` : ''; })()}
+    </div></div>`;
+  }
+  if (d.subcategory === 'smartphones') {
+    return html`<div class="specbox"><img src="/icons/rjab.webp" alt=""><div><b>${sp.name}</b> <span class="mut">· ${t('releasedIn')} ${sp.year}</span>
+      ${sp.storage.length ? row(fld('storage')[state.lang], sp.storage.map((v) => chip('storage', v, optName(fld('storage'), v)))) : ''}
+      ${sp.ram.length > 1 ? row(fld('ram')[state.lang], sp.ram.map((v) => chip('ram', v, optName(fld('ram'), v)))) : ''}
+      ${(() => { const auto = specAuto(d, sp); return auto.length ? html`<div class="row"><span class="mut">${t('specSuggest')} <b>${auto.map(([k, v]) => `${fld(k)[state.lang]} : ${attrValue(fld(k), v)}`).join(' · ')}</b></span><button type="button" class="btn small" id="specapply">${t('apply')}</button></div>` : ''; })()}
+    </div></div>`;
+  }
+  return '';
+}
+// Ce qui n'a qu'une seule valeur possible pour ce modèle (et que le vendeur n'a pas encore rempli) : proposé en un clic.
+function specAuto(d, sp) {
+  const out = [], empty = (k) => d.attrs[k] == null || d.attrs[k] === '';
+  if (d.subcategory === 'cars') {
+    if (empty('body')) out.push(['body', sp.body]);
+    if (empty('fuel') && sp.fuels.length === 1) out.push(['fuel', sp.fuels[0]]);
+    if (empty('gearbox') && sp.gearbox.length === 1) out.push(['gearbox', sp.gearbox[0]]);
+  } else if (d.subcategory === 'smartphones') {
+    if (empty('ram') && sp.ram.length === 1) out.push(['ram', sp.ram[0]]);
+    if (empty('storage') && sp.storage.length === 1) out.push(['storage', sp.storage[0]]);
+  }
+  return out;
 }
 
 route(/^\/sell$/, async (app, _m, params) => {
@@ -876,7 +950,21 @@ route(/^\/sell$/, async (app, _m, params) => {
       app.querySelectorAll('[data-cond]').forEach((b) => b.onclick = () => { save(); d.condition = d.condition === b.dataset.cond ? null : b.dataset.cond; draw(); });
       // La marque change la liste des modèles proposés
       const brandSel = app.querySelector('select[data-af="brand"]');
-      if (brandSel && fieldsOf(d.category, d.subcategory).some((x) => x.id === 'model')) brandSel.onchange = () => { save(); delete d.attrs.model; draw(); };
+      if (brandSel && fieldsOf(d.category, d.subcategory).some((x) => x.id === 'model')) brandSel.onchange = () => { save(); delete d.attrs.model; delete d.attrs.version; draw(); };
+      const forBrand = app.querySelector('select[data-af="forbrand"]');
+      if (forBrand) forBrand.onchange = () => { save(); delete d.attrs.formodel; draw(); };
+      // Modèle choisi → fiche technique proposée (années, moteurs, boîte, stockage…), le vendeur choisit.
+      const modelIn = app.querySelector('input[data-af="model"]');
+      if (modelIn && ['cars', 'smartphones'].includes(d.subcategory)) {
+        loadSpecs().then(() => { const box = $('#specs'); if (box && !box.innerHTML.trim() && specOf(d)) draw(); });
+        modelIn.onchange = () => setTimeout(() => { save(); draw(); }); // après le « blur », sinon le navigateur proteste
+      }
+      app.querySelectorAll('[data-spec]').forEach((b) => b.onclick = () => { save(); const k = b.dataset.spec, v = b.dataset.v; d.attrs[k] = String(d.attrs[k]) === v ? undefined : (k === 'year' ? Number(v) : v); if (d.attrs[k] === undefined) delete d.attrs[k]; if (k === 'fuel' && d.attrs.version) delete d.attrs.version; draw(); });
+      app.querySelectorAll('[data-engine]').forEach((b) => b.onclick = () => { save(); d.attrs.version = b.dataset.engine; d.attrs.fuel = b.dataset.fuel; draw(); });
+      const sa = $('#specapply'); if (sa) sa.onclick = () => { save(); for (const [k, v] of specAuto(d, specOf(d))) d.attrs[k] = v; draw(); };
+      // Marques de mode : liste des plus courantes, saisie libre possible.
+      if (d.category === 'fashion') loadSpecs().then((r) => { const inp = app.querySelector('input[data-af="brand"]'); if (!inp || !r?.fashionBrands || inp.list) return;
+        inp.setAttribute('list', 'dl-fbrand'); inp.insertAdjacentHTML('afterend', html`<datalist id="dl-fbrand">${r.fashionBrands.map((b) => html`<option value="${b}">`)}</datalist>`.s); });
       // Rjab lit le titre et propose catégorie / sous-catégorie / détails (sans rien imposer)
       let gt; const guess = async () => {
         const title = $('#ti')?.value.trim(); const box = $('#guess'); if (!box) return;
@@ -1260,26 +1348,41 @@ function sheet(content) {
   return el;
 }
 function openFilters(f = {}) {
-  const el = sheet(html`<h2>${t('filters')}</h2><form id="ff">
+  const el = sheet(html`<h2>${t('filters')}</h2><form id="ff" data-live="1">
     <label>${t('category')}</label><select name="category"><option value="">${t('allCats')}</option>${state.meta.categories.map((c) => html`<option value="${c.id}" ${raw(f.category === c.id ? 'selected' : '')}>${c[state.lang]}</option>`)}</select>
     <div id="ffsubw" hidden><label>${t('subcategory')}</label><select name="sub" id="ffsub"></select></div>
-    <label>${t('governorate')}</label><select name="governorate"><option value="">${t('allGovs')}</option>${state.meta.governorates.map((g) => html`<option value="${g.id}" ${raw((f.governorate || state.user?.governorate) === g.id && f.governorate !== '' ? '' : '')}>${g[state.lang]}</option>`)}</select>
+    <div id="ffattrs"></div>
+    <label>${t('governorate')}</label><select name="governorate"><option value="">${t('allGovs')}</option>${state.meta.governorates.map((g) => html`<option value="${g.id}" ${raw(f.governorate === g.id ? 'selected' : '')}>${g[state.lang]}</option>`)}</select>
     <label>${t('price')}</label><div class="row"><input name="min" type="number" inputmode="numeric" placeholder="${t('priceMin')}"><input name="max" type="number" inputmode="numeric" placeholder="${t('priceMax')}"></div>
-    <div class="toggle"><span>🚚 ${t('delivery')}</span><input type="checkbox" name="delivery"></div>
-    <div class="toggle"><span>🔄 ${t('exchange')}</span><input type="checkbox" name="exchange"></div>
+    <div id="ffcond"></div>
+    <div class="toggle"><span>🚚 ${t('delivery')}</span><input type="checkbox" name="delivery" value="1"></div>
+    <div class="toggle"><span>🔄 ${t('exchange')}</span><input type="checkbox" name="exchange" value="1"></div>
     <input type="hidden" name="q" value="${f.q || ''}">
-    <button class="btn">${icon('search')} ${t('seeResults')}</button></form>`);
-  const fillSubs = () => {
-    const cat = el.querySelector('[name=category]').value, subs = subsOf(cat);
-    el.querySelector('#ffsubw').hidden = !subs.length;
-    el.querySelector('#ffsub').innerHTML = html`<option value="">${t('allSubs')}</option>${subs.map((x) => html`<option value="${x.id}">${x[state.lang]}</option>`)}`.s;
+    <button class="btn" id="seeres">${icon('search')} <span>${t('seeResults')}</span></button></form>`);
+  const form = el.querySelector('#ff'), catSel = form.elements.category, subSel = el.querySelector('#ffsub');
+  // Catégorie → sous-catégorie → ses filtres (marque, année, taille…) tout de suite, avant même de chercher.
+  const drawAttrs = () => {
+    const vals = Object.fromEntries([...new FormData(form)].filter(([, v]) => v));
+    const cur = { ...vals, category: catSel.value, sub: subSel.value };
+    mount(el.querySelector('#ffattrs'), attrFiltersTpl(cur) || html``);
+    mount(el.querySelector('#ffcond'), conditionTpl(cur) || html``);
+    bindAttrFilters(form);
+    form.querySelector('select[name=sub]').onchange = drawAttrs;
+    form.querySelector('select[name=category]').onchange = fillSubs;
+    form.querySelectorAll('select[name=governorate], input[type=checkbox]').forEach((x) => x.onchange = () => form.querySelector('input[name=min]').dispatchEvent(new Event('input')));
+    form.querySelector('input[name=min]').dispatchEvent(new Event('input'));
   };
-  el.querySelector('[name=category]').onchange = fillSubs; fillSubs();
-  el.querySelector('#ff').onsubmit = (e) => {
+  const fillSubs = () => {
+    const subs = subsOf(catSel.value);
+    el.querySelector('#ffsubw').hidden = !subs.length;
+    subSel.innerHTML = html`<option value="">${t('allSubs')}</option>${subs.map((x) => html`<option value="${x.id}" ${raw(f.sub === x.id && f.category === catSel.value ? 'selected' : '')}>${x[state.lang]}</option>`)}`.s;
+    drawAttrs();
+  };
+  form.addEventListener('refresh', drawAttrs);
+  fillSubs();
+  form.onsubmit = (e) => {
     e.preventDefault();
-    const fd = new FormData(e.target);
-    const p = new URLSearchParams([...fd].filter(([k, v]) => v && !['delivery', 'exchange'].includes(k)));
-    if (fd.get('delivery')) p.set('delivery', '1'); if (fd.get('exchange')) p.set('exchange', '1');
+    const p = new URLSearchParams([...new FormData(form)].filter(([, v]) => v));
     el.remove(); go('/search?' + p);
   };
 }
