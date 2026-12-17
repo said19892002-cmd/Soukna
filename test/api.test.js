@@ -663,3 +663,38 @@ test('Admin : repartir à zéro (démo puis tout), la démo ne revient plus', as
   assert.equal((await adm('/me')).status, 200, 'l\'admin reste connecté');
   assert.equal((await one_(`SELECT value FROM settings WHERE key='demo_seed'`)).value, 'off');
 });
+
+test('Vérification du numéro par WhatsApp (le membre nous écrit)', async () => {
+  const crypto = await import('node:crypto');
+  const c = client();
+  const rc = await c('/auth/request-code', { method: 'POST', body: { email: 'wa@test.tn' } });
+  await c('/auth/verify', { method: 'POST', body: { email: 'wa@test.tn', code: rc.data.demoCode } });
+  await c('/me', { method: 'PATCH', body: { firstName: 'Nour', lastName: 'Ben Ali', governorate: 'sousse' } });
+  assert.equal((await c('/me/phone/whatsapp', { method: 'POST' })).status, 503, 'pas configuré : bouton absent');
+  Object.assign(process.env, { WA_NUMBER: '21650000001', WA_VERIFY_TOKEN: 'mot-secret', WA_APP_SECRET: 'cle-app' });
+  try {
+    assert.equal((await anon('/meta')).data.waVerify, true);
+    const st = await c('/me/phone/whatsapp', { method: 'POST' });
+    assert.match(st.data.link, /^https:\/\/wa\.me\/21650000001\?text=.*SWK-\d{6}/);
+    // Meta vérifie le webhook
+    const W = 'http://localhost:3999/webhooks/whatsapp';
+    assert.equal(await (await fetch(W + '?hub.mode=subscribe&hub.verify_token=mot-secret&hub.challenge=42')).text(), '42');
+    assert.equal((await fetch(W + '?hub.mode=subscribe&hub.verify_token=faux&hub.challenge=42')).status, 403);
+    const send = (payload, secret = 'cle-app') => {
+      const body = JSON.stringify(payload);
+      const sig = 'sha256=' + crypto.createHmac('sha256', secret).update(body).digest('hex');
+      return fetch(W, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Hub-Signature-256': sig }, body });
+    };
+    const msg = (from, text) => ({ entry: [{ changes: [{ value: { messages: [{ from, type: 'text', text: { body: text } }] } }] }] });
+    // Fausse signature : refusé, rien ne change
+    assert.equal((await send(msg('33781112233', 'Code ' + st.data.code), 'pirate')).status, 403);
+    assert.equal((await c('/me')).data.user.phoneVerified, false);
+    assert.equal((await send(msg('33781112233', 'Swikna : je vérifie mon numéro. Code ' + st.data.code))).status, 200);
+    await new Promise((r) => setTimeout(r, 300));
+    const me = (await c('/me')).data.user;
+    assert.equal(me.phone, '+33781112233'); assert.equal(me.phoneVerified, true);
+    // Changer de numéro enlève la vérification
+    const ch = await c('/me', { method: 'PATCH', body: { phone: '+33 7 81 11 22 44' } });
+    assert.equal(ch.data.user.phoneVerified, false);
+  } finally { for (const k of ['WA_NUMBER', 'WA_VERIFY_TOKEN', 'WA_APP_SECRET']) delete process.env[k]; }
+});

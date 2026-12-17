@@ -21,6 +21,7 @@ import { r2On, putPhoto, getPhoto, dropPhotoFiles } from './storage.js';
 import { guessIntent, logMiss, loadLearned, TEACHABLE, matchFaq, learnFromRephrase } from './rjab-learn.js';
 import { smallTalk, hello, flavor } from './rjab-voice.js';
 import { findBadWord, addBadWord, delBadWord, customWords, addGoodWord, delGoodWord, goodWords } from './profanity.js';
+import { waConfigured, startCheck } from './whatsapp.js';
 import { normalizePhone, normalizeTnMobile, normalizeMobile, hashCode, createSession, destroySession, requireUser, requireAdmin } from './auth.js';
 
 export const api = express.Router();
@@ -36,7 +37,7 @@ const rude = (res, ...texts) => { const w = findBadWord(...texts); if (w) { bad(
 // Fiches techniques (marque → modèle → années, moteurs, stockage…) : chargées seulement par le formulaire « Vendre ».
 api.get('/specs', (_req, res) => { res.set('Cache-Control', 'public, max-age=86400'); res.json({ specs: SPECS, fashionBrands: FASHION_BRANDS }); });
 api.get('/faq', (req, res) => res.json({ items: helpList(String(req.query.lang || 'fr')) }));
-api.get('/meta', (_req, res) => res.json({ categories: CATEGORIES, subcategories: SUBCATEGORIES, models: MODELS, governorates: GOVERNORATES, demoCodes: process.env.DEMO_SHOW_CODE === 'true', smsLogin: smsOn() }));
+api.get('/meta', (_req, res) => res.json({ categories: CATEGORIES, subcategories: SUBCATEGORIES, models: MODELS, governorates: GOVERNORATES, demoCodes: process.env.DEMO_SHOW_CODE === 'true', smsLogin: smsOn(), waVerify: waConfigured() }));
 // Connexion par SMS désactivée tant que LOGIN_SMS n'est pas à true (bêta : e-mail seulement, gratuit).
 const smsOn = () => process.env.LOGIN_SMS === 'true' || process.env.NODE_ENV === 'test';
 
@@ -91,6 +92,12 @@ api.get('/me/invites', requireUser, wrap(async (req, res) => {
   res.json({ count: r.n });
 }));
 
+// Vérifier son numéro par WhatsApp : lien wa.me avec un code (voir src/whatsapp.js).
+api.post('/me/phone/whatsapp', requireUser, limiter(10, 3600), wrap(async (req, res) => {
+  if (!waConfigured()) return res.status(503).json({ error: 'wa_off' });
+  res.json(await startCheck(req.user.id, req.user.lang));
+}));
+
 api.post('/auth/logout', wrap(async (req, res) => { await destroySession(req, res); res.json({ ok: true }); }));
 
 // Profil complet : obligatoire pour publier ou écrire un message.
@@ -99,7 +106,7 @@ export const profileComplete = (u) => !!(u && u.first_name && u.last_name && u.g
 const publicMe = (u) => u && ({
   id: u.id, displayName: u.display_name, firstName: u.first_name || '', lastName: u.last_name || '', address: u.address || '', phone: u.phone || '',
   phoneLocked: !!(u.phone && !u.email), profileComplete: profileComplete(u), isNew: !u.first_name && Date.now() - new Date(u.created_at) < 864e5, governorate: u.governorate, lang: u.lang,
-  personalize: u.personalize, notify: u.notify, whatsapp: u.whatsapp, role: u.role, phoneEnd: u.phone ? u.phone.slice(-2) : null, email: u.email ? u.email.replace(/^(.).*?@/, '$1•••@') : null, hasPhone: !!u.phone,
+  personalize: u.personalize, notify: u.notify, whatsapp: u.whatsapp, role: u.role, phoneEnd: u.phone ? u.phone.slice(-2) : null, email: u.email ? u.email.replace(/^(.).*?@/, '$1•••@') : null, hasPhone: !!u.phone, phoneVerified: !!(u.phone && u.phone_verified_at),
 });
 
 api.get('/me', (req, res) => res.json({ user: publicMe(req.user) }));
@@ -134,7 +141,9 @@ api.patch('/me', requireUser, wrap(async (req, res) => {
   const whatsapp = (typeof b.whatsapp === 'boolean' ? b.whatsapp : req.user.whatsapp) && !!phone; // WhatsApp seulement avec un numéro
   // Désactiver la personnalisation efface immédiatement l'historique utilisé pour le feed.
   if (!personalize) await q('DELETE FROM interest_events WHERE user_id=$1', [req.user.id]);
-  const u = await one(`UPDATE users SET display_name=$2, governorate=$3, lang=$4, personalize=$5, notify=$6, whatsapp=$7, first_name=$8, last_name=$9, address=$10, phone=$11 WHERE id=$1 RETURNING *`,
+  // Nouveau numéro : il n'est plus vérifié.
+  const u = await one(`UPDATE users SET display_name=$2, governorate=$3, lang=$4, personalize=$5, notify=$6, whatsapp=$7, first_name=$8, last_name=$9, address=$10, phone=$11,
+    phone_verified_at=CASE WHEN phone IS NOT DISTINCT FROM $11 THEN phone_verified_at END WHERE id=$1 RETURNING *`,
     [req.user.id, name, gov, lang, personalize, notify, whatsapp, first || null, last || null, address || null, phone]);
   // Plus de numéro : on ne l'affiche plus sur aucune annonce.
   if (!u.phone) await q('UPDATE listings SET show_phone=false WHERE user_id=$1', [u.id]);
@@ -823,13 +832,13 @@ api.post('/push/unsubscribe', requireUser, wrap(async (req, res) => {
 // ---------- Contact WhatsApp (seulement si le vendeur l'a accepté, et pour les membres connectés) ----------
 // « Afficher le numéro » : seulement pour les membres connectés (les robots ne récupèrent pas les numéros), compté pour le vendeur.
 api.get('/listings/:id/phone', requireUser, limiter(40, 60), wrap(async (req, res) => {
-  const r = await one(`SELECT u.phone, l.user_id FROM listings l JOIN users u ON u.id=l.user_id
+  const r = await one(`SELECT u.phone, u.phone_verified_at IS NOT NULL AS verified, l.user_id FROM listings l JOIN users u ON u.id=l.user_id
     WHERE l.id=$1 AND l.status='active' AND l.show_phone AND u.phone IS NOT NULL AND NOT u.banned`, [Number(req.params.id)]);
   if (!r) return res.sendStatus(404);
   if (await blockedBetween(req.user.id, r.user_id)) return res.status(403).json({ error: 'blocked' });
   if (r.user_id !== req.user.id) await q('UPDATE listings SET phone_clicks=phone_clicks+1 WHERE id=$1', [Number(req.params.id)]);
   const nat = r.phone.startsWith('+216') ? r.phone.slice(4) : null;
-  res.json({ phone: r.phone, display: nat ? nat.replace(/^(\d{2})(\d{3})(\d{3})$/, '$1 $2 $3') : r.phone, tel: 'tel:' + r.phone });
+  res.json({ phone: r.phone, display: nat ? nat.replace(/^(\d{2})(\d{3})(\d{3})$/, '$1 $2 $3') : r.phone, tel: 'tel:' + r.phone, verified: r.verified });
 }));
 
 api.get('/listings/:id/whatsapp', requireUser, limiter(30, 60), wrap(async (req, res) => {

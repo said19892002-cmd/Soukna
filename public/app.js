@@ -388,7 +388,7 @@ const actions = {
     if (!state.user) return go('/login?next=' + encodeURIComponent('/annonce/' + l.id));
     try {
       const r = await api(`/listings/${l.id}/phone`);
-      btn.outerHTML = html`<div class="phonebox"><b dir="ltr">📞 ${r.display}</b><a class="btn small" href="${r.tel}">${t('call')}</a></div>`.s;
+      btn.outerHTML = html`<div class="phonebox"><b dir="ltr">📞 ${r.display}${r.verified ? html` <small class="wav" title="${t('waVerified')}">✅</small>` : ''}</b><a class="btn small" href="${r.tel}">${t('call')}</a></div>`.s;
     } catch (err) { toast(err.code === 'blocked' ? t('blockedShort') : t('errorGeneric')); }
   },
   async whatsapp(l) {
@@ -783,6 +783,8 @@ route(/^\/me$/, async (app, _m, params) => {
       <label for="tel">${t('phone')} <span class="mut">(${t('optional')})</span></label>
       <div dir="ltr"><input id="tel" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="${t('phonePh')}" value="${nat}" ${raw(u.phoneLocked ? 'readonly' : '')}></div>
       <p class="mut hint" id="telh">${u.phoneLocked ? t('phoneLocked') : t('phoneHint')}</p>
+      ${state.meta.waVerify && !u.phoneLocked ? (u.phoneVerified ? html`<p class="hint ok">✅ ${t('waVerified')}</p>`
+        : html`<div class="wabox"><p class="mut">${t('waWhy')}</p><button type="button" class="btn small wa" id="wav">${t('waVerify')}</button><p class="mut hint" id="wah"></p></div>`) : ''}
       <div class="err" id="pe"></div><button class="btn">${firstTime && u.isNew ? t('createAccount') : t('save')}</button></form>
     ${firstTime ? '' : html`
     <div class="invite"><b>🎁 ${t('inviteTitle')}</b><p class="mut">${t('inviteHint')}</p><p id="invn" class="mut"></p>
@@ -815,6 +817,20 @@ ${u.hasPhone ? html`<div class="toggle"><div><b>${t('whatsappSetting')}</b><p cl
     h.className = 'hint ' + (err ? 'ko' : 'ok'); h.textContent = err ? t('err_' + err) : '✓ ' + t(tn ? 'phoneOk' : 'phoneOkIntl');
   };
   $('#tel').oninput = telCheck; telCheck();
+  // Vérification par WhatsApp : on ouvre WhatsApp avec le code, puis on attend que Meta nous transmette le message.
+  if ($('#wav')) $('#wav').onclick = async () => {
+    try {
+      const { link } = await api('/me/phone/whatsapp', { method: 'POST' });
+      window.open(link, '_blank', 'noopener');
+      $('#wah').textContent = t('waWaiting');
+      const t0 = Date.now();
+      const poll = setInterval(async () => {
+        if (!$('#wah') || Date.now() - t0 > 10 * 60e3) return clearInterval(poll);
+        const r = await api('/me').catch(() => null);
+        if (r?.user?.phoneVerified) { clearInterval(poll); state.user = r.user; toast('✅ ' + t('waVerified')); render(); }
+      }, 3000);
+    } catch { $('#wah').textContent = t('errorGeneric'); }
+  };
   $('#pf').onsubmit = async (e) => {
     e.preventDefault();
     if (!$('#fn').value.trim() || !$('#ln').value.trim() || !$('#gv').value) { $('#pe').textContent = t('fillRequired'); return; }

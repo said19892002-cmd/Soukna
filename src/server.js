@@ -7,6 +7,7 @@ import { loadUser, sameOrigin } from './auth.js';
 import { api } from './api.js';
 import { listingPage, robots, sitemap, categoryPage, ogImage, helpPage } from './seo.js';
 import { initPush } from './push.js';
+import { whatsappHook } from './whatsapp.js';
 
 const app = express();
 const PUBLIC = fileURLToPath(new URL('../public', import.meta.url));
@@ -22,7 +23,8 @@ app.use(helmet({
   },
   crossOriginEmbedderPolicy: false,
 }));
-app.use(express.json({ limit: '100kb' }));
+// Le corps brut est gardé pour le webhook WhatsApp (vérification de la signature de Meta).
+app.use(express.json({ limit: '100kb', verify: (req, _res, buf) => { if (req.originalUrl.startsWith('/webhooks/')) req.rawBody = buf; } }));
 app.use(cookieParser());
 app.get('/healthz', (_req, res) => res.send('ok'));
 // Adresse principale : swikna.fr, www.swikna.com… renvoient vers CANONICAL_HOST (ex. swikna.com).
@@ -33,6 +35,7 @@ app.use((req, res, next) => {
   if (main && host !== main && /(^|\.)swikna\.[a-z]+$/.test(host)) return res.redirect(301, `https://${main}${req.originalUrl}`);
   next();
 });
+app.use('/webhooks/whatsapp', whatsappHook);
 app.use('/api', sameOrigin, loadUser, api);
 app.get('/robots.txt', robots);
 app.get('/sitemap.xml', sitemap);
