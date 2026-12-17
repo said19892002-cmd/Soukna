@@ -6,7 +6,7 @@ export const STRINGS = {
     noResults: 'Aucune annonce trouvée. Essaie un autre mot ou une autre ville.', dt: 'DT', priceFree: 'Prix à débattre',
     contact: 'Envoyer un message', share: 'Partager', fav: 'Favori', report: 'Signaler', sold: 'Vendu',
     loginTitle: 'Connexion', loginIntro: 'Entre ton numéro de mobile (Tunisie ou étranger). On t\'envoie un code par SMS. Ton numéro n\'est jamais montré aux autres.',
-    phone: 'Numéro de téléphone', sendCode: 'Recevoir le code', code: 'Entre ton code', verify: 'Valider', changeNumber: 'Changer de numéro',
+    phone: 'Numéro de téléphone', sendCode: 'Recevoir le code', verify: 'Valider', changeNumber: 'Changer de numéro',
     demoCode: 'Mode test : ton code est', badPhone: 'Numéro invalide. Vérifie le pays et le numéro (mobile).', badCode: 'Code incorrect ou expiré.', tooMany: 'Trop d\'essais. Réessaie dans un moment.',
     profileTitle: 'Ton profil', yourName: 'Ton prénom (visible par les acheteurs)', yourGov: 'Ta wilaya (gouvernorat)', save: 'Enregistrer', saved: 'C\'est enregistré',
     step: 'Étape', of: 'sur', photosStep: 'Ajoute tes photos', photosHint: 'Jusqu\'à 8 photos. La première sera la photo principale.', addPhoto: 'Ajouter une photo',
@@ -45,7 +45,7 @@ export const STRINGS = {
     noResults: 'ما لقينا حتى إعلان. جرّب كلمة أخرى ولا مدينة أخرى.', dt: 'د.ت', priceFree: 'السوم للنقاش',
     contact: 'ابعث رسالة', share: 'شارك', fav: 'مفضلة', report: 'بلّغ', sold: 'تباع',
     loginTitle: 'الدخول', loginIntro: 'اكتب نومروك. نبعثولك كود في SMS. نومروك ما يتورّاش للناس.',
-    phone: 'رقم الهاتف', sendCode: 'ابعثلي الكود', code: 'الكود اللي وصلك', verify: 'تأكيد', changeNumber: 'بدّل النومرو',
+    phone: 'رقم الهاتف', sendCode: 'ابعثلي الكود', verify: 'تأكيد', changeNumber: 'بدّل النومرو',
     demoCode: 'وضع التجربة: الكود متاعك', badPhone: 'النومرو غالط. ثبّت في البلاد والنومرو.', badCode: 'الكود غالط ولا وفى وقتو.', tooMany: 'برشا محاولات. عاود بعد شوية.',
     profileTitle: 'ملفك', yourName: 'اسمك (يشوفوه الشارين)', yourGov: 'ولايتك', save: 'سجّل', saved: 'تسجّل',
     step: 'خطوة', of: 'من', photosStep: 'زيد التصاور', photosHint: 'حتى 8 تصاور. الأولى هي الرئيسية.', addPhoto: 'زيد تصويرة',
@@ -84,7 +84,7 @@ export const STRINGS = {
     noResults: 'No listings found. Try another word or another city.', dt: 'TND', priceFree: 'Price negotiable',
     contact: 'Send a message', share: 'Share', fav: 'Favourite', report: 'Report', sold: 'Sold',
     loginTitle: 'Log in', loginIntro: 'Enter your mobile number (Tunisian or foreign). We\'ll text you a code. Your number is never shown to others.',
-    phone: 'Phone number', sendCode: 'Get the code', code: 'Enter your code', verify: 'Confirm', changeNumber: 'Change number',
+    phone: 'Phone number', sendCode: 'Get the code', verify: 'Confirm', changeNumber: 'Change number',
     demoCode: 'Test mode: your code is', badPhone: 'Invalid number. Check the country and the (mobile) number.', badCode: 'Wrong or expired code.', tooMany: 'Too many attempts. Try again in a moment.',
     profileTitle: 'Your profile', yourName: 'Your first name (visible to buyers)', yourGov: 'Your governorate (wilaya)', save: 'Save', saved: 'Saved',
     step: 'Step', of: 'of', photosStep: 'Add your photos', photosHint: 'Up to 8 photos. The first one will be the main photo.', addPhoto: 'Add a photo',
@@ -121,7 +121,7 @@ export const STRINGS = {
 // Lot 15 : inscription complète, numéro sur l'annonce, blocage, expiration, brouillon, aide.
 Object.assign(STRINGS.fr, {
   welcomeTitle: 'Bienvenue sur Swikna 👋', welcomeHint: 'Une seule fois, 30 secondes. Ton nom de famille n\'est jamais montré : en public, on voit « Prénom N. » et ton gouvernorat.',
-  firstName: 'Prénom', lastName: 'Nom', address: 'Adresse', addressHint: 'Libre et privée (rue, quartier, ville…). Seul le gouvernorat apparaît sur tes annonces.',
+  firstName: 'Prénom', lastName: 'Nom',
   phone: 'Téléphone', phoneHint: 'Facultatif. Mobile tunisien (8 chiffres) ou numéro étranger avec indicatif (+33…).', completeTitle: 'Complète ton profil', completeHint: 'Il manque juste ton prénom, ton nom et ta wilaya. Ton compte est bien là, rien n\'est perdu.', optional: 'facultatif', phonePh: '98 123 456 ou +33 6 12 34 56 78', phoneOkIntl: 'Numéro étranger valide', err_phone_intl_plus: 'Numéro étranger : ajoute l\'indicatif avec + (ex : +33 6 12 34 56 78).', err_phone_intl_length: 'Numéro étranger invalide : indicatif + numéro, 8 à 15 chiffres.', phoneOk: 'Numéro mobile tunisien valide', phoneLocked: 'Tu te connectes avec ce numéro : il ne peut pas être changé ici.',
   createAccount: 'Créer mon compte', fillRequired: 'Remplis les champs marqués d\'une *.',
   err_bad_phone: 'Numéro invalide : chiffres seulement.', err_phone_length: 'Il faut 8 chiffres (sans le +216).', err_phone_landline: 'C\'est un fixe : mets un numéro mobile (2x, 4x, 5x, 9x).',
@@ -136,7 +136,7 @@ Object.assign(STRINGS.fr, {
 });
 Object.assign(STRINGS.ar, {
   welcomeTitle: 'مرحبا بيك في سويقنا 👋', welcomeHint: 'مرة وحدة، 30 ثانية. اللقب ما يظهرش لحد: الناس تشوف «الاسم + أول حرف» والولاية برك.',
-  firstName: 'الاسم', lastName: 'اللقب', address: 'العنوان', addressHint: 'اكتب كيف تحب (نهج، حومة، مدينة…). يبقى خاص، الولاية برك تظهر في إعلاناتك.',
+  firstName: 'الاسم', lastName: 'اللقب',
   phone: 'نومرو البورطابل', phoneHint: 'اختياري. نومرو تونسي (8 أرقام) ولا نومرو أجنبي بمفتاح البلاد (‎+33…).', completeTitle: 'كمّل البروفيل متاعك', completeHint: 'ناقص كان الاسم واللقب والولاية. الحساب متاعك موجود، ما ضاع شي.', optional: 'اختياري', phonePh: '98 123 456 ولا ‎+33 6 12 34 56 78', phoneOkIntl: 'نومرو أجنبي صحيح', err_phone_intl_plus: 'نومرو أجنبي: زيد مفتاح البلاد بـ + (مثلا ‎+33 6 12 34 56 78).', err_phone_intl_length: 'نومرو أجنبي غالط: مفتاح البلاد + النومرو، من 8 لـ 15 رقم.', phoneOk: 'نومرو تونسي صحيح', phoneLocked: 'تدخل بالنومرو هذا، ما ينجمش يتبدّل هنا.',
   createAccount: 'نعمل حسابي', fillRequired: 'عمّر الخانات اللي فيهم *.',
   err_bad_phone: 'النومرو غالط: أرقام برك.', err_phone_length: 'لازم 8 أرقام (بلاش +216).', err_phone_landline: 'هذا نومرو فيكس: حط نومرو بورطابل (2x، 4x، 5x، 9x).',
@@ -151,7 +151,7 @@ Object.assign(STRINGS.ar, {
 });
 Object.assign(STRINGS.en, {
   welcomeTitle: 'Welcome to Swikna 👋', welcomeHint: 'Just once, 30 seconds. Your last name is never shown: people only see "First name + initial" and your governorate.',
-  firstName: 'First name', lastName: 'Last name', address: 'Address', addressHint: 'Free text and private (street, area, city…). Only your governorate shows on your listings.',
+  firstName: 'First name', lastName: 'Last name',
   phone: 'Phone number', phoneHint: 'Optional. Tunisian mobile (8 digits) or a foreign number with country code (+33…).', completeTitle: 'Complete your profile', completeHint: 'We just need your first name, last name and governorate. Your account is still here, nothing is lost.', optional: 'optional', phonePh: '98 123 456 or +33 6 12 34 56 78', phoneOkIntl: 'Valid international number', err_phone_intl_plus: 'Foreign number: add the country code with + (e.g. +33 6 12 34 56 78).', err_phone_intl_length: 'Invalid foreign number: country code + number, 8 to 15 digits.', phoneOk: 'Valid Tunisian mobile number', phoneLocked: 'You log in with this number: it can\'t be changed here.',
   createAccount: 'Create my account', fillRequired: 'Fill in the fields marked with *.',
   err_bad_phone: 'Invalid number: digits only.', err_phone_length: '8 digits needed (without +216).', err_phone_landline: 'That\'s a landline: use a mobile number (2x, 4x, 5x, 9x).',

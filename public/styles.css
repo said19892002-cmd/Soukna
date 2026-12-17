@@ -546,8 +546,6 @@ html, body { overflow-x: clip; }
 /* Lot 15 : inscription, numéro, blocage, expiration, aide, cerveau de Rjab */
 .row2 { display: flex; gap: 10px; } .row2 > div { flex: 1; min-width: 0; }
 .hint { font-size: 12.5px; margin: 4px 0 0; } .hint.ok { color: var(--ok); } .hint.ko { color: var(--red); }
-.telrow { display: flex; align-items: stretch; gap: 0; } .telrow span { display: grid; place-items: center; padding: 0 10px; border: 1px solid var(--line); border-inline-end: 0; border-radius: 12px 0 0 12px; background: var(--ink); font-weight: 600; white-space: nowrap; }
-.telrow input { border-radius: 0 12px 12px 0; flex: 1; min-width: 0; } .telrow input[readonly] { background: var(--ink); color: var(--mut); }
 .phonebox { display: flex; align-items: center; justify-content: space-between; gap: 10px; border: 1.5px solid var(--blue); border-radius: 14px; padding: 10px 12px; font-size: 17px; }
 .blocked-note { margin: 0 12px 8px; padding: 10px 12px; border-radius: 12px; background: #F4F4F5; color: var(--mut); font-size: 14px; text-align: center; }
 .fixnote.soft { background: #F8FAFF; border-color: #C7D2FE; }
