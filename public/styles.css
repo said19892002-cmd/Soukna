@@ -131,8 +131,23 @@ textarea { min-height: 120px; resize: vertical; }
 #toast { position: fixed; bottom: calc(var(--tab-h) + 16px + var(--safe-b)); left: 50%; transform: translateX(-50%) translateY(20px); background: #fff; color: var(--dark);
   padding: 12px 18px; border-radius: 12px; font-weight: 600; opacity: 0; pointer-events: none; transition: .25s; z-index: 100; max-width: 90vw; text-align: center; }
 #toast.show { opacity: 1; transform: translateX(-50%); }
-.legal { line-height: 1.6; }
-.legal h2 { margin-top: 28px; }
+.legal { line-height: 1.65; max-width: 780px; }
+.legal h1 { margin: 6px 0 12px; }
+.legal h2 { margin-top: 32px; font-size: 19px; scroll-margin-top: 90px; }
+.legal ul { padding-inline-start: 20px; } .legal li { margin: 6px 0; }
+.legal a { color: var(--blue, #1E4FD8); }
+.legal-meta { font-size: 13px; color: var(--mut); margin: 0; }
+.legal-lead { font-size: 16px; }
+.legal-toc { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 8px; }
+.legal-toc a { font-size: 13px; padding: 6px 12px; border-radius: 999px; background: #EEF3FF; text-decoration: none; }
+.legal-table { display: grid; border: 1px solid #E3E7EE; border-radius: 12px; overflow: hidden; font-size: 14px; background: #fff; }
+.legal-table [role=row] { display: grid; grid-template-columns: 1.1fr 2fr 1.1fr; gap: 12px; padding: 10px 14px; border-top: 1px solid #E3E7EE; }
+.legal-table [role=row]:first-child { border-top: 0; background: #F5F7FB; }
+@media (max-width: 600px) { .legal-table [role=row] { grid-template-columns: 1fr; gap: 2px; } .legal-table [role=row]:first-child { display: none; } .legal-table [role=row] span:first-child { font-weight: 700; } .legal-table [role=row] span:last-child { color: var(--mut); font-size: 13px; } }
+.legal-contact { background: #EEF3FF; border: 1px solid #C7D6FB; border-radius: 12px; padding: 12px 14px; margin-top: 28px; }
+.help-contact { margin-top: 18px; padding: 16px; border-radius: 16px; background: #fff; border: 1px solid #E3E7EE; }
+.help-contact p { margin: 6px 0 10px; }
+.f-mail { word-break: break-all; }
 .footer-links { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 28px; font-size: 14px; color: var(--mut); }
 .center { text-align: center; padding: 48px 16px; }
 .loader { width: 28px; height: 28px; border: 3px solid var(--line); border-top-color: var(--red); border-radius: 50%; animation: spin .8s linear infinite; margin: 40px auto; }

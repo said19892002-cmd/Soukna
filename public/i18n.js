@@ -132,7 +132,7 @@ Object.assign(STRINGS.fr, {
   youBlocked: 'Tu as bloqué ce membre. Débloque-le (🔓 en haut) pour lui écrire à nouveau.', blockedYou: 'Ce membre ne peut plus recevoir tes messages.', blockedShort: 'Impossible : l\'un de vous a bloqué l\'autre.',
   expired: 'Expirée', expiredBanner: 'Annonce expirée (60 jours). Toujours disponible ?', expiresSoon: 'Expire le %s. Toujours disponible ?', extend: 'Prolonger 60 jours', extended: 'Annonce prolongée ✔',
   draftFound: 'Tu avais commencé une annonce', draftHint: '« %s », il y a %m. On reprend où tu t\'étais arrêté ?', draftResume: 'Reprendre mon annonce', draftRestart: 'Recommencer à zéro',
-  helpTitle: 'Aide et questions', helpIntro: 'Les réponses aux questions les plus fréquentes. Tu peux aussi demander à 3am Rjab, en derja, en arabe, en français ou en anglais.', helpSearch: 'Chercher (ex : supprimer, arnaque, livraison)', helpMore: 'Pas trouvé ?', askRjab: 'Demande à 3am Rjab 😎',
+  helpTitle: 'Aide et questions', helpIntro: 'Les réponses aux questions les plus fréquentes. Tu peux aussi demander à 3am Rjab, en derja, en arabe, en français ou en anglais.', helpSearch: 'Chercher (ex : supprimer, arnaque, livraison)', helpMore: 'Pas trouvé ?', askRjab: 'Demande à 3am Rjab 😎', contactTitle: 'Nous écrire', contactHint: 'Un problème, une annonce à signaler, une question sur tes données ? On répond par e-mail.',
 });
 Object.assign(STRINGS.ar, {
   welcomeTitle: 'مرحبا بيك في سويقنا 👋', welcomeHint: 'مرة وحدة، 30 ثانية. اللقب ما يظهرش لحد: الناس تشوف «الاسم + أول حرف» والولاية برك.',
@@ -147,7 +147,7 @@ Object.assign(STRINGS.ar, {
   youBlocked: 'انت بلوكيت الشخص هذا. نحّي البلوك (🔓 الفوق) باش تحكي معاه.', blockedYou: 'الشخص هذا ما عادش يوصلو منك ميساجات.', blockedShort: 'ما ينجمش: واحد فيكم بلوكا الآخر.',
   expired: 'وفى وقتو', expiredBanner: 'الإعلان وفى وقتو (60 يوم). مازال موجود؟', expiresSoon: 'يوفى نهار %s. مازال موجود؟', extend: 'نزيد 60 يوم', extended: 'تزاد الوقت ✔',
   draftFound: 'كنت بديت إعلان', draftHint: '«%s»، عندو %m. نكمّلو منين وقفت؟', draftResume: 'نكمّل إعلاني', draftRestart: 'نبدا من جديد',
-  helpTitle: 'مساعدة وأسئلة', helpIntro: 'الإجابات على الأسئلة اللي تتعاود برشا. تنجم زادة تسأل عم رجب بالدارجة، بالعربي، بالفرنساوي ولا بالإنقليزي.', helpSearch: 'لوّج (مثلا: نفسخ، تحيّل، توصيل)', helpMore: 'ما لقيتش؟', askRjab: 'اسأل عم رجب 😎',
+  helpTitle: 'مساعدة وأسئلة', helpIntro: 'الإجابات على الأسئلة اللي تتعاود برشا. تنجم زادة تسأل عم رجب بالدارجة، بالعربي، بالفرنساوي ولا بالإنقليزي.', helpSearch: 'لوّج (مثلا: نفسخ، تحيّل، توصيل)', helpMore: 'ما لقيتش؟', askRjab: 'اسأل عم رجب 😎', contactTitle: 'ابعثلنا', contactHint: 'عندك مشكل، إعلان تحب تبلّغ عليه، ولا سؤال على المعطيات متاعك؟ نجاوبوك بالإيميل.',
 });
 Object.assign(STRINGS.en, {
   welcomeTitle: 'Welcome to Swikna 👋', welcomeHint: 'Just once, 30 seconds. Your last name is never shown: people only see "First name + initial" and your governorate.',
@@ -162,5 +162,5 @@ Object.assign(STRINGS.en, {
   youBlocked: 'You blocked this member. Unblock them (🔓 at the top) to message again.', blockedYou: 'This member can no longer receive your messages.', blockedShort: 'Not possible: one of you blocked the other.',
   expired: 'Expired', expiredBanner: 'Listing expired (60 days). Still available?', expiresSoon: 'Expires on %s. Still available?', extend: 'Extend 60 days', extended: 'Listing extended ✔',
   draftFound: 'You started a listing', draftHint: '"%s", %m ago. Pick up where you left off?', draftResume: 'Resume my listing', draftRestart: 'Start over',
-  helpTitle: 'Help & FAQ', helpIntro: 'Answers to the most common questions. You can also ask 3am Rjab, in derja, Arabic, French or English.', helpSearch: 'Search (e.g. delete, scam, delivery)', helpMore: 'Can\'t find it?', askRjab: 'Ask 3am Rjab 😎',
+  helpTitle: 'Help & FAQ', helpIntro: 'Answers to the most common questions. You can also ask 3am Rjab, in derja, Arabic, French or English.', helpSearch: 'Search (e.g. delete, scam, delivery)', helpMore: 'Can\'t find it?', askRjab: 'Ask 3am Rjab 😎', contactTitle: 'Contact us', contactHint: 'A problem, a listing to report, a question about your data? We reply by e-mail.',
 });
