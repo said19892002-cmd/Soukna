@@ -582,7 +582,6 @@ table.brain .pill.g, .brain-test .pill.g { background: #DCFCE7; color: #166534; 
   --grad-red: linear-gradient(135deg, #FF3B4E 0%, #E70013 45%, #B5000F 100%);
   --grad-blue: linear-gradient(135deg, #4C7BFF 0%, #1E4FD8 55%, #1638A8 100%);
   --ease: cubic-bezier(.2,.8,.2,1); --spring: cubic-bezier(.34,1.56,.64,1);
-  --stars: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Cg fill='none' stroke='white' stroke-opacity='.08' stroke-width='1.2'%3E%3Crect x='20' y='20' width='24' height='24'/%3E%3Crect x='20' y='20' width='24' height='24' transform='rotate(45 32 32)'/%3E%3Ccircle cx='32' cy='32' r='4'/%3E%3C/g%3E%3C/svg%3E");
   --pin: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 22s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12zm0-9a3 3 0 1 1 0-6 3 3 0 0 1 0 6z'/%3E%3C/svg%3E");
 }
 html { background: var(--ink); }
@@ -695,8 +694,8 @@ input:focus, select:focus, textarea:focus { border-color: var(--blue); box-shado
 .cats a.ph span img { border-radius: 21px; border: 2px solid #fff; }
 @media (hover: hover) { .cats a:hover span { transform: translateY(-3px) rotate(-2deg); box-shadow: var(--sh-2); } }
 
-/* Appel à vendre : dégradé, motif d'étoiles tunisiennes et reflet qui passe */
-.sellcta { position: relative; overflow: hidden; border-radius: var(--r-lg); padding: 20px 80px 20px 20px; background: var(--stars), var(--grad-red); box-shadow: var(--sh-red); isolation: isolate; }
+/* Appel à vendre : dégradé rouge uni et reflet qui passe (aucun motif) */
+.sellcta { position: relative; overflow: hidden; border-radius: var(--r-lg); padding: 20px 80px 20px 20px; background: var(--grad-red); box-shadow: var(--sh-red); isolation: isolate; }
 [dir=rtl] .sellcta { padding: 20px 20px 20px 80px; }
 .sellcta b { font-size: 19px; letter-spacing: -.01em; margin-bottom: 2px; }
 .sellcta::after { content: '+'; position: absolute; inset-inline-end: 18px; top: 50%; transform: translateY(-50%); width: 46px; height: 46px; border-radius: 16px; display: grid; place-items: center;
@@ -799,7 +798,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--blue); box-shado
   #tabbar a.sell:hover { background: var(--grad-red); filter: brightness(1.06); transform: translateY(-1px); }
   #tabbar .tb-cats a { border-radius: 999px; transition: background .2s, color .2s; }
   /* Bandeau d'accueil */
-  .page.home .home-head { border-radius: 28px; padding: 44px 48px; min-height: 190px; background: var(--stars), radial-gradient(500px 260px at 85% 120%, rgba(242,180,65,.45), transparent 70%), radial-gradient(400px 300px at 100% -20%, rgba(61,107,242,.45), transparent 70%), var(--grad-red); box-shadow: var(--sh-red), var(--sh-3); }
+  .page.home .home-head { border-radius: 28px; padding: 44px 48px; min-height: 190px; background: radial-gradient(500px 260px at 85% 120%, rgba(242,180,65,.45), transparent 70%), radial-gradient(400px 300px at 100% -20%, rgba(61,107,242,.45), transparent 70%), var(--grad-red); box-shadow: var(--sh-red), var(--sh-3); }
   .page.home .hero-txt h1 { font-size: 42px; line-height: 1.1; letter-spacing: -.03em; text-shadow: 0 2px 20px rgba(0,0,0,.15); }
   [dir=rtl] .page.home .hero-txt h1 { letter-spacing: 0; }
   .page.home .hero-txt p { font-size: 18px; margin-top: 10px; }
@@ -819,8 +818,8 @@ input:focus, select:focus, textarea:focus { border-color: var(--blue); box-shado
   .buybox { border-radius: 26px; box-shadow: var(--sh-3); border: 1px solid rgba(16,24,40,.04); }
   .buybox .price { font-size: 34px; letter-spacing: -.02em; }
   .page:has(#sf) > #sf { border-radius: 24px; box-shadow: var(--sh-2); }
-  /* Pied de page bleu nuit avec motif */
-  #foot { background: var(--stars), linear-gradient(160deg, #13224A, #0A1330); border-radius: 32px 32px 0 0; margin-top: 56px; }
+  /* Pied de page bleu nuit, fond uni */
+  #foot { background: linear-gradient(160deg, #13224A, #0A1330); border-radius: 32px 32px 0 0; margin-top: 56px; }
   #foot .f-brand span { color: #FF4757; }
 }
 

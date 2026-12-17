@@ -1,5 +1,5 @@
 // Service worker : l'app s'ouvre même avec une connexion faible, les photos vues restent en cache.
-const VERSION = 'swikna-v34';
+const VERSION = 'swikna-v35';
 const SHELL = ['/', '/index.html', '/styles.css', '/app.js', '/i18n.js', '/manifest.webmanifest', '/icons/icon.svg', '/icons/icon-192.png'];
 
 self.addEventListener('install', (e) => {
