@@ -3,6 +3,8 @@
 import { GOVERNORATES } from './catalog.js';
 import { SUBCATEGORIES } from './taxonomy.js';
 import { extractAttrs } from './attrs-nlp.js';
+import { say } from './rjab-replies.js';
+import { LEXICON, SYN_EXTRA } from './rjab-lexicon.js';
 
 export const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
   .replace(/[’'`]/g, ' ').replace(/[^\p{L}\p{N}+\s]/gu, ' ').replace(/\s+/g, ' ').trim();
@@ -126,41 +128,126 @@ export function parseQuery(text) {
 }
 
 export function replyFor(f, lang, count) {
-  if (lang === 'en') {
-    if (!f.q && !f.category && !f.governorate && !f.max && !f.min) return 'Tell me what you are looking for, e.g. "car in Sfax under 30000 DT" 😎';
-    if (count === 0) return 'Nothing yet 😕 Create an alert and I\'ll let you know as soon as it shows up!';
-    return `Found ${count} listing${count > 1 ? 's' : ''} for you 👌`;
-  }
-  if (lang === 'tn') {
-    if (!f.q && !f.category && !f.governorate && !f.max && !f.min) return '9olli chnowa tlawej, mathalan « karhba fi Sfax ta7t 30 melyoun » 😎';
-    if (count === 0) return 'Ma l9itech 7atta 7aja tawa 😕 A3mel alerte w nkhabrek awel ma tji !';
-    return `Hani l9itlek ${count} i3lan 👌`;
-  }
-  const fr = lang !== 'ar';
-  if (!f.q && !f.category && !f.governorate && !f.max && !f.min) {
-    return fr ? 'Dis-moi ce que tu cherches, par exemple « karhba fi Sfax taht 30 melyoun » 😎' : 'قلّي شنوة تلوّج، مثلا «كرهبة في صفاقس تحت 30 مليون» 😎';
-  }
-  if (count === 0) return fr ? 'Ma l9itech 7atta 7aja pour l\'instant 😕 Crée une alerte et je te préviens dès que ça arrive !' : 'ما لقيت شي توة 😕 اعمل تنبيه ونعلمك أول ما يجي!';
-  return fr ? `Hani l9itlek ${count} annonce${count > 1 ? 's' : ''} 👌` : `لقيتلك ${count} إعلان 👌`;
+  if (!f.q && !f.category && !f.governorate && !f.max && !f.min) return say('searchEmpty', lang);
+  if (count === 0) return say('searchNone', lang);
+  return say('searchFound', lang, { n: count, s: count > 1 ? 's' : '' });
 }
 
-// Langue de la question : arabe (lettres arabes), darija en lettres latines (« tn », ex : « n7eb karhba »),
-// anglais si plusieurs mots anglais typiques, sinon français (Rjab y glisse quand même de la darija).
-const TN_WORDS = /(?<![\p{L}\d])(rkhis|rkhisa|ghali|ghalia|jdid|jdida|9dim|lel|bel|fel|nchri|nechri|salem|aslema|asslema|3aslema|ahla|marhba|mar7ba|ena|enti|inti|nheb|n7eb|t7eb|nechri|nchri|nbi3|tbi3|chnowa|chnoua|chniya|chnia|chnou|9addech|qaddech|9adech|3andi|3andek|famma|fama|mte3|mta3|mte3i|taw|tawa|barcha|behi|mli7|mezyen|mizyena|lawjli|nlawej|choufli|jibli|karhba|dar|fi|3la|3al|ta7t|taht|fou9|kif|ki|ken|walla|wala|bech|besh|ya|yesser|yessir|aslema|asslema|labes|yaychek|ya3tik|bislema|mouch|moch|chkoun|win|wen|3lech|l9it|nabbahni|melyoun|alf|khouya|okhti|sa7bi|inchallah|hani|rani|nesta7a9|lezmni|9oli|qolli|3aychek|zeda|zada|chwaya|kifech|3la5ater|5ater|khater|mta|sbe7|mse|nhabit|nhabet|nhabbat|n7ot|nhot|i3lan|i3lanet|nte3|nta3|karhbti|telifouni|habatli)(?![\p{L}\d])/giu;
-const FR_WORDS = /(?<![\p{L}\d])(je|j|tu|il|le|la|les|des|une|un|pour|avec|est|suis|moi|cherche|veux|voudrais|combien|mon|ma|mes|dans|sur|pas|et|du|de|à|vends|vendre|bonjour|bonsoir|merci|quoi|aide|titre|annonces?|propose)(?![\p{L}\d])/giu;
-const EN_WORDS = /\b(i|i'm|want|need|looking|for|find|show|me|my|how|much|sell|car|phone|house|apartment|rent|cheap|under|with|the|please|hello|hi|what|can|you|create|alert|title|help|delivery)\b/g;
-export function detectLang(text, uiLang) {
+// ---------- Langue de Rjab ----------
+// 5 langues : tn = derja en lettres latines avec chiffres (« n7eb karhba »), ar = derja en lettres arabes (« نحب كرهبة »),
+// msa = arabe littéraire (« أريد سيارة »), fr, en. detectLangInfo dit la langue d'UN message et si on en est sûr ;
+// chooseLang décide la langue de la réponse (message clair → sa langue ; message ambigu → langue habituelle de la personne → derja).
+const TN_WORDS = /(?<![\p{L}\d])(rkhis|rkhisa|ghali|ghalia|jdid|jdida|9dim|lel|bel|fel|nchri|nechri|salem|aslema|asslema|3aslema|ahla|marhba|mar7ba|ena|enti|inti|nheb|n7eb|t7eb|nbi3|tbi3|chnowa|chnoua|chniya|chnia|chnou|9addech|qaddech|9adech|3andi|3andek|famma|fama|mte3|mta3|mte3i|taw|tawa|barcha|behi|mli7|mezyen|mizyena|lawjli|nlawej|choufli|jibli|karhba|karhbet|dar|fi|3la|3al|ta7t|taht|fou9|kif|ki|ken|walla|wala|bech|besh|yesser|yessir|labes|yaychek|ya3tik|bislema|mouch|moch|chkoun|win|wen|3lech|l9it|nabbahni|melyoun|mlayen|alf|khouya|okhti|sa7bi|inchallah|hani|rani|nesta7a9|lezmni|9oli|qolli|3aychek|zeda|zada|chwaya|kifech|3la5ater|5ater|khater|mta|sbe7|mse|nhabit|nhabet|nhabbat|n7ot|nhot|i3lan|i3lanet|nte3|nta3|karhbti|telifouni|habatli|mrigel|bahi|ey|iyeh|brabi|sahbi|bled|9rib|b3id|soum|chay|7aja|7ajet|nlawjou|tawwa|ya3ni|kifeh|9adeh|bkadech|b9addech|bleche|blech|mafamech|mafamma|chbik|ahla|bark|zouz|thletha|yezzi|haya|yalla)(?![\p{L}\d])/giu;
+const FR_WORDS = /(?<![\p{L}\d])(je|j|tu|il|elle|nous|vous|le|la|les|des|une|un|pour|avec|est|suis|moi|cherche|recherche|veux|voudrais|aimerais|combien|mon|ma|mes|ton|ta|dans|sur|pas|et|du|de|à|au|aux|vends|vendre|bonjour|bonsoir|salut|coucou|merci|quoi|aide|titre|annonces?|propose|voiture|appartement|maison|téléphone|telephone|vélo|velo|ordinateur|chaussures|vêtements|prix|cher|chère|moins|plus|neuf|occasion|louer|acheter|achète|trouve|trouver|oui|non|svp|stp|comment|pourquoi|ça|ca|où|quel|quelle|quand|très|tres|bien|beaucoup|parle|français|francais|cette|ce|cet|mais|ou)(?![\p{L}\d])/giu;
+const EN_WORDS = /(?<![\p{L}\d])(i|i'm|im|want|need|looking|for|find|show|me|my|how|much|sell|car|cars|phone|house|apartment|flat|rent|cheap|under|with|the|please|hello|hi|hey|what|can|you|create|alert|title|help|delivery|thanks|thank|bye|yes|is|are|any|buy|price|where|good|new|used|near|do|have|there|english|in|of|a|an|and|it|this|that|sale)(?![\p{L}\d])/giu;
+const EN_STRONG = /(?<![\p{L}\d])(hello|hi|hey|thanks|thank you|bye|please|what|how|want|need|looking|cheap|the|english|where|sell|buy)(?![\p{L}\d])/iu;
+const FR_STRONG = /(?<![\p{L}\d])(bonjour|bonsoir|salut|coucou|merci|je|tu|vous|cherche|voudrais|combien|pourquoi|comment|français|francais|voiture|appartement|maison)(?![\p{L}\d])/iu;
+// Arabe : derja écrite en lettres arabes, ou arabe littéraire (mots qu'un Tunisien n'emploie pas en derja).
+const normAr = (t) => t.replace(/[\u064b-\u065f\u0670\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي');
+const AR_B = '(?<![\\u0600-\\u06ff])', AR_E = '(?![\\u0600-\\u06ff])';
+const DERJA_AR = new RegExp(AR_B + '(شنوة|شنوه|شنية|شنيه|شنو|شني|نحب|تحب|يحب|نحبو|باهي|بهي|برشا|برشة|برشه|توة|توا|توه|فما|فماش|ماهوش|موش|مش|كيفاش|قداش|بقداش|علاش|وين|نلوج|نلوّج|لوجلي|نلوجو|كرهبة|كرهبه|كراهب|نبيع|تبيع|نشري|نشريو|عسلامة|عسلامه|يعيشك|بش|باش|هاذا|هاذي|هاذم|هذاكا|ياسر|شبيك|لاباس|متاع|متاعي|متاعك|متاعو|نجم|تنجم|زادا|زادة|خويا|برك|ريت|قلي|قلّي|عندكش|ماعنديش|نعمل|اعملي|فيسع|حويجة|شوية|تلفون|بلاش|مليون|ملاين|مريقل|ايه|ياخي|كان|بالسيف|نحكي|نحكيو|توصل|نجيب|جيبلي|شوفلي|عطيني|نلقى|لقيت|نخلص|نسيب|حاجتي|دبرني|دبّرني|نهبط|ديما|برا|ساهل|غالي|رخيص|رخيصة|السوم|سوم|بالدارجة|تونسي|بالتونسي)' + AR_E, 'g');
+const MSA_AR = new RegExp(AR_B + '(اريد|ارغب|ابحث|نبحث|تبحث|ماذا|لماذا|هل|اين|متي|هذا|هذه|ذلك|تلك|التي|الذي|الذين|سياره|سيارة|سيارات|شقه|شقة|شقق|منزل|منازل|هاتف|هواتف|لدي|لديك|لديكم|اود|نود|بكم|كم|ثمن|اقل|اكثر|يوجد|توجد|ليس|لست|نعم|حسنا|لكن|ايضا|جدا|استطيع|يمكنني|يمكنك|يمكن|ان|الي|انا|انت|نحن|للبيع|للايجار|ايجار|شراء|اشتري|اشتري|ابيع|بيع|رخيص|ارخص|الفصحي|فصحي|بالعربية|العربية|من فضلك|رجاء|اشكرك|عفوا|اهلا بك|كيف حالك|غرفة|غرف|مستعمل|جديدة|دراجة|حاسوب|ملابس|حذاء|وظيفة|عمل|ما هي|ما هو|طريقة|كيف|احذف|حذف|ازالة|اغلاق|الموقع|اعلاني|حسابي)' + AR_E, 'g');
+
+export function detectLangInfo(text) {
   const t = ' ' + String(text || '').toLowerCase() + ' ';
-  if (/[\u0600-\u06ff]/.test(t)) return 'ar';
-  // Chiffres-lettres de la darija : 3ala, 7aja, 9addech, l9it, ba7bou7… (mais pas « 3g », « 128go »).
-  const arabizi = /[a-z][2379][a-z]|(?<![a-z\d])[379][a-z]{2,}/.test(t);
+  if (/[\u0600-\u06ff]/.test(t)) {
+    const a = normAr(t);
+    const d = (a.match(DERJA_AR) || []).length, m = (a.match(MSA_AR) || []).length;
+    if (d > m) return { lang: 'ar', sure: true, family: 'arabic' };
+    if (m > d) return { lang: 'msa', sure: true, family: 'arabic' };
+    return { lang: 'ar', sure: false, family: 'arabic' };
+  }
+  // Chiffres-lettres de la derja : 3ala, 7aja, 9addech, l9it, ba7bou7… (mais pas « 3g », « 128go », « golf 7 »).
+  const arabizi = /[a-z][2379][a-z]|(?<![a-z\d])[379][a-z]{2,}|(?<![a-z\d])[a-z]{2,}[379](?![a-z\d])/.test(t.replace(/\b(4g|3g|5g|ps[2-5]|mp[34]|\d+(go|gb|tb|mo|km|cv|ch|l))\b/g, ' '));
   const tn = (t.match(TN_WORDS) || []).length, fr = (t.match(FR_WORDS) || []).length, en = (t.match(EN_WORDS) || []).length;
-  const words = t.trim().split(/\s+/).length;
-  if (arabizi && fr < 3) return 'tn';
-  if (en >= 2 && en > tn) return 'en';
-  if ((tn >= 2 && tn > fr) || (tn >= 1 && !fr && !en && words <= 3)) return 'tn';
-  return 'fr';
+  if (arabizi && fr < 3 && en < 3) return { lang: 'tn', sure: true };
+  if (en >= 2 && en > tn && en > fr) return { lang: 'en', sure: true };
+  if (en >= 1 && !tn && !fr && EN_STRONG.test(t)) return { lang: 'en', sure: true };
+  if (tn >= 1 && tn >= fr && tn >= en) return { lang: 'tn', sure: true };
+  if (fr >= 2 && fr > tn) return { lang: 'fr', sure: true };
+  if (fr >= 1 && !tn && (FR_STRONG.test(t) || !en)) return { lang: 'fr', sure: true };
+  if (en >= 1 && !tn && !fr) return { lang: 'en', sure: true };
+  return { lang: null, sure: false };
 }
+
+// Langue de la réponse. pref = langue demandée (« parle-moi en français »), hist = langues sûres des derniers messages.
+export function chooseLang({ text, uiLang, pref, hist } = {}) {
+  const info = detectLangInfo(text);
+  const H = (Array.isArray(hist) ? hist : []).filter((x) => ['fr', 'en', 'tn', 'ar', 'msa'].includes(x)).slice(-5);
+  const P = ['fr', 'en', 'tn', 'ar', 'msa'].includes(pref) ? pref : null;
+  let lang;
+  if (info.sure) lang = info.lang;
+  else if (info.family === 'arabic') lang = (P === 'ar' || P === 'msa') ? P : ([...H].reverse().find((x) => x === 'ar' || x === 'msa') || 'ar');
+  else {
+    let best = null; const cnt = {};
+    for (const x of H) { cnt[x] = (cnt[x] || 0) + 1; if (!best || cnt[x] >= cnt[best]) best = x; }
+    lang = P || best || (uiLang === 'en' ? 'en' : uiLang === 'ar' ? 'ar' : 'tn');
+  }
+  // La personne a demandé une langue mais écrit clairement dans une autre deux fois de suite : on oublie sa demande.
+  const clearPref = !!(P && info.sure && info.lang !== P && H.length && H[H.length - 1] === info.lang);
+  return { lang, detected: info.sure ? info.lang : null, clearPref };
+}
+export function detectLang(text, uiLang) { return chooseLang({ text, uiLang }).lang; }
 
 const KNOWN = new Set([...Object.values(CAT_WORDS).flat().map(norm), ...Object.values(GOV_WORDS).flat()]);
 for (const w of [...Object.values(CAT_WORDS).flat(), ...Object.values(GOV_WORDS).flat()]) addVocab(w);
+
+// ---------- Cerveau de Rjab : vocabulaire de base + ajouts de l'admin ----------
+// Le vocabulaire enrichi (rjab-lexicon.js) s'ajoute aux mots ci-dessus ; les expressions de plusieurs mots passent en priorité
+// (« غرفة نوم » = meubles, pas un logement ; « camping car » = véhicule). L'admin ajoute ou retire des mots (table rjab_words).
+const LANG_OF = new Map();
+const arVariant = (w) => w.replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي');
+const NOT_PRIORITY = new Set(['for rent', 'a louer', 'lel kra', 'rez de chaussee']);
+for (const [cat, langs] of Object.entries(LEXICON)) {
+  for (const [lang, list] of Object.entries(langs)) {
+    for (const w0 of list) {
+      for (const w of new Set([w0, arVariant(w0)])) {
+        const n = norm(w); if (!n) continue;
+        if (!LANG_OF.has(n)) LANG_OF.set(n, lang);
+        if (n.includes(' ') && !NOT_PRIORITY.has(n)) { if (!PHRASES.some(([p]) => p === n)) PHRASES.push([n, cat]); }
+        else if (!CAT_WORDS[cat].some((x) => norm(x) === n)) CAT_WORDS[cat].push(w);
+      }
+    }
+  }
+}
+for (const [w, v] of Object.entries(SYN_EXTRA)) if (!SYN[w]) SYN[w] = v;
+for (const ws of Object.values(GOV_WORDS)) for (const w of ws) if (!LANG_OF.has(norm(w))) LANG_OF.set(norm(w), /[\u0600-\u06ff]/.test(w) ? 'ar' : 'fr');
+const BASE = { cat: JSON.parse(JSON.stringify(CAT_WORDS)), gov: JSON.parse(JSON.stringify(GOV_WORDS)), phrases: PHRASES.map((x) => [...x]), syn: { ...SYN } };
+function rebuildKnown() {
+  KNOWN.clear(); VOCAB.clear();
+  for (const w of [...Object.values(CAT_WORDS).flat(), ...Object.values(GOV_WORDS).flat()]) { KNOWN.add(norm(w)); addVocab(w); }
+}
+rebuildKnown();
+export const wordLang = (w) => LANG_OF.get(norm(w)) || (/[\u0600-\u06ff]/.test(w) ? 'ar' : /[a-z][2379]|[2379][a-z]/.test(w) ? 'tn' : '');
+// Tout ce que Rjab connaît de base (pour l'afficher dans /admin).
+export function brainBase() {
+  const out = [];
+  for (const [cat, ws] of Object.entries(BASE.cat)) for (const w of ws) out.push({ word: norm(w) === w ? w : w, kind: 'cat', value: cat });
+  for (const [p, cat] of BASE.phrases) out.push({ word: p, kind: 'cat', value: cat });
+  for (const [gov, ws] of Object.entries(BASE.gov)) for (const w of ws) out.push({ word: w, kind: 'gov', value: gov });
+  for (const [w, v] of Object.entries(BASE.syn)) out.push({ word: w, kind: 'syn', value: v });
+  const seen = new Set();
+  return out.filter((x) => { const k = x.kind + '|' + norm(x.word); if (seen.has(k)) return false; seen.add(k); return true; }).map((x) => ({ ...x, lang: wordLang(x.word), source: 'base' }));
+}
+// Applique les mots de l'admin (ajouts et retraits) par-dessus la base.
+export function applyBrain(rows) {
+  for (const k of Object.keys(CAT_WORDS)) CAT_WORDS[k] = BASE.cat[k].slice();
+  for (const k of Object.keys(GOV_WORDS)) GOV_WORDS[k] = BASE.gov[k].slice();
+  PHRASES.length = 0; PHRASES.push(...BASE.phrases.map((x) => [...x]));
+  for (const k of Object.keys(SYN)) delete SYN[k];
+  Object.assign(SYN, BASE.syn);
+  for (const r of rows || []) {
+    const n = norm(r.word); if (!n) continue;
+    if (!r.enabled) {
+      if (r.kind === 'cat') { for (const k of Object.keys(CAT_WORDS)) CAT_WORDS[k] = CAT_WORDS[k].filter((x) => norm(x) !== n); for (let i = PHRASES.length - 1; i >= 0; i--) if (PHRASES[i][0] === n) PHRASES.splice(i, 1); }
+      if (r.kind === 'gov') for (const k of Object.keys(GOV_WORDS)) GOV_WORDS[k] = GOV_WORDS[k].filter((x) => norm(x) !== n);
+      if (r.kind === 'syn') delete SYN[n];
+      continue;
+    }
+    if (r.kind === 'cat' && CAT_WORDS[r.value]) { if (n.includes(' ')) PHRASES.unshift([n, r.value]); else CAT_WORDS[r.value].push(n); }
+    if (r.kind === 'gov' && GOV_WORDS[r.value]) GOV_WORDS[r.value].push(n);
+    if (r.kind === 'syn') SYN[n] = norm(r.value);
+    if (r.lang) LANG_OF.set(n, r.lang);
+  }
+  rebuildKnown();
+}

@@ -40,6 +40,23 @@ export function normalizePhone(input, country) {
   return '+' + cc + nat;
 }
 
+// Numéro mobile tunisien (inscription, affichage sur l'annonce) : 8 chiffres après +216.
+// Mobiles : 2x Ooredoo, 4x Tunisie Telecom (Elissa) et Nessma (46), 5x Orange, 9x Tunisie Telecom. Les fixes (3x, 7x) sont refusés.
+export function normalizeTnMobile(input) {
+  let d = String(input || '').trim().replace(/[\s.\-()\/]/g, '');
+  if (d.startsWith('+')) d = d.slice(1);
+  if (d.startsWith('00')) d = d.slice(2);
+  if (!/^\d+$/.test(d)) return { error: 'bad_phone' };
+  if (d.startsWith('216') && d.length === 11) d = d.slice(3);
+  if (d.length !== 8) return { error: 'phone_length' };
+  if (/^[37]/.test(d)) return { error: 'phone_landline' };
+  if (!/^[2459]/.test(d)) return { error: 'phone_prefix' };
+  // Faux numéros évidents : 22222222, 20000000, 12345678, 98765432, 20202020…
+  const rest = d.slice(1);
+  if (/^(\d)\1{6}$/.test(rest) || '0123456789'.includes(d) || '9876543210'.includes(d) || /^(\d\d)\1{3}$/.test(d)) return { error: 'phone_fake' };
+  return { phone: '+216' + d };
+}
+
 export async function createSession(res, userId) {
   const token = crypto.randomBytes(32).toString('base64url');
   const expires = new Date(Date.now() + SESSION_DAYS * 864e5);

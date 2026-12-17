@@ -13,12 +13,15 @@ import { sendMail, normalizeEmail } from './mail.js';
 import { processPhoto } from './images.js';
 import sharp from 'sharp';
 import { notifyUser, pushKey } from './push.js';
-import { parseQuery, replyFor, detectLang, LEARNED_SYN } from './assistant.js';
+import { parseQuery, replyFor, chooseLang, detectLangInfo, brainBase, wordLang, LEARNED_SYN } from './assistant.js';
+import { CORPUS } from './rjab-corpus.js';
+import { say, allReplies, setReply, LANGS, LANG_NAMES, placeholders, REPLIES } from './rjab-replies.js';
+import { helpList } from './help.js';
 import { r2On, putPhoto, getPhoto, dropPhotoFiles } from './storage.js';
 import { guessIntent, logMiss, loadLearned, TEACHABLE, matchFaq, learnFromRephrase } from './rjab-learn.js';
 import { smallTalk, hello, flavor } from './rjab-voice.js';
-import { findBadWord, addBadWord, delBadWord, customWords } from './profanity.js';
-import { normalizePhone, hashCode, createSession, destroySession, requireUser, requireAdmin } from './auth.js';
+import { findBadWord, addBadWord, delBadWord, customWords, addGoodWord, delGoodWord, goodWords } from './profanity.js';
+import { normalizePhone, normalizeTnMobile, hashCode, createSession, destroySession, requireUser, requireAdmin } from './auth.js';
 
 export const api = express.Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 12 * 1024 * 1024, files: 1 } });
@@ -32,6 +35,7 @@ const rude = (res, ...texts) => { const w = findBadWord(...texts); if (w) { bad(
 // ---------- Infos générales ----------
 // Fiches techniques (marque → modèle → années, moteurs, stockage…) : chargées seulement par le formulaire « Vendre ».
 api.get('/specs', (_req, res) => { res.set('Cache-Control', 'public, max-age=86400'); res.json({ specs: SPECS, fashionBrands: FASHION_BRANDS }); });
+api.get('/faq', (req, res) => res.json({ items: helpList(String(req.query.lang || 'fr')) }));
 api.get('/meta', (_req, res) => res.json({ categories: CATEGORIES, subcategories: SUBCATEGORIES, models: MODELS, governorates: GOVERNORATES, demoCodes: process.env.DEMO_SHOW_CODE === 'true', smsLogin: smsOn() }));
 // Connexion par SMS désactivée tant que LOGIN_SMS n'est pas à true (bêta : e-mail seulement, gratuit).
 const smsOn = () => process.env.LOGIN_SMS === 'true' || process.env.NODE_ENV === 'test';
@@ -87,8 +91,11 @@ api.get('/me/invites', requireUser, wrap(async (req, res) => {
 
 api.post('/auth/logout', wrap(async (req, res) => { await destroySession(req, res); res.json({ ok: true }); }));
 
+// Profil complet : obligatoire pour publier ou écrire un message.
+export const profileComplete = (u) => !!(u && u.first_name && u.last_name && u.phone && u.governorate && u.display_name);
 const publicMe = (u) => u && ({
-  id: u.id, displayName: u.display_name, governorate: u.governorate, lang: u.lang,
+  id: u.id, displayName: u.display_name, firstName: u.first_name || '', lastName: u.last_name || '', address: u.address || '', phone: u.phone || '',
+  phoneLocked: !!(u.phone && !u.email), profileComplete: profileComplete(u), governorate: u.governorate, lang: u.lang,
   personalize: u.personalize, notify: u.notify, whatsapp: u.whatsapp, role: u.role, phoneEnd: u.phone ? u.phone.slice(-2) : null, email: u.email ? u.email.replace(/^(.).*?@/, '$1•••@') : null, hasPhone: !!u.phone,
 });
 
@@ -96,18 +103,35 @@ api.get('/me', (req, res) => res.json({ user: publicMe(req.user) }));
 
 api.patch('/me', requireUser, wrap(async (req, res) => {
   const b = req.body;
-  const name = b.displayName !== undefined ? str(b.displayName, 40) : req.user.display_name;
+  let name = b.displayName !== undefined ? str(b.displayName, 40) : req.user.display_name;
   if (b.displayName !== undefined && name.length < 2) return bad(res, 'bad_name');
-  if (b.displayName !== undefined && rude(res, name)) return;
+  // Inscription : prénom, nom, adresse (libre), téléphone mobile tunisien.
+  const first = b.firstName !== undefined ? str(b.firstName, 40).replace(/\s+/g, ' ') : req.user.first_name;
+  const last = b.lastName !== undefined ? str(b.lastName, 40).replace(/\s+/g, ' ') : req.user.last_name;
+  const address = b.address !== undefined ? str(b.address, 200) : req.user.address;
+  for (const v of [b.displayName !== undefined && name, b.firstName !== undefined && first, b.lastName !== undefined && last, b.address !== undefined && address]) if (v && rude(res, v)) return;
+  if (b.firstName !== undefined && !/^[\p{L}][\p{L}' -]{1,39}$/u.test(first)) return bad(res, 'bad_first_name');
+  if (b.lastName !== undefined && !/^[\p{L}][\p{L}' -]{1,39}$/u.test(last)) return bad(res, 'bad_last_name');
+  // En public : « Prénom N. » seulement.
+  if (b.firstName !== undefined || b.lastName !== undefined) if (first && last) name = `${first} ${last[0].toUpperCase()}.`;
+  let phone = req.user.phone;
+  if (b.phone !== undefined && !(req.user.phone && !req.user.email)) { // connexion par SMS : le numéro est l'identifiant, on n'y touche pas
+    const p = normalizeTnMobile(b.phone);
+    if (p.error) return bad(res, p.error);
+    if (p.phone !== req.user.phone && await one('SELECT 1 FROM users WHERE phone=$1 AND id<>$2', [p.phone, req.user.id])) return bad(res, 'phone_taken');
+    phone = p.phone;
+  }
   const gov = b.governorate !== undefined ? (isGovernorate(b.governorate) ? b.governorate : null) : req.user.governorate;
   const lang = ['fr', 'ar', 'en'].includes(b.lang) ? b.lang : req.user.lang;
   const personalize = typeof b.personalize === 'boolean' ? b.personalize : req.user.personalize;
   const notify = typeof b.notify === 'boolean' ? b.notify : req.user.notify;
-  const whatsapp = (typeof b.whatsapp === 'boolean' ? b.whatsapp : req.user.whatsapp) && !!req.user.phone; // WhatsApp seulement avec un numéro
+  const whatsapp = (typeof b.whatsapp === 'boolean' ? b.whatsapp : req.user.whatsapp) && !!phone; // WhatsApp seulement avec un numéro
   // Désactiver la personnalisation efface immédiatement l'historique utilisé pour le feed.
   if (!personalize) await q('DELETE FROM interest_events WHERE user_id=$1', [req.user.id]);
-  const u = await one(`UPDATE users SET display_name=$2, governorate=$3, lang=$4, personalize=$5, notify=$6, whatsapp=$7 WHERE id=$1 RETURNING *`,
-    [req.user.id, name, gov, lang, personalize, notify, whatsapp]);
+  const u = await one(`UPDATE users SET display_name=$2, governorate=$3, lang=$4, personalize=$5, notify=$6, whatsapp=$7, first_name=$8, last_name=$9, address=$10, phone=$11 WHERE id=$1 RETURNING *`,
+    [req.user.id, name, gov, lang, personalize, notify, whatsapp, first || null, last || null, address || null, phone]);
+  // Plus de numéro : on ne l'affiche plus sur aucune annonce.
+  if (!u.phone) await q('UPDATE listings SET show_phone=false WHERE user_id=$1', [u.id]);
   res.json({ user: publicMe(u) });
 }));
 
@@ -115,7 +139,7 @@ api.patch('/me', requireUser, wrap(async (req, res) => {
 api.get('/me/export', requireUser, wrap(async (req, res) => {
   const id = req.user.id;
   const data = {
-    compte: { ...publicMe(req.user), phone: req.user.phone, email: req.user.email, createdAt: req.user.created_at },
+    compte: { ...publicMe(req.user), phone: req.user.phone, email: req.user.email, prenom: req.user.first_name, nom: req.user.last_name, adresse: req.user.address, createdAt: req.user.created_at },
     annonces: await many('SELECT id,title,description,price,category,governorate,city,status,created_at FROM listings WHERE user_id=$1', [id]),
     favoris: await many('SELECT listing_id, created_at FROM favorites WHERE user_id=$1', [id]),
     messages: await many('SELECT conversation_id, body, created_at FROM messages WHERE sender_id=$1', [id]),
@@ -172,7 +196,7 @@ api.get('/photos/:id/:size', wrap(async (req, res) => {
 
 // ---------- Annonces ----------
 const LISTING_COLS = `l.id, l.title, l.description, l.mod_note, l.price, l.category, l.subcategory, l.attrs, l.governorate, l.city, l.status,
-  l.negotiable, l.exchange, l.delivery, l.condition, u.whatsapp AS seller_whatsapp,
+  l.negotiable, l.exchange, l.delivery, l.condition, u.whatsapp AS seller_whatsapp, (l.show_phone AND u.phone IS NOT NULL) AS show_phone, l.expires_at,
   l.created_at, l.user_id, l.user_id AS seller_id, u.display_name AS seller_name, u.created_at AS seller_since, u.verified AS seller_verified,
   (SELECT count(*)::int FROM listings x WHERE x.user_id=l.user_id AND x.status='active') AS seller_count,
   (SELECT round(avg(rating)::numeric, 1)::float FROM reviews r WHERE r.seller_id=l.user_id) AS seller_rating,
@@ -194,7 +218,7 @@ function validListing(b) {
   const miss = (subOf(b.category, subcategory)?.fields || []).find((f) => f.required && attrs[f.id] == null);
   if (miss) return { error: 'missing_' + miss.id };
   return { title, description, city, price, category: b.category, subcategory, attrs, governorate: b.governorate, condition,
-    negotiable: b.negotiable === true, exchange: b.exchange === true, delivery: b.delivery === true };
+    negotiable: b.negotiable === true, exchange: b.exchange === true, delivery: b.delivery === true, showPhone: b.showPhone === true || b.show_phone === true };
 }
 
 async function attachPhotos(userId, listingId, ids) {
@@ -206,15 +230,15 @@ async function attachPhotos(userId, listingId, ids) {
 }
 
 api.post('/listings', requireUser, limiter(20, 60), wrap(async (req, res) => {
-  if (!req.user.display_name) return bad(res, 'profile_needed');
+  if (!profileComplete(req.user)) return bad(res, 'profile_needed');
   const v = validListing(req.body);
   if (v.error) return bad(res, v.error);
   if (rude(res, v.title, v.description, v.city)) return;
   if (!Array.isArray(req.body.photos) || req.body.photos.length === 0) return bad(res, 'photo_needed');
   if (v.description.length < 20) return bad(res, 'desc_short');
-  const l = await one(`INSERT INTO listings(user_id,title,description,price,category,governorate,city,condition,negotiable,exchange,delivery,subcategory,attrs)
-    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`,
-    [req.user.id, v.title, v.description, v.price, v.category, v.governorate, v.city, v.condition, v.negotiable, v.exchange, v.delivery, v.subcategory, JSON.stringify(v.attrs)]);
+  const l = await one(`INSERT INTO listings(user_id,title,description,price,category,governorate,city,condition,negotiable,exchange,delivery,subcategory,attrs,show_phone)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id`,
+    [req.user.id, v.title, v.description, v.price, v.category, v.governorate, v.city, v.condition, v.negotiable, v.exchange, v.delivery, v.subcategory, JSON.stringify(v.attrs), v.showPhone && !!req.user.phone]);
   await attachPhotos(req.user.id, l.id, req.body.photos);
   matchSavedSearches({ id: l.id, userId: req.user.id, ...v }).catch(() => {});
   // Prévenir (gentiment) les abonnés du vendeur.
@@ -227,8 +251,20 @@ api.post('/listings', requireUser, limiter(20, 60), wrap(async (req, res) => {
 api.patch('/listings/:id', requireUser, wrap(async (req, res) => {
   const l = await one('SELECT * FROM listings WHERE id=$1 AND user_id=$2 AND status<>$3', [Number(req.params.id), req.user.id, 'deleted']);
   if (!l) return res.sendStatus(404);
+  // Annonce expirée (ou bientôt) : le vendeur la prolonge de 60 jours en un clic.
+  if (req.body.extend === true) {
+    if (!['active', 'expired'].includes(l.status)) return res.status(403).json({ error: 'moderated' });
+    await q(`UPDATE listings SET status='active', expires_at=now()+interval '60 days', expiry_warned=false WHERE id=$1`, [l.id]);
+    return res.json({ ok: true, status: 'active' });
+  }
+  // Afficher ou cacher son numéro sur cette annonce.
+  if (typeof req.body.showPhone === 'boolean' && Object.keys(req.body).length === 1) {
+    await q('UPDATE listings SET show_phone=$2 WHERE id=$1', [l.id, req.body.showPhone && !!req.user.phone]);
+    return res.json({ ok: true });
+  }
   if (req.body.status) {
     if (!['active', 'sold'].includes(req.body.status)) return bad(res, 'bad_status');
+    if (l.status === 'expired') return res.status(403).json({ error: 'expired' });
     if (l.status === 'hidden' || l.status === 'fix') return res.status(403).json({ error: 'moderated' });
     await q('UPDATE listings SET status=$2 WHERE id=$1', [l.id, req.body.status]);
     return res.json({ ok: true });
@@ -236,8 +272,9 @@ api.patch('/listings/:id', requireUser, wrap(async (req, res) => {
   const v = validListing({ ...l, ...req.body });
   if (v.error) return bad(res, v.error);
   if (rude(res, v.title, v.description, v.city)) return;
-  await q(`UPDATE listings SET title=$2,description=$3,price=$4,category=$5,governorate=$6,city=$7,condition=$8,negotiable=$9,exchange=$10,delivery=$11,subcategory=$12,attrs=$13 WHERE id=$1`,
-    [l.id, v.title, v.description, v.price, v.category, v.governorate, v.city, v.condition, v.negotiable, v.exchange, v.delivery, v.subcategory, JSON.stringify(v.attrs)]);
+  const showPhone = (req.body.showPhone !== undefined || req.body.show_phone !== undefined ? v.showPhone : l.show_phone) && !!req.user.phone;
+  await q(`UPDATE listings SET title=$2,description=$3,price=$4,category=$5,governorate=$6,city=$7,condition=$8,negotiable=$9,exchange=$10,delivery=$11,subcategory=$12,attrs=$13,show_phone=$14 WHERE id=$1`,
+    [l.id, v.title, v.description, v.price, v.category, v.governorate, v.city, v.condition, v.negotiable, v.exchange, v.delivery, v.subcategory, JSON.stringify(v.attrs), showPhone]);
   if (req.body.photos) await attachPhotos(req.user.id, l.id, req.body.photos);
   // Annonce renvoyée « à corriger » : une fois modifiée par le vendeur, elle revient en ligne (et c'est noté au journal).
   if (l.status === 'fix') {
@@ -249,7 +286,7 @@ api.patch('/listings/:id', requireUser, wrap(async (req, res) => {
 
 // Remonter son annonce en tête du fil, gratuitement une fois tous les 7 jours.
 api.post('/listings/:id/bump', requireUser, wrap(async (req, res) => {
-  const l = await one(`UPDATE listings SET bumped_at=now() WHERE id=$1 AND user_id=$2 AND status='active'
+  const l = await one(`UPDATE listings SET bumped_at=now(), expires_at=greatest(expires_at, now()+interval '60 days'), expiry_warned=false WHERE id=$1 AND user_id=$2 AND status='active'
     AND bumped_at < now() - interval '7 days' RETURNING id`, [Number(req.params.id), req.user.id]);
   if (!l) return res.status(429).json({ error: 'too_soon' });
   res.json({ ok: true });
@@ -292,7 +329,7 @@ api.get('/listings/:id', wrap(async (req, res) => {
     if (req.user?.personalize) track(req.user.id, 'view', l);
   }
   l.is_mine = req.user?.id === l.user_id;
-  if (l.is_mine) { const x = await one('SELECT views, bumped_at FROM listings WHERE id=$1', [id]); l.views = x.views; l.can_bump = Date.now() - new Date(x.bumped_at) > 7 * 864e5; }
+  if (l.is_mine) { const x = await one('SELECT views, bumped_at, phone_clicks, show_phone FROM listings WHERE id=$1', [id]); l.views = x.views; l.phone_clicks = x.phone_clicks; l.show_phone_wanted = x.show_phone; l.can_bump = Date.now() - new Date(x.bumped_at) > 7 * 864e5; }
   delete l.user_id;
   res.json({ listing: l });
 }));
@@ -322,7 +359,7 @@ function searchWhere(query, user) {
   if (pickConditions(req.query.condition).length) where.push(`l.condition = ANY(${add(pickConditions(req.query.condition))})`);
   if (req.query.min) where.push(`l.price>=${add(Number(req.query.min) || 0)}`);
   if (req.query.max) where.push(`l.price<=${add(Number(req.query.max) || 0)}`);
-  if (req.query.mine === '1' && req.user) { where[0] = `l.status IN ('active','sold','hidden','fix')`; where.push(`l.user_id=${add(req.user.id)}`); }
+  if (req.query.mine === '1' && req.user) { where[0] = `l.status IN ('active','sold','hidden','fix','expired')`; where.push(`l.user_id=${add(req.user.id)}`); }
   for (const group of expandQuery(req.query.q)) {
     const ors = group.map((w) => `unaccent(lower(l.title || ' ' || l.description || ' ' || l.city)) LIKE '%' || unaccent(${add(w)}) || '%'`);
     where.push('(' + ors.join(' OR ') + ')');
@@ -519,26 +556,26 @@ function toQuery(f) {
 
 // « Parle-moi en français », « bil tounsi », « in English »… : Rjab change de langue et s'en souvient.
 const LANG_ASK = [
-  ['fr', /fran[cç]ais|fransi|fransawi|francais|french|فرنساوي|بالفرنسي/],
-  ['en', /anglais|english|ingliz|engliz|inglizi|انقليزي|انجليزي/],
-  ['tn', /tounsi|tunisien|tunisian|darja|derja|darija|دارجة|تونسي/],
-  ['ar', /arabe|3arbi|arabic|عربي|بالعربي/],
+  ['fr', /fran[cç]ais|fransi|fransawi|francais|french|فرنساوي|بالفرنسي|بالفرنسية/],
+  ['en', /anglais|english|ingliz|engliz|inglizi|انقليزي|انجليزي|بالانجليزية/],
+  ['msa', /fos7a|fosha|fusha|arabe litt[ée]raire|litt[ée]raire|arabe classique|classical arabic|standard arabic|فصحى|فصحي|الفصحى|بالفصحى|العربية الفصحى|بالعربية/],
+  ['tn', /tounsi|tunisien|tunisian|darja|derja|darija|3arbi|arabizi|دارجة|دارجه|تونسي|بالتونسي/],
+  ['ar', /arabe|arabic|7rouf 3arbi|lettres arabes|بالحروف العربي|بالعربي|عربي/],
 ];
-const LANG_OK = {
-  fr: 'Avec plaisir, on continue en français 😊 Dis-moi ce que tu cherches !',
-  en: 'Sure, let\'s switch to English 😊 What are you looking for?',
-  tn: 'Behi, n7kiw bel tounsi 😎 9olli chnowa tlawej !',
-  ar: 'باهي، نحكيو بالعربي 😊 قلّي شنوة تلوّج!',
-};
+// Négocier poliment : « a5er soum ? », « dernier prix », « tna9es chwaya ? »
+const NEGOTIATE = /a[5k]h?er soum|akher soum|a5ir soum|dernier prix|prix final|last price|best price|final price|tna9as|tna9es|tna9a?s(li)?|n9as(li)?|nekes|nakkes|baisser (le )?prix|faire un prix|n[eé]goci|negotiat|negociable|t9as chwaya|ykhalli chwaya|آخر سوم|اخر سوم|تنقص|نقّص|ينقص|السعر النهائي|اخر سعر|آخر سعر|تخفيض|تفاوض/;
 export async function rjabAnswer(text, uiLang, user, pref, extra = {}) {
   const ctx = { prev: extra.prev ? String(extra.prev).slice(0, 1500) : '' };
-  const r = await rjabInner(text, uiLang, user, pref, ctx);
+  const L = chooseLang({ text, uiLang, pref, hist: extra.hist });
+  ctx.lang = L.lang;
+  const r = await rjabInner(text, uiLang, user, L.clearPref ? '' : pref, ctx);
   const missed = ['none', 'off'].includes(ctx.intent);
-  if (missed && process.env.NODE_ENV !== 'test') logMiss(text, detectLang(text, uiLang));
+  if (missed && !extra.noLog && process.env.NODE_ENV !== 'test') logMiss(text, ctx.lang);
   // La personne a reformulé une phrase ratée et cette fois Rjab a compris : il retient le lien (appris après 2 fois).
   let selfLearned = null;
-  if (!missed && extra.prevMiss && !['talk', 'faq', 'lang'].includes(ctx.intent) && !ctx.followUp) selfLearned = await learnFromRephrase(extra.prevMiss, ctx.intent, text);
-  return { ...r, intent: r.setLang ? 'lang' : ctx.intent, ...(ctx.learned ? { learned: ctx.learned.score } : {}), ...(ctx.faq ? { faq: ctx.faq } : {}), ...(ctx.followUp ? { followUp: true } : {}), ...(selfLearned ? { selfLearned } : {}),
+  if (!missed && !extra.noLog && extra.prevMiss && !['talk', 'faq', 'lang', 'negotiate'].includes(ctx.intent) && !ctx.followUp) selfLearned = await learnFromRephrase(extra.prevMiss, ctx.intent, text);
+  return { ...r, intent: r.setLang ? 'lang' : ctx.intent, lang: r.setLang || ctx.lang, detected: L.detected, ...(L.clearPref && !r.setLang ? { clearLang: true } : {}),
+    ...(ctx.learned ? { learned: ctx.learned.score } : {}), ...(ctx.faq ? { faq: ctx.faq } : {}), ...(ctx.followUp ? { followUp: true } : {}), ...(selfLearned ? { selfLearned } : {}),
     context: !missed && ctx.searchFilters ? JSON.stringify({ t: ctx.searchBase, f: ctx.searchFilters }) : '' };
 }
 async function rjabInner(text, uiLang, user, pref, ctx) {
@@ -546,31 +583,33 @@ async function rjabInner(text, uiLang, user, pref, ctx) {
   if (words <= 7) {
     const low = String(text || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
     const hit = LANG_ASK.find(([, re]) => re.test(low));
-    if (hit && !/annonce|i3lan|cours|prof|livre|book|ktab/.test(low)) return { reply: LANG_OK[hit[0]], listings: [], links: [], setLang: hit[0] };
+    if (hit && !/annonce|i3lan|cours|prof|livre|book|ktab|درس|كتاب/.test(low)) return { reply: say('lang.' + hit[0], hit[0]), listings: [], links: [], setLang: hit[0] };
   }
-  const lang = ['fr', 'en', 'tn', 'ar'].includes(pref) ? pref : detectLang(text, uiLang);
-  const ar = lang === 'ar', en = lang === 'en', tn = lang === 'tn';
-  // tn = darija écrite en lettres latines (« 3arbi bel 7rouf ») : Rjab répond pareil.
-  const T = (fr, a, e, t) => (ar ? a : en ? (e || fr) : tn ? (t || fr) : fr);
+  const lang = ctx.lang || chooseLang({ text, uiLang, pref }).lang;
+  // Libellés (catégories, villes) : en arabe pour la derja en lettres arabes et l'arabe littéraire.
+  const ar = lang === 'ar' || lang === 'msa';
+  const S = (key, vars) => say(key, lang, vars);
   const s = nrm(text).trim().split(/\s+/).map((w) => LEARNED_SYN.get(w) || w).join(' ');
   const uid = user?.id;
   const name = user?.display_name ? ' ' + user.display_name.split(' ')[0] : '';
-  const intent = ctx.force || (isGreet(s) || isGreet(s.replace(/(.)\1+/g, '$1')) ? 'reco' : (INTENTS.find(([, re]) => re.test(s)) || [])[0]);
+  const intent = ctx.force || (isGreet(s) || isGreet(s.replace(/(.)\1+/g, '$1')) ? 'reco' : NEGOTIATE.test(s) ? 'negotiate' : (INTENTS.find(([, re]) => re.test(s)) || [])[0]);
   // Pas compris par les règles : Rjab cherche la phrase connue la plus ressemblante (ce qu'il a appris).
   const learnRetry = () => { if (ctx.force) return null; const g = guessIntent(text); if (!g) return null; ctx.force = g.intent; ctx.learned = g; return rjabInner(text, uiLang, user, pref, ctx); };
-  const needLogin = { reply: T('Pour ça, connecte-toi d\'abord : je ne regarde que TON compte 🔒', 'لازمك تدخل لحسابك قبل، وما نشوف كان حسابك انت 🔒', 'Please log in first: I only look at YOUR account 🔒', 'Lazmek todkhel l compte mte3ek 9bal : ena ma nchouf ken compte mte3ek enti 🔒'),
-    links: [{ href: '/login', label: T('Me connecter', 'ندخل', 'Log in', 'Odkhel') }], listings: [] };
-  const scope = T('Moi je m\'occupe de Swikna : chercher une annonce, te proposer des affaires, estimer un prix, t\'aider à rédiger ton annonce, créer des alertes, résumer tes favoris, messages et annonces.',
-    'أنا نخدم كان على سويقنا: نلوّجلك، نقترحلك، نقلّك السوم، نعاونك تكتب إعلانك، نعمللك تنبيهات، ونلخّصلك المفضّلة والميساجات والإعلانات متاعك.',
-    'I take care of Swikna: finding listings, suggesting deals, estimating prices, helping you write your ad, creating alerts, and summarising your favourites, messages and ads.', 'Ena nekhdem ken 3la Swikna : nlawajlek 3al i3lanet, n9tara7lek affaires behin, n9ollek el soum, n3awnek tekteb i3lanek, na3mellek alertes, w nlakhaslek el favoris, el messages w el i3lanet mte3ek.');
-
-  const hint = T('Dis-moi par exemple « karhba fi Sfax » ou « 9addech iPhone 13 ? » 😉', 'قلّي مثلا «كرهبة في صفاقس» ولا «قداش ايفون 13؟» 😉', 'Try e.g. "car in Sfax" or "how much is an iPhone 13?" 😉', '9olli mathalan « karhba fi Sfax » walla « 9addech iPhone 13 ? » 😉');
+  // Grossièretés : Rjab reste poli, ne répète rien et n'apprend rien.
+  if (!ctx.force && findBadWord(text)) { ctx.intent = 'talk'; return { reply: S('talk.insult'), listings: [], links: [] }; }
+  const needLogin = { reply: S('needLogin'), links: [{ href: '/login', label: S('btnLogin') }], listings: [] };
+  const hint = S('hint');
   ctx.intent = intent || 'search';
   if (!intent && OFFTOPIC.test(s)) {
     ctx.intent = 'off';
-    return { reply: T('Ça, ce n\'est pas mon rayon 😅 ', 'هاذي موش خدمتي 😅 ', 'That\'s not my department 😅 ', 'Hedhi mouch khedemti ya khouya 😅 ') + hint, listings: [], links: [] };
+    return { reply: S('offtopic') + hint, listings: [], links: [] };
   }
-  if (intent === 'help') return { reply: scope, listings: [], links: [] };
+  if (intent === 'help') return { reply: S('scope'), listings: [], links: [] };
+  if (intent === 'negotiate') {
+    const f = parseQuery(String(text).replace(NEGOTIATE, ' '));
+    const st = (f.q || f.category) ? await priceStats(f) : null;
+    return { reply: S('negotiate', { ex: st ? fmt(st.med * 0.93) : S('negotiateEx') }), listings: [], links: [] };
+  }
   // Politesse et petites conversations : Rjab répond comme un Tunisien bien élevé, puis revient à son rôle.
   const talk = smallTalk(text, lang, name);
   if (talk) { ctx.intent = 'talk'; return { reply: talk, listings: [], links: [] }; }
@@ -578,30 +617,29 @@ async function rjabInner(text, uiLang, user, pref, ctx) {
   if (!ctx.force) {
     const fq = matchFaq(text);
     // Jamais quand la phrase parle d'un objet (« iPhone avec livraison » reste une recherche).
-    const asks = /\?|(?<![\p{L}\d])(comment|kifech|kifeh|kifach|how|est[- ]ce|pourquoi|3lech|3leh|why|wach|famma|fama|c'?est quoi|what|can i|puis[- ]je|je peux|nnajjem|nejjem|n9der|كيفاش|علاش|فما|هل|شنوة)(?![\p{L}\d])/iu.test(text);
+    const asks = /\?|(?<![\p{L}\d])(comment|kifech|kifeh|kifach|how|est[- ]ce|pourquoi|3lech|3leh|why|wach|famma|fama|c'?est quoi|what|can i|puis[- ]je|je peux|nnajjem|nejjem|n9der|كيفاش|علاش|فما|هل|شنوة|كيف|لماذا|ماذا)(?![\p{L}\d])/iu.test(text);
     const pq = fq ? parseQuery(text) : {};
     // « famma echange iphone » reste une recherche (objet précis) ; « vous livrez à Sfax ? » est une question.
     const product = fq && ((!asks && pq.category) || (['exchange', 'delivery'].includes(fq.topic.id) && pq.sub));
     const weak = !intent || ['help', 'sell', 'mine', 'price'].includes(intent);
     if (fq && !product && ((fq.kw && weak) || fq.score >= 0.78 || (fq.score >= 0.6 && (!intent || intent === 'help')))) {
       ctx.intent = 'faq'; ctx.faq = fq.topic.id;
-      const [fr, a, e, tnx] = fq.topic.a;
-      const L = fq.topic.link;
-      return { reply: T(fr, a, e, tnx), listings: [], links: L ? [{ href: L[0], label: T(L[1], L[2], L[3], L[4]) }] : [] };
+      const Lk = fq.topic.link;
+      return { reply: S('faq.' + fq.topic.id), listings: [], links: Lk ? [{ href: Lk[0], label: S('faq.' + fq.topic.id + '.link') }] : [] };
     }
   }
 
   if (intent === 'alertCreate') {
     const f = parseQuery(String(text).replace(/(?<![\p{L}\d])(cr[ée]e?r?|fais|mets|ajoute|create|set|add|an?|alerte?s?|tanbih|تنبيه|pr[ée]viens[- ]moi|nabbahni|nabahni|نبهني|notify me|let me know|a3mell?i|اعمل|pour|for|quand|when|une|me)(?![\p{L}\d])/giu, ' '));
-    if (!f.q && !f.category && !f.governorate && !f.max) return { reply: T('Avec plaisir ! Dis-moi quoi surveiller, ex : « alerte iPhone à Tunis moins de 2000 DT ».', 'بكل فرحة! قلّي شنوة نراقب، مثلا «تنبيه ايفون في تونس أقل من 2000».', 'Sure! Tell me what to watch, e.g. "alert iPhone in Tunis under 2000 DT".', 'B kol far7a ! 9olli chnowa nraqeblek, mathalan « alerte iPhone fi Tunis a9al men 2000 DT ».'), listings: [], links: [] };
+    if (!f.q && !f.category && !f.governorate && !f.max) return { reply: S('alertAsk'), listings: [], links: [] };
     if (!uid) return needLogin;
     const n = await one('SELECT count(*)::int n FROM saved_searches WHERE user_id=$1', [uid]);
-    if (n.n >= 20) return { reply: T('Tu as déjà 20 alertes, supprime-en une dans ton profil 🙏', 'عندك 20 تنبيه، فسخ واحد من حسابك 🙏', 'You already have 20 alerts, delete one from your profile 🙏', '3andek deja 20 alerte, fassa5 wa7da men compte mte3ek 🙏'), listings: [], links: [{ href: '/me', label: T('Mes alertes', 'التنبيهات', 'My alerts', 'Alertes mte3i') }] };
+    if (n.n >= 20) return { reply: S('alertMax'), listings: [], links: [{ href: '/me', label: S('btnMyAlerts') }] };
     const sub = f.category && f.sub ? f.sub : null;
     await q('INSERT INTO saved_searches(user_id, q, category, governorate, min_price, max_price, subcategory, filters) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
       [uid, f.q.slice(0, 100), f.category, f.governorate, f.min, f.max, sub, JSON.stringify(sub ? pickFilters(f.category, sub, f.attrs || {}) : {})]);
     const what = [f.q && '« ' + f.q + ' »', f.sub ? subLabel(f.category, f.sub, ar) : catLabel(f.category, ar), ...attrLabels(f, ar), govLabel(f.governorate, ar), f.max && '≤ ' + fmt(f.max), f.min && '≥ ' + fmt(f.min)].filter(Boolean).join(' · ');
-    return { reply: T(`C'est noté 🔔 Je surveille : ${what}. Je te préviens dès qu'une annonce arrive !`, `تسجّل 🔔 نراقبلك: ${what}. نعلمك أول ما يجي إعلان!`, `Done 🔔 I'm watching: ${what}. I'll let you know as soon as a listing shows up!`, `Tsajjel 🔔 Nraqbelek : ${what}. Nkhabrek awel ma yji i3lan, rani mafay9 !`), listings: [], links: [{ href: '/me', label: T('Mes alertes', 'التنبيهات', 'My alerts', 'Alertes mte3i') }], alertCreated: true };
+    return { reply: S('alertDone', { what }), listings: [], links: [{ href: '/me', label: S('btnMyAlerts') }], alertCreated: true };
   }
 
   if (intent === 'title') {
@@ -620,20 +658,17 @@ async function rjabInner(text, uiLang, user, pref, ctx) {
       else if (x.id === 'year') specWords.push(String(v));
       else if (x.id === 'km') specWords.push(Number(v).toLocaleString('fr-FR').replace(/\s/g, ' ') + ' km');
     }
-    if (!f.q && !specWords.length) return { reply: T('Dis-moi ce que tu vends avec les détails, ex : « titre pour iPhone 13 128 Go noir ».', 'قلّي شنوة تبيع بالتفاصيل، مثلا «عنوان لايفون 13 128 جيغا كحل».', 'Tell me what you\'re selling with details, e.g. "title for iPhone 13 128GB black".', '9olli chnowa tbi3 bel tafasil, mathalan « titre l iPhone 13 128 Go k7al ».'), listings: [], links: [] };
+    if (!f.q && !specWords.length) return { reply: S('titleAsk'), listings: [], links: [] };
     const BRAND = { iphone: 'iPhone', ipad: 'iPad', ps5: 'PS5', ps4: 'PS4', bmw: 'BMW', tv: 'TV', go: 'Go', gb: 'Go', to: 'To', pc: 'PC' };
     const words = (f.q ? f.q.split(' ') : []).map((w) => BRAND[w] || (/^\d/.test(w) ? w : w[0].toUpperCase() + w.slice(1)));
     const base = [...words, ...specWords.filter((w) => w && !words.join(' ').toLowerCase().includes(String(w).toLowerCase()))].join(' ').replace(/\s+/g, ' ').trim();
-    const extra = { phones: T('très bon état', 'حالة ممتازة', 'excellent condition'), vehicles: T('première main', 'يد أولى', 'first owner'), realestate: T('bien situé', 'بلاصة باهية', 'great location'), home: T('comme neuf', 'كيف الجديد', 'like new') }[f.category] || T('bon état', 'حالة باهية', 'good condition');
+    const extra = S(['phones', 'vehicles', 'realestate', 'home'].includes(f.category) ? 'extra.' + f.category : 'extra.other');
     const title = `${base}, ${extra}`.slice(0, 80);
     const st = await priceStats(f);
-    const desc = T('Dans la description, précise : l\'état réel, l\'âge, ce qui est fourni (boîte, facture, accessoires), la raison de la vente et où on peut voir l\'objet.',
-      'في الوصف قول: الحالة، قدّاش عندو، شنوة معاه (كرطونة، فاتورة، أكسسوارات)، علاش تبيع، ووين تنجم الناس تشوفو.',
-      'In the description, mention: real condition, age, what\'s included (box, receipt, accessories), why you\'re selling, and where it can be seen.', 'Fel description 9oul : el 7ala el 7a9i9iya, 9addech 3andou, chnowa m3ah (carton, facture, accessoires), 3lech tbi3, w win tnajem ennes tchoufou.');
-    const price = st ? T(` Prix conseillé : autour de ${fmt(st.med * 0.95)}.`, ` السوم المقترح: حوالي ${fmt(st.med * 0.95)}.`, ` Suggested price: around ${fmt(st.med * 0.95)}.`, ` Soum n9tara7houlek : 7awel ${fmt(st.med * 0.95)}.`) : '';
+    const price = st ? S('titlePrice', { price: fmt(st.med * 0.95) }) : '';
     const prefill = sub1 ? Object.fromEntries(Object.entries(cleanAttrs(f.category, sub1, { ...exact, features: exact.features ? String(exact.features).split(',') : undefined })).map(([k, v]) => ['a.' + k, Array.isArray(v) ? v.join(',') : String(v)])) : {};
     const qs = new URLSearchParams({ title, ...(f.category ? { category: f.category } : {}), ...(sub1 ? { sub: sub1 } : {}), ...prefill, ...(st ? { price: String(Math.round(st.med * 0.95)) } : {}) }).toString();
-    return { reply: T(`Je te propose ce titre : « ${title} ». `, `نقترحلك العنوان هذا: «${title}». `, `Here's a title for you: "${title}". `, `N9tara7lek el 3onwen hedha : « ${title} ». `) + desc + price, listings: [], links: [{ href: '/sell?' + qs, label: T('Publier avec ce titre', 'نحط إعلان بالعنوان هذا', 'Post with this title', 'Na7ot i3lan bel 3onwen hedha') }] };
+    return { reply: S('titleReply', { title }) + S('titleDesc') + price, listings: [], links: [{ href: '/sell?' + qs, label: S('btnPostTitle') }] };
   }
 
   if (intent === 'favorites') {
@@ -641,50 +676,44 @@ async function rjabInner(text, uiLang, user, pref, ctx) {
     const rows = await many(`SELECT ${LISTING_COLS} ${favCol(uid)} FROM favorites fa JOIN listings l ON l.id=fa.listing_id JOIN users u ON u.id=l.user_id
       WHERE fa.user_id=$1 AND l.status='active' ORDER BY fa.created_at DESC LIMIT 6`, [uid]);
     rows.forEach((r) => delete r.user_id);
-    return { reply: rows.length ? T(`Tes ${rows.length} derniers coups de cœur${name} ❤️ N'attends pas trop, les bonnes affaires partent vite !`, `هاذم آخر ${rows.length} حاجات عجبوك ❤️ ما تستناش برشا، الحاجات الباهية تمشي فيسع!`, `Your ${rows.length} latest favourites${name} ❤️ Don't wait too long, good deals go fast!`, `Hedhom akher ${rows.length} 7ajet 3ajbouk${name} ❤️ Ma tostannech barcha, el 7ajet el behia temchi fisa3 !`)
-      : T('Tu n\'as pas encore de favoris. Touche le ❤️ sur une annonce et je la garde pour toi.', 'ما عندك حتى مفضّل توة. انزل على ❤️ في إعلان ونخبيهولك.', 'No favourites yet. Tap ❤️ on a listing and I\'ll keep it for you.', 'Ma 3andek 7atta favori tawa. Enzel 3al ❤️ fi i3lan w nkhabihoulek.'), listings: rows, links: [{ href: '/favorites', label: T('Mes favoris', 'المفضّلة', 'My favourites', 'Favoris mte3i') }] };
+    return { reply: rows.length ? S('favList', { n: rows.length, name }) : S('favNone'), listings: rows, links: [{ href: '/favorites', label: S('btnFavorites') }] };
   }
   if (intent === 'alerts') {
     if (!uid) return needLogin;
     const rows = await many('SELECT * FROM saved_searches WHERE user_id=$1 ORDER BY created_at DESC LIMIT 10', [uid]);
     const lines = rows.map((r) => [r.q && '« ' + r.q + ' »', catLabel(r.category, ar), govLabel(r.governorate, ar), r.max_price && '≤ ' + fmt(r.max_price)].filter(Boolean).join(' · '));
-    return { reply: rows.length ? T(`Je surveille ${rows.length} recherche${rows.length > 1 ? 's' : ''} pour toi 🔔 : ${lines.join(' | ')}`, `نراقبلك ${rows.length} بحث 🔔: ${lines.join(' | ')}`, `I'm watching ${rows.length} search${rows.length > 1 ? 'es' : ''} for you 🔔: ${lines.join(' | ')}`, `Nraqbelek ${rows.length} recherche 🔔 : ${lines.join(' | ')}`)
-      : T('Aucune alerte pour l\'instant. Dis-moi par exemple « alerte karhba à Sfax » et je m\'en occupe.', 'ما عندك حتى تنبيه. قلّي مثلا «تنبيه كرهبة في صفاقس» ونتكفّل.', 'No alerts yet. Just say e.g. "alert car in Sfax" and I\'ll handle it.', 'Ma 3andek 7atta alerte. 9olli mathalan « alerte karhba fi Sfax » w ena netkaffel.'), listings: [], links: [{ href: '/me', label: T('Gérer mes alertes', 'التنبيهات متاعي', 'Manage alerts', 'Alertes mte3i') }] };
+    return { reply: rows.length ? S('alertsList', { n: rows.length, s: rows.length > 1 ? 's' : '', es: rows.length > 1 ? 'es' : '', lines: lines.join(' | ') }) : S('alertsNone'), listings: [], links: [{ href: '/me', label: S('btnManageAlerts') }] };
   }
   if (intent === 'messages') {
     if (!uid) return needLogin;
     const r = await one(`SELECT count(*)::int n FROM messages m JOIN conversations c ON c.id=m.conversation_id
       WHERE (c.buyer_id=$1 OR c.seller_id=$1) AND m.sender_id<>$1 AND m.read_at IS NULL`, [uid]);
-    return { reply: r.n ? T(`Tu as ${r.n} message${r.n > 1 ? 's' : ''} non lu${r.n > 1 ? 's' : ''} 📩 Réponds vite, ça rassure les acheteurs !`, `عندك ${r.n} ميساج ما قريتهمش 📩 جاوب فيسع، هكا الناس تثق فيك!`, `You have ${r.n} unread message${r.n > 1 ? 's' : ''} 📩 Reply fast, buyers love it!`, `3andek ${r.n} message ma 9rithomch 📩 Jaweb fisa3, haka ennes tethi9 fik !`)
-      : T('Rien de nouveau dans tes messages 👌', 'ما فما حتى ميساج جديد 👌', 'No new messages 👌', 'Ma famma 7atta message jdid 👌'), listings: [], links: [{ href: '/messages', label: T('Mes messages', 'الميساجات', 'My messages', 'Messages mte3i') }] };
+    return { reply: r.n ? S('msgUnread', { n: r.n, s: r.n > 1 ? 's' : '' }) : S('msgNone'), listings: [], links: [{ href: '/messages', label: S('btnMessages') }] };
   }
   if (intent === 'mine') {
     if (!uid) return needLogin;
     const rows = await many(`SELECT l.id, l.title, l.views, l.price, l.status, l.bumped_at, (SELECT count(*)::int FROM photos p WHERE p.listing_id=l.id) np,
       (SELECT count(*)::int FROM favorites f WHERE f.listing_id=l.id) nfav FROM listings l WHERE l.user_id=$1 AND l.status IN ('active','hidden','fix') ORDER BY l.bumped_at DESC LIMIT 10`, [uid]);
-    if (!rows.length) return { reply: T('Tu n\'as pas encore d\'annonce. On en publie une ensemble ? Ça prend 2 minutes 😉', 'ما عندك حتى إعلان. نحطو واحد مع بعضنا؟ دقيقتين برك 😉', 'No ads yet. Shall we post one together? It takes 2 minutes 😉', 'Ma 3andek 7atta i3lan. Na7otou wa7ed m3a b3adhna ? D9i9tin bark 😉'), listings: [], links: [{ href: '/sell', label: T('Publier une annonce', 'نحط إعلان', 'Post an ad', 'Na7ot i3lan') }] };
+    if (!rows.length) return { reply: S('mineNone'), listings: [], links: [{ href: '/sell', label: S('btnPostAd') }] };
     const tips = [];
     for (const l of rows) {
-      if (l.np < 3) tips.push(T(`« ${l.title} » : ajoute des photos (3 minimum), ça double les contacts.`, `«${l.title}»: زيد تصاور (3 على الأقل)، هكا يكلموك أكثر.`, `"${l.title}": add photos (3 minimum), it doubles contacts.`, `« ${l.title} » : zid tsawer (3 3al a9al), haka ykalmouk akthar.`));
-      else if (Date.now() - new Date(l.bumped_at) > 7 * 864e5) tips.push(T(`« ${l.title} » : remonte-la en tête, c'est gratuit.`, `«${l.title}»: طلّعها للفوق، بلاش.`, `"${l.title}": bump it to the top, it's free.`, `« ${l.title} » : tala3ha lfou9, bleche.`));
+      if (l.np < 3) tips.push(S('tipPhotos', { title: l.title }));
+      else if (Date.now() - new Date(l.bumped_at) > 7 * 864e5) tips.push(S('tipBump', { title: l.title }));
     }
-    const stats = rows.map((l) => `${l.title} : ${l.views} ${T('vues', 'مشاهدة', 'views')}, ${l.nfav} ❤️`).join(' | ');
-    return { reply: T('Tes annonces 📊 ', 'إعلاناتك 📊 ', 'Your ads 📊 ', 'I3lanetek 📊 ') + stats + (tips.length ? ' — ' + T('Mes conseils : ', 'نصايحي: ', 'My tips: ', 'Nsaye7i : ') + tips.slice(0, 3).join(' ') : ''), listings: [], links: [{ href: '/me', label: T('Mes annonces', 'إعلاناتي', 'My ads', 'I3lanet mte3i') }] };
+    const stats = rows.map((l) => `${l.title} : ${l.views} ${S('views')}, ${l.nfav} ❤️`).join(' | ');
+    return { reply: S('mineHead') + stats + (tips.length ? ' — ' + S('mineTips') + tips.slice(0, 3).join(' ') : ''), listings: [], links: [{ href: '/me', label: S('btnMine') }] };
   }
   if (intent === 'sell' || intent === 'price') {
     const f = parseQuery(String(text).replace(INTENT_WORDS, ' ').replace(/\b(how|much|is|worth|good|price|of|sell|selling|my|want|to)\b/gi, ' '));
     const st = (f.q || f.category) ? await priceStats(f) : null;
     let reply;
-    if (!f.q && !f.category) reply = intent === 'sell' ? T('Super ! Qu\'est-ce que tu veux vendre ? Ex : « nbi3 iPhone 13 » et je te dis à quel prix ça part.', 'باهي! شنوة تحب تبيع؟ مثلا «نبيع ايفون 13» ونقلك بقداش يتباع.', 'Great! What do you want to sell? E.g. "sell iPhone 13" and I\'ll tell you the going price.', 'Behi barcha ! Chnowa t7eb tbi3 ? Mathalan « nbi3 iPhone 13 » w n9ollek b9addech yetbe3.') : T('Dis-moi l\'objet, ex : « 9addech iPhone 13 ? »', 'قلّي الحاجة، مثلا «قداش ايفون 13؟»', 'Tell me the item, e.g. "how much is an iPhone 13?"', '9olli el 7aja, mathalan « 9addech iPhone 13 ? »');
-    else if (!st) reply = T('Je n\'ai pas encore assez d\'annonces comparables pour te donner un prix fiable 🤔', 'ما عنديش برشا إعلانات كيفها باش نعطيك سوم مضبوط 🤔', 'Not enough similar listings yet to give a reliable price 🤔', 'Ma 3andich barcha i3lanet kifha bech na3tik soum madhbout 🤔');
+    if (!f.q && !f.category) reply = intent === 'sell' ? S('sellAsk') : S('priceAsk');
+    else if (!st) reply = S('priceUnknown');
     else {
-      const range = st.min < st.max;
-      reply = T(`Sur ${st.n} annonce${st.n > 1 ? 's' : ''} comparable${st.n > 1 ? 's' : ''}, le prix tourne autour de ${fmt(st.med)}${range ? ` (de ${fmt(st.min)} à ${fmt(st.max)})` : ''}.`,
-        `على ${st.n} إعلان كيفو، السوم حوالي ${fmt(st.med)}${range ? ` (من ${fmt(st.min)} لـ ${fmt(st.max)})` : ''}.`,
-        `Based on ${st.n} similar listing${st.n > 1 ? 's' : ''}, the price is around ${fmt(st.med)}${range ? ` (${fmt(st.min)} to ${fmt(st.max)})` : ''}.`, `3la ${st.n} i3lan kifou, el soum 7awel ${fmt(st.med)}${range ? ` (men ${fmt(st.min)} l ${fmt(st.max)})` : ''}.`)
-        + (intent === 'sell' ? ' ' + T(`Pour vendre vite, vise un peu en dessous, vers ${fmt(st.med * 0.95)}, avec 3 belles photos à la lumière du jour 📸`, `باش تبيع فيسع، حط شوية تحت، حوالي ${fmt(st.med * 0.95)}، مع 3 تصاور باهين في الضوء 📸`, `To sell fast, aim a bit lower, around ${fmt(st.med * 0.95)}, with 3 nice daylight photos 📸`, `Bech tbi3 fisa3, 7ot chwaya ta7t, 7awel ${fmt(st.med * 0.95)}, m3a 3 tsawer behin fel dhaw 📸`) : '');
+      const range = st.min < st.max ? S('priceRange', { min: fmt(st.min), max: fmt(st.max) }) : '';
+      reply = S('priceStats', { n: st.n, s: st.n > 1 ? 's' : '', med: fmt(st.med), range }) + (intent === 'sell' ? ' ' + S('sellTip', { price: fmt(st.med * 0.95) }) : '');
     }
-    const links = intent === 'sell' ? [{ href: '/sell' + (f.category ? '?category=' + f.category : ''), label: T('Publier mon annonce', 'نحط إعلاني', 'Post my ad', 'Na7ot i3lani') }] : (f.q || f.category ? [{ href: '/search?' + toQuery({ q: f.q, category: f.category }), label: T('Voir les annonces', 'شوف الإعلانات', 'See listings', 'Chouf el i3lanet') }] : []);
+    const links = intent === 'sell' ? [{ href: '/sell' + (f.category ? '?category=' + f.category : ''), label: S('btnSell') }] : (f.q || f.category ? [{ href: '/search?' + toQuery({ q: f.q, category: f.category }), label: S('btnSeeListings') }] : []);
     return { reply, listings: [], links, filters: f };
   }
   if (intent === 'reco') {
@@ -693,10 +722,9 @@ async function rjabInner(text, uiLang, user, pref, ctx) {
     const tries = [{ category: it.category, governorate: gov }, { category: it.category, governorate: '' }, { category: '', governorate: gov }, {}];
     let rows = [];
     for (const t of tries) { rows = (await searchListings({ q: '', category: t.category || '', governorate: t.governorate || '' }, user)).filter((r) => r.seller_id !== uid); if (rows.length) break; }
-    const why = it.category ? T(` Comme tu regardes souvent « ${catLabel(it.category)} »${gov ? ' vers ' + govLabel(gov) : ''}, voilà les dernières :`, ` خاطر ديما تتفرّج على «${catLabel(it.category, true)}»${gov ? ' في ' + govLabel(gov, true) : ''}، هاذم آخر حاجات:`, ` Since you often look at "${catLabel(it.category)}"${gov ? ' around ' + govLabel(gov) : ''}, here are the latest:`, ` Khater dima tetfarrej 3la « ${catLabel(it.category)} »${gov ? ' fi ' + govLabel(gov) : ''}, hedhom akher el 7ajet :`)
-      : T(' Voilà les nouveautés du moment :', ' هاذم آخر الحاجات:', ' Here\'s what\'s new:', ' Hedhom akher el 7ajet :');
-    const extra = uid ? '' : T(' (Connecte-toi et je te ferai des propositions à ton goût.)', ' (ادخل لحسابك ونعطيك حاجات على ذوقك.)', ' (Log in and I\'ll tailor suggestions to your taste.)', ' (Odkhel l compte mte3ek w na3tik 7ajet 3la dhaw9ek.)');
-    return { reply: hello(lang, name) + ' 😎' + why + extra + flavor(lang), listings: rows.slice(0, 6), links: [{ href: '/', label: T('Tout voir', 'شوف الكل', 'See all', 'Chouf el kol') }] };
+    const why = it.category ? S('recoWhy', { cat: catLabel(it.category, ar), gov: gov ? S('recoGov', { gov: govLabel(gov, ar) }) : '' }) : S('recoNew');
+    const extra = uid ? '' : S('recoLogin');
+    return { reply: hello(lang, name) + ' 😎' + why + extra + flavor(lang), listings: rows.slice(0, 6), links: [{ href: '/', label: S('seeAll') }] };
   }
 
   // Par défaut : recherche en langage naturel, avec plans B si rien ne correspond.
@@ -721,7 +749,7 @@ async function rjabInner(text, uiLang, user, pref, ctx) {
   const empty = !f.q && !f.category && !f.governorate && !f.min && !f.max;
   if (empty) { const r = await learnRetry(); if (r) return r; }
   if (empty) ctx.intent = 'none';
-  if (empty) return { filters: f, query: '', reply: T('Je n\'ai pas bien compris 🤔 ', 'ما فهمتكش مليح 🤔 ', 'I didn\'t quite get that 🤔 ', 'Ma fhemtekch mli7 🤔 ') + hint, listings: [] };
+  if (empty) return { filters: f, query: '', reply: S('notUnderstood') + hint, listings: [] };
   let query = toQuery(f);
   let listings = await searchListings(Object.fromEntries(new URLSearchParams(query)), user);
   let reply = replyFor(f, lang, listings.length);
@@ -729,7 +757,7 @@ async function rjabInner(text, uiLang, user, pref, ctx) {
   if (!listings.length && !f.category && !f.governorate && !f.min && !f.max) {
     const r = await learnRetry(); if (r) return r;
     ctx.intent = 'none';
-    return { filters: f, query: '', reply: T('Je n\'ai pas bien compris 😅 ', 'ما فهمتكش 😅 ', 'I didn\'t get that 😅 ', 'Ma fhemtekch 😅 ') + hint, listings: [], links: [] };
+    return { filters: f, query: '', reply: S('notUnderstood') + hint, listings: [], links: [] };
   }
   if (!listings.length && f.q && f.category) {
     const keep = [];
@@ -741,18 +769,19 @@ async function rjabInner(text, uiLang, user, pref, ctx) {
   if (!listings.length && f.attrs && Object.keys(f.attrs).length) { // trop précis (année, km…) : on garde la sous-catégorie, on lâche les détails
     const g = { ...f, attrs: {} };
     const alt = await searchListings(Object.fromEntries(new URLSearchParams(toQuery(g))), user);
-    if (alt.length) { reply = T(`Rien avec exactement ces caractéristiques, mais voilà ${alt.length} annonce${alt.length > 1 ? 's' : ''} proche${alt.length > 1 ? 's' : ''} 👇 Dis « crée une alerte » et je surveille pour toi !`, `ما لقيتش بالمواصفات هاذي بالضبط، أما هاذم ${alt.length} قراب 👇 قول «اعمل تنبيه» ونراقبلك!`, `Nothing with those exact specs, but here are ${alt.length} close ones 👇 Say "create an alert" and I'll watch for you!`, `Ma l9itech b el caractéristiques hedhom bel dhabt, ama hedhom ${alt.length} 9rab 👇 9oul « a3mel alerte » w nraqbelek !`); listings = alt; query = toQuery(g); }
+    if (alt.length) { reply = S('attrsClose', { n: alt.length, s: alt.length > 1 ? 's' : '' }); listings = alt; query = toQuery(g); }
   }
   if (!listings.length && (f.governorate || f.max || f.min)) {
     const g = { ...f, governorate: null, min: null, max: null };
     const alt = await searchListings(Object.fromEntries(new URLSearchParams(toQuery(g))), user);
-    if (alt.length) { reply = T(`Rien d'exact, mais en élargissant (autre région ou autre prix) j'en ai ${alt.length} 👇 Dis « crée une alerte » pour la recherche exacte !`, `ما لقيتش بالضبط، أما كي وسّعت (ولاية ولا سوم آخر) لقيت ${alt.length} 👇 قول «اعمل تنبيه» للبحث متاعك!`, `Nothing exact, but widening the search (other region or price) I found ${alt.length} 👇 Say "create an alert" for the exact search!`, `Ma l9itech bel dhabt, ama ki wassa3t (wilaya walla soum ekher) l9it ${alt.length} 👇 9oul « a3mel alerte » lel recherche mte3ek !`); listings = alt; }
+    if (alt.length) { reply = S('widened', { n: alt.length }); listings = alt; }
   }
   return { filters: f, query, reply: reply + (listings.length ? flavor(lang) : ''), listings: listings.slice(0, 6), links: [] };
 }
 
 api.post('/assistant', limiter(60, 5), wrap(async (req, res) => {
-  const out = await rjabAnswer(str(req.body.text, 300), req.body.lang, req.user, str(req.body.pref, 4), { prev: str(req.body.context, 1500), prevMiss: str(req.body.prevMiss, 200) });
+  const hist = Array.isArray(req.body.hist) ? req.body.hist.slice(-5).map((x) => str(x, 4)) : [];
+  const out = await rjabAnswer(str(req.body.text, 300), req.body.lang, req.user, str(req.body.pref, 4), { prev: str(req.body.context, 1500), prevMiss: str(req.body.prevMiss, 200), hist });
   res.json({ filters: {}, query: '', links: [], ...out });
 }));
 
@@ -786,6 +815,17 @@ api.post('/push/unsubscribe', requireUser, wrap(async (req, res) => {
 }));
 
 // ---------- Contact WhatsApp (seulement si le vendeur l'a accepté, et pour les membres connectés) ----------
+// « Afficher le numéro » : seulement pour les membres connectés (les robots ne récupèrent pas les numéros), compté pour le vendeur.
+api.get('/listings/:id/phone', requireUser, limiter(40, 60), wrap(async (req, res) => {
+  const r = await one(`SELECT u.phone, l.user_id FROM listings l JOIN users u ON u.id=l.user_id
+    WHERE l.id=$1 AND l.status='active' AND l.show_phone AND u.phone IS NOT NULL AND NOT u.banned`, [Number(req.params.id)]);
+  if (!r) return res.sendStatus(404);
+  if (await blockedBetween(req.user.id, r.user_id)) return res.status(403).json({ error: 'blocked' });
+  if (r.user_id !== req.user.id) await q('UPDATE listings SET phone_clicks=phone_clicks+1 WHERE id=$1', [Number(req.params.id)]);
+  const nat = r.phone.startsWith('+216') ? r.phone.slice(4) : null;
+  res.json({ phone: r.phone, display: nat ? nat.replace(/^(\d{2})(\d{3})(\d{3})$/, '$1 $2 $3') : r.phone, tel: 'tel:' + r.phone });
+}));
+
 api.get('/listings/:id/whatsapp', requireUser, limiter(30, 60), wrap(async (req, res) => {
   const r = await one(`SELECT u.phone, l.title, l.id FROM listings l JOIN users u ON u.id=l.user_id
     WHERE l.id=$1 AND l.status='active' AND u.whatsapp`, [Number(req.params.id)]);
@@ -794,6 +834,19 @@ api.get('/listings/:id/whatsapp', requireUser, limiter(30, 60), wrap(async (req,
   if (!r.phone) return res.sendStatus(404);
   res.json({ url: `https://wa.me/${r.phone.replace('+', '')}?text=${encodeURIComponent(text)}` });
 }));
+
+// ---------- Annonces qui expirent (60 jours) ----------
+// 5 jours avant : rappel au vendeur (« toujours disponible ? »). À la date : l'annonce passe « expirée » (invisible), prolongeable en un clic.
+export async function expireListings() {
+  const soon = await many(`UPDATE listings l SET expiry_warned=true FROM users u WHERE u.id=l.user_id AND l.status='active' AND NOT l.expiry_warned
+    AND l.expires_at < now() + interval '5 days' RETURNING l.id, l.title, l.user_id, u.email, u.notify`);
+  for (const r of soon) {
+    notifyUser(r.user_id, { title: 'Ton annonce expire bientôt', body: `« ${r.title} » est-elle toujours disponible ? Prolonge-la en un clic.`, url: `/me`, tag: `exp-${r.id}` }).catch(() => {});
+    if (r.email && r.notify) sendMail(r.email, `Swikna : « ${r.title} » expire dans 5 jours`, `Ahla !\n\nTon annonce « ${r.title} » sera retirée dans 5 jours.\nElle est toujours disponible ? Ouvre « Moi » sur Swikna et touche « Prolonger » (c'est gratuit) : ${process.env.PUBLIC_URL || ''}/me\n\nDéjà vendue ? Marque-la « Vendue », ça aide les acheteurs.\n\nL'équipe Swikna`).catch(() => {});
+  }
+  const gone = await q(`UPDATE listings SET status='expired' WHERE status='active' AND expires_at < now()`);
+  return { warned: soon.length, expired: gone.rowCount };
+}
 
 // ---------- Alertes de recherche ----------
 api.get('/alerts', requireUser, wrap(async (req, res) => {
@@ -853,11 +906,30 @@ api.delete('/favorites/:id', requireUser, wrap(async (req, res) => {
 }));
 
 // ---------- Messagerie ----------
+// Un membre peut en bloquer un autre : plus aucun message entre eux, dans un sens comme dans l'autre.
+async function blockedBetween(a, b) {
+  return !!(await one('SELECT 1 FROM user_blocks WHERE (user_id=$1 AND blocked_id=$2) OR (user_id=$2 AND blocked_id=$1)', [a, b]));
+}
+api.put('/users/:id/block', requireUser, wrap(async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id === req.user.id || !(await one('SELECT 1 FROM users WHERE id=$1', [id]))) return res.sendStatus(404);
+  await q('INSERT INTO user_blocks(user_id, blocked_id) VALUES ($1,$2) ON CONFLICT DO NOTHING', [req.user.id, id]);
+  res.json({ ok: true });
+}));
+api.delete('/users/:id/block', requireUser, wrap(async (req, res) => {
+  await q('DELETE FROM user_blocks WHERE user_id=$1 AND blocked_id=$2', [req.user.id, Number(req.params.id)]);
+  res.json({ ok: true });
+}));
+api.get('/me/blocks', requireUser, wrap(async (req, res) => {
+  res.json({ blocks: await many(`SELECT u.id, split_part(coalesce(u.display_name,'?'),' ',1) AS name, b.created_at FROM user_blocks b JOIN users u ON u.id=b.blocked_id WHERE b.user_id=$1 ORDER BY b.created_at DESC`, [req.user.id]) });
+}));
+
 api.post('/conversations', requireUser, limiter(30, 60), wrap(async (req, res) => {
-  if (!req.user.display_name) return bad(res, 'profile_needed');
+  if (!profileComplete(req.user)) return bad(res, 'profile_needed');
   const l = await one(`SELECT id, user_id, category, governorate, price FROM listings WHERE id=$1 AND status='active'`, [Number(req.body.listingId)]);
   if (!l) return res.sendStatus(404);
   if (l.user_id === req.user.id) return bad(res, 'own_listing');
+  if (await blockedBetween(req.user.id, l.user_id)) return res.status(403).json({ error: 'blocked' });
   const c = await one(`INSERT INTO conversations(listing_id, buyer_id, seller_id) VALUES ($1,$2,$3)
     ON CONFLICT (listing_id, buyer_id) DO UPDATE SET listing_id=EXCLUDED.listing_id RETURNING id`, [l.id, req.user.id, l.user_id]);
   if (req.user.personalize) track(req.user.id, 'message', l);
@@ -890,7 +962,7 @@ async function myConversation(req) {
 }
 
 // Anti-arnaque : messages qui ressemblent aux escroqueries courantes (avance, code reçu par SMS, virement à l'étranger, lien…).
-const RISKY = /\b(avance|acompte|arr?h?ou?bou?n|3arbou?n|3rbou?n|payer? (avant|d'abord|en avance)|paiement (avant|d'avance|anticipe)|khal+e?s 9bal|ab3ath (el|l) ?flous|b3athli (el|l) ?flous|western|moneygram|ria money|mandat (minute|cash)|carte (bancaire|bleue)|numero de (ta |la )?carte|cvv|code (de )?(confirmation|verification|validation|sms|recu)|a3tini (el|l) ?code|ab3athli (el|l) ?code|douane|frais de (livraison|transport|dossier) (a|à) payer|transfert d'argent|send (me )?(the )?code|pay (first|in advance)|wire transfer)\b|https?:\/\/|www\.|عربون|ابعثلي الكود|خلّص قبل|خلص قبل/i;
+const RISKY = /\b(rib|iban|virement|d17|e-?dinar|flouci|avance|acompte|arr?h?ou?bou?n|3arbou?n|3rbou?n|payer? (avant|d'abord|en avance)|paiement (avant|d'avance|anticipe)|khal+e?s 9bal|ab3ath (el|l) ?flous|b3athli (el|l) ?flous|western|moneygram|ria money|mandat (minute|cash)|carte (bancaire|bleue)|numero de (ta |la )?carte|cvv|code (de )?(confirmation|verification|validation|sms|recu)|a3tini (el|l) ?code|ab3athli (el|l) ?code|douane|frais de (livraison|transport|dossier) (a|à) payer|transfert d'argent|send (me )?(the )?code|pay (first|in advance)|wire transfer)\b|https?:\/\/|www\.|عربون|ابعثلي الكود|خلّص قبل|خلص قبل|حوالة|فيرمون|رقم البطاقة|ادفع مسبقا|الدفع مسبقا|ارسل المبلغ/i;
 const isRisky = (b) => RISKY.test(String(b).normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
 
 api.get('/conversations/:id', requireUser, wrap(async (req, res) => {
@@ -907,7 +979,9 @@ api.get('/conversations/:id', requireUser, wrap(async (req, res) => {
       EXISTS (SELECT 1 FROM reviews WHERE listing_id=$2 AND reviewer_id=$3) done FROM messages, conversations c WHERE c.id=$1 AND conversation_id=c.id`, [c.id, c.listing_id, req.user.id]);
     canReview = Boolean(r?.b && r?.s && !r.done);
   }
-  res.json({ conversation: { id: c.id, listingId: c.listing_id, title: c.title, price: c.price, otherName: c.other_name, canReview }, messages: msgs });
+  const otherId = c.buyer_id === req.user.id ? c.seller_id : c.buyer_id;
+  const bl = after ? null : await one('SELECT bool_or(user_id=$1) me, bool_or(user_id=$2) them FROM user_blocks WHERE (user_id=$1 AND blocked_id=$2) OR (user_id=$2 AND blocked_id=$1)', [req.user.id, otherId]);
+  res.json({ conversation: { id: c.id, listingId: c.listing_id, title: c.title, price: c.price, otherName: c.other_name, otherId, canReview, blockedByMe: !!bl?.me, blockedMe: !!bl?.them }, messages: msgs });
 }));
 
 api.post('/conversations/:id/messages', requireUser, limiter(60, 5), wrap(async (req, res) => {
@@ -916,6 +990,7 @@ api.post('/conversations/:id/messages', requireUser, limiter(60, 5), wrap(async 
   const body = str(req.body.body, 2000);
   if (!body) return bad(res, 'empty');
   if (rude(res, body)) return;
+  if (await blockedBetween(c.buyer_id, c.seller_id)) return res.status(403).json({ error: 'blocked' });
   const m = await one('INSERT INTO messages(conversation_id, sender_id, body) VALUES ($1,$2,$3) RETURNING id, body, created_at, true AS mine', [c.id, req.user.id, body]);
   await q('UPDATE conversations SET last_at=now(), hidden_buyer=FALSE, hidden_seller=FALSE WHERE id=$1', [c.id]);
   const other = c.buyer_id === req.user.id ? c.seller_id : c.buyer_id;
@@ -984,6 +1059,7 @@ api.post('/admin/rjab/teach', requireUser, requireAdmin, wrap(async (req, res) =
   const kind = req.body.kind === 'word' ? 'word' : 'intent';
   const text = str(req.body.text, 200).trim(), value = str(req.body.value, 60).trim();
   if (!text || !value || (kind === 'intent' && !TEACHABLE.includes(value)) || (kind === 'word' && /\s/.test(text))) return bad(res, 'bad_teach');
+  if (rude(res, text, value)) return;
   await q(`INSERT INTO rjab_learned(kind, text, value) VALUES ($1,$2,$3)`, [kind, text, value]);
   await q(`UPDATE rjab_misses SET handled=true WHERE lower(text)=lower($1)`, [req.body.miss || text]);
   await loadLearned();
@@ -997,6 +1073,107 @@ api.delete('/admin/rjab/learned/:id', requireUser, requireAdmin, wrap(async (req
   await q(`DELETE FROM rjab_learned WHERE id=$1`, [Number(req.params.id) || 0]);
   await loadLearned();
   res.json({ ok: true });
+}));
+
+// ---------- Cerveau de 3am Rjab (/admin) : mots, phrases, réponses, test ----------
+const BRAIN_KINDS = ['cat', 'gov', 'syn'];
+const nrmW = (w) => String(w || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’'`]/g, ' ').replace(/[^\p{L}\p{N}+\s]/gu, ' ').replace(/\s+/g, ' ').trim();
+async function brainWords() {
+  const db = await many('SELECT id::int, word, kind, value, lang, enabled, created_at FROM rjab_words ORDER BY id DESC');
+  const learned = await many(`SELECT id::int, text AS word, value, source, lang, created_at FROM rjab_learned WHERE kind='word' ORDER BY id DESC`);
+  const off = new Set(db.filter((r) => !r.enabled).map((r) => r.kind + '|' + nrmW(r.word)));
+  const base = brainBase().filter((b) => !off.has(b.kind + '|' + nrmW(b.word)));
+  return [
+    ...db.filter((r) => r.enabled).map((r) => ({ ...r, source: 'admin' })),
+    ...learned.map((r) => ({ id: r.id, word: r.word, kind: 'syn', value: r.value, lang: r.lang || wordLang(r.word), source: r.source === 'auto' ? 'auto' : 'ecole', created_at: r.created_at })),
+    ...base,
+  ];
+}
+api.get('/admin/brain', requireUser, requireAdmin, wrap(async (req, res) => {
+  const all = await brainWords();
+  const qs = nrmW(req.query.q), lang = str(req.query.lang, 4), kind = str(req.query.kind, 4);
+  const rows = all.filter((w) => (!qs || nrmW(w.word).includes(qs) || nrmW(w.value).includes(qs)) && (!lang || w.lang === lang) && (!kind || w.kind === kind));
+  const phrases = (await many(`SELECT count(*)::int n FROM rjab_learned WHERE kind='intent'`))[0].n;
+  const byLang = {}; for (const w of all) byLang[w.lang || '?'] = (byLang[w.lang || '?'] || 0) + 1;
+  res.json({ words: rows.slice(0, 300), total: rows.length, counts: { words: all.length, byLang, phrases: CORPUS.length + phrases, replies: Object.keys(REPLIES).length },
+    categories: CATEGORIES.map((c) => ({ id: c.id, fr: c.fr })), governorates: GOVERNORATES.map((g) => ({ id: g.id, fr: g.fr })), langs: LANG_NAMES });
+}));
+async function addBrainWord(b) {
+  const kind = BRAIN_KINDS.includes(b.kind) ? b.kind : null;
+  const word = nrmW(str(b.word, 60)), value = kind === 'syn' ? nrmW(str(b.value, 60)) : str(b.value, 30);
+  const lang = Object.keys(LANG_NAMES).includes(b.lang) ? b.lang : null;
+  if (!kind || word.length < 2 || !value) return 'bad_word';
+  if (kind === 'cat' && !isCategory(value)) return 'bad_category';
+  if (kind === 'gov' && !isGovernorate(value)) return 'bad_governorate';
+  if (findBadWord(word, value)) return 'bad_words';
+  await q(`INSERT INTO rjab_words(word, kind, value, lang, enabled) VALUES ($1,$2,$3,$4,true)
+    ON CONFLICT (word, kind) DO UPDATE SET value=EXCLUDED.value, lang=EXCLUDED.lang, enabled=true`, [word, kind, value, lang]);
+  return null;
+}
+api.post('/admin/brain/words', requireUser, requireAdmin, wrap(async (req, res) => {
+  const err = await addBrainWord(req.body);
+  if (err) return bad(res, err);
+  await loadLearned(); await alog(req, 'brain_add', 'word', null, `${req.body.word} → ${req.body.value}`);
+  res.json({ ok: true });
+}));
+// Retirer un mot : de base → désactivé (réactivable) ; ajouté par l'admin → effacé ; appris (école, tout seul) → effacé.
+api.post('/admin/brain/words/remove', requireUser, requireAdmin, wrap(async (req, res) => {
+  const b = req.body; const word = nrmW(str(b.word, 60));
+  if (['ecole', 'auto'].includes(b.source)) await q(`DELETE FROM rjab_learned WHERE id=$1 AND kind='word'`, [Number(b.id) || 0]);
+  else if (b.source === 'admin') await q('DELETE FROM rjab_words WHERE id=$1', [Number(b.id) || 0]);
+  else if (BRAIN_KINDS.includes(b.kind) && word) await q(`INSERT INTO rjab_words(word, kind, value, enabled) VALUES ($1,$2,$3,false) ON CONFLICT (word, kind) DO UPDATE SET enabled=false`, [word, b.kind, str(b.value, 60) || '-']);
+  await loadLearned(); await alog(req, 'brain_del', 'word', null, `${b.word} (${b.kind})`);
+  res.json({ ok: true });
+}));
+api.get('/admin/brain/words.csv', requireUser, requireAdmin, wrap(async (_req, res) => {
+  const all = await brainWords();
+  const cell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  res.set('Content-Disposition', 'attachment; filename="cerveau-rjab-mots.csv"').type('text/csv; charset=utf-8')
+    .send('\ufeffmot;type;valeur;langue;source\n' + all.map((w) => [w.word, w.kind, w.value, w.lang, w.source].map(cell).join(';')).join('\n'));
+}));
+// Import : une ligne par mot « mot;type;valeur;langue » (type = cat, gov ou syn).
+api.post('/admin/brain/import', requireUser, requireAdmin, wrap(async (req, res) => {
+  const lines = String(req.body.csv || '').slice(0, 200_000).split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  let added = 0; const errors = [];
+  for (const [i, line] of lines.entries()) {
+    const [word, kind, value, lang] = line.split(/[;,\t]/).map((x) => x.replace(/^"|"$/g, '').trim());
+    if (i === 0 && /^(mot|word)$/i.test(word)) continue;
+    const err = await addBrainWord({ word, kind, value, lang });
+    if (err) errors.push({ line: i + 1, error: err }); else added++;
+  }
+  await loadLearned(); await alog(req, 'brain_import', 'word', null, `${added} mots`);
+  res.json({ added, errors: errors.slice(0, 50) });
+}));
+api.get('/admin/brain/phrases', requireUser, requireAdmin, wrap(async (req, res) => {
+  const qs = nrmW(req.query.q);
+  const learned = await many(`SELECT id::int, text, value AS intent, source, created_at FROM rjab_learned WHERE kind='intent' ORDER BY id DESC`);
+  const base = CORPUS.filter(([, e]) => e.i).map(([text, e]) => ({ text, intent: e.i, source: 'base' }));
+  const rows = [...learned.map((r) => ({ ...r, source: r.source === 'auto' ? 'auto' : 'ecole' })), ...base].filter((r) => !qs || nrmW(r.text).includes(qs));
+  res.json({ phrases: rows.slice(0, 300), total: rows.length, intents: TEACHABLE });
+}));
+api.get('/admin/brain/replies', requireUser, requireAdmin, wrap(async (_req, res) => res.json({ replies: allReplies(), langs: LANG_NAMES })));
+api.put('/admin/brain/replies', requireUser, requireAdmin, wrap(async (req, res) => {
+  const key = str(req.body.key, 60), lang = str(req.body.lang, 4), text = str(req.body.text, 1500).trim();
+  if (!REPLIES[key] || !LANGS.includes(lang)) return bad(res, 'bad_reply');
+  if (text) {
+    // Mêmes {variables} que la phrase de base, et jamais de grossièreté.
+    const ref = [REPLIES[key][lang], REPLIES[key].fr].find((x) => x != null);
+    const want = placeholders(Array.isArray(ref) ? ref.join(' ') : ref).filter((v) => !['{s}', '{es}', '{name}'].includes(v));
+    const got = placeholders(text);
+    const missing = want.filter((v) => !got.includes(v));
+    if (missing.length) return bad(res, 'missing_vars', { vars: missing });
+    if (rude(res, text)) return;
+  }
+  await setReply(key, lang, text);
+  await alog(req, 'brain_reply', 'reply', null, `${key}.${lang}`);
+  res.json({ ok: true });
+}));
+// Tester une phrase : langue, intention, filtres, réponse — sans rien enregistrer.
+api.post('/admin/brain/test', requireUser, requireAdmin, wrap(async (req, res) => {
+  const text = str(req.body.text, 300);
+  const info = detectLangInfo(text);
+  const out = await rjabAnswer(text, str(req.body.uiLang, 2) || 'fr', null, '', { noLog: true });
+  res.json({ text, lang: out.lang, sure: info.sure, intent: out.intent, filters: out.filters || {}, reply: out.reply, learned: out.learned || null, bad: findBadWord(text) });
 }));
 
 // ---------- Administration (réservée aux comptes admin ; chaque action est journalisée) ----------
@@ -1121,14 +1298,18 @@ api.post('/admin/listings/:id', requireUser, requireAdmin, wrap(async (req, res)
   }
   res.json({ ok: true });
 }));
-api.get('/admin/words', requireUser, requireAdmin, wrap(async (_req, res) => res.json({ words: customWords() })));
+api.get('/admin/words', requireUser, requireAdmin, wrap(async (_req, res) => res.json({ words: customWords(), good: goodWords() })));
 api.post('/admin/words', requireUser, requireAdmin, wrap(async (req, res) => {
-  const w = str(req.body.word, 40).toLowerCase();
+  const w = str(req.body.word, 40).toLowerCase().trim();
   if (w.length < 2) return bad(res, 'bad_word');
-  if (req.body.remove) await delBadWord(w); else await addBadWord(w);
-  await alog(req, req.body.remove ? 'word_del' : 'word_add', 'word', null, w);
-  res.json({ words: customWords() });
+  // good = mot autorisé malgré le filtre (faux positif) ; sinon mot interdit.
+  if (req.body.good) { if (req.body.remove) await delGoodWord(w); else await addGoodWord(w); }
+  else if (req.body.remove) await delBadWord(w); else await addBadWord(w);
+  await alog(req, (req.body.good ? 'good_' : 'word_') + (req.body.remove ? 'del' : 'add'), 'word', null, w);
+  res.json({ words: customWords(), good: goodWords() });
 }));
+// Vérifier une phrase avec le filtre (pour l'admin).
+api.post('/admin/words/check', requireUser, requireAdmin, wrap(async (req, res) => res.json({ bad: findBadWord(str(req.body.text, 500)) })));
 // Dernières photos publiées, pour un coup d'œil rapide (modération des images sans IA payante).
 api.get('/admin/photos', requireUser, requireAdmin, wrap(async (req, res) => {
   const before = Number(req.query.before) || 0;

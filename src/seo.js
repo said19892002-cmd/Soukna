@@ -5,6 +5,7 @@ import { CATEGORIES, GOVERNORATES } from './catalog.js';
 import { SUBCATEGORIES } from './taxonomy.js';
 import { searchListings } from './api.js';
 import sharp from 'sharp';
+import { helpList } from './help.js';
 
 const TEMPLATE = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
 const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -56,7 +57,7 @@ export async function sitemap(req, res, next) {
     const rows = await many(`SELECT id, bumped_at FROM listings WHERE status='active' ORDER BY bumped_at DESC LIMIT 45000`);
     const b = base(req);
     const combos = await many(`SELECT category, subcategory, governorate, count(*)::int n FROM listings WHERE status='active' GROUP BY GROUPING SETS ((category), (category, governorate), (category, subcategory), (category, subcategory, governorate))`);
-    const urls = [`<url><loc>${b}/</loc><changefreq>hourly</changefreq></url>`,
+    const urls = [`<url><loc>${b}/</loc><changefreq>hourly</changefreq></url>`, `<url><loc>${b}/aide</loc><changefreq>monthly</changefreq></url>`,
       ...combos.map((c) => seoPath(c.category, c.subcategory, c.governorate)).filter(Boolean).map((u) => `<url><loc>${b}${u}</loc><changefreq>daily</changefreq></url>`),
       ...rows.map((r) => `<url><loc>${b}/annonce/${r.id}</loc><lastmod>${new Date(r.bumped_at).toISOString().slice(0, 10)}</lastmod></url>`)];
     res.type('application/xml').send(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.join('')}</urlset>`);
@@ -119,4 +120,13 @@ export async function ogImage(req, res, next) {
     const out = await sharp(img).resize(1200, 630, { fit: 'cover' }).composite([{ input: Buffer.from(svg) }]).jpeg({ quality: 82 }).toBuffer();
     res.set('Cache-Control', 'public, max-age=3600').type('image/jpeg').send(out);
   } catch (e) { next(e); }
+}
+
+// Page d'aide /aide : questions fréquentes (FAQPage pour Google), la version interactive est affichée par l'appli.
+export function helpPage(req, res) {
+  const items = helpList('fr');
+  const url = `${base(req)}/aide`;
+  const jsonld = { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: items.map((x) => ({ '@type': 'Question', name: x.q, acceptedAnswer: { '@type': 'Answer', text: x.a } })) };
+  const body = `<h1>Aide Swikna</h1>${items.map((x) => `<h2>${esc(x.q)}</h2><p>${esc(x.a)}</p>`).join('')}`;
+  res.set('Cache-Control', 'no-cache').send(page({ title: 'Aide et questions fréquentes | Swikna', description: 'Comment publier, modifier, supprimer une annonce, éviter les arnaques, contacter un vendeur : toutes les réponses sur Swikna, le site d\'annonces tunisien gratuit.', url, jsonld, body }));
 }

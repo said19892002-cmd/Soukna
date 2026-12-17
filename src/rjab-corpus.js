@@ -156,4 +156,5 @@ export const CORPUS = [
   ['comment je contacte le vendeur', { i: 'faq' }], ['le code ne vient pas', { i: 'faq' }], ['كيفاش نفسخ الحساب متاعي', { i: 'faq' }],
   ['comment signaler un vendeur bizarre', { i: 'faq' }], ['famma application swikna', { i: 'faq' }], ['comment laisser une note au vendeur', { i: 'faq' }],
   ['kifech nbaddel esm mte3i', { i: 'faq' }], ['what is this website', { i: 'faq' }],
+  ['ما هي طريقة حذف الإعلان؟', { i: 'faq' }], ['كيف أحذف حسابي؟', { i: 'faq' }], ['كيف الحال', { i: 'talk' }],
 ];
