@@ -91,7 +91,7 @@ const ICON = {
   send: '<path d="M4 12l16-8-6 16-2.5-6.5z"/>',
   sliders: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
 };
-const icon = (n, cls = '') => raw(`<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[n]}</svg>`);
+const icon = (n, cls = '') => raw(`<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[n]}</svg>`);
 
 function applyLang() {
   document.documentElement.lang = state.lang;
@@ -210,7 +210,7 @@ route(/^\/$/, async (app) => {
       <div class="chips">${recents.map((r) => html`<a class="chip" href="/search?${r}">${icon('search')} ${recentLabel(r)}</a>`)}</div></section>` : ''}
     <div id="h-perso"></div><div id="h-near"></div>
     <a class="sellcta" href="/sell"><b>${t('sellCtaTitle')}</b><span>${t('sellCtaText')}</span></a>
-    <section class="hsec"><div class="hsec-h"><h2>${t('latest')}</h2></div><div class="grid" id="h-latest"></div><div id="h-more"></div></section>
+    <section class="hsec"><div class="hsec-h"><h2>${t('latest')}</h2></div><div class="grid" id="h-latest">${skelCards(6)}</div><div id="h-more"></div></section>
     <nav class="popular" aria-label="${t('popular')}"><b>${t('popular')}</b><br>${(() => {
       const subs = Object.entries(state.meta.subcategories).flatMap(([c, l]) => l.map((x) => ({ c, ...x }))).filter((x) => ['cars', 'apartments', 'smartphones', 'motos', 'houses', 'computers'].includes(x.id));
       const govs = state.meta.governorates.filter((g) => ['tunis', 'sfax', 'sousse'].includes(g.id));
@@ -239,6 +239,7 @@ route(/^\/$/, async (app) => {
   const more = async () => {
     if (loading || done || !latest.isConnected) return; loading = true;
     const { listings } = await api('/listings?offset=' + offset);
+    latest.querySelectorAll('.skel').forEach((x) => x.remove());
     latest.insertAdjacentHTML('beforeend', listings.map((l) => cardTpl(l).s).join(''));
     offset += listings.length; done = listings.length < 24; loading = false;
   };
@@ -429,12 +430,40 @@ const actions = {
 
 // ---------- Recherche ----------
 function cardTpl(l, extra = '') {
+  const fresh = l.created_at && Date.now() - new Date(l.created_at) < 48 * 3600e3;
   return html`<a class="card" href="/annonce/${l.id}">
-    <img src="${l.photos[0] ? photo(l.photos[0], 'thumb') : ''}" alt="" loading="lazy">
+    <div class="cimg"><img src="${l.photos[0] ? photo(l.photos[0], 'thumb') : ''}" alt="" loading="lazy">
     ${l.status === 'sold' ? html`<span class="tag">${t('sold')}</span>` : l.status === 'hidden' ? html`<span class="tag">${t('hidden')}</span>` : l.status === 'fix' ? html`<span class="tag warn">${t('toFix')}</span>` : ''}
-    <div class="ct"><b>${fmtPrice(l.price)}${l.negotiable ? html` <small class="neg">${t('negShort')}</small>` : ''}</b><span>${l.title}</span>${attrSummary(l) ? html`<span class="attrs">${attrSummary(l)}</span>` : ''}<span>${[l.city, govName(l.governorate)].filter(Boolean).join(', ')}</span>
+    <span class="cbadges">${fresh && l.status === 'active' ? html`<i class="b-new">${t('badgeNew')}</i>` : ''}${l.seller_verified ? html`<i class="b-ver">✓ ${t('badgeVerified')}</i>` : ''}</span>
+    <span class="cfav ${l.is_fav ? 'on' : ''}" role="button" tabindex="0" data-fav="${l.id}" aria-pressed="${l.is_fav ? 'true' : 'false'}" aria-label="${t('fav')}">${icon('heart')}</span></div>
+    <div class="ct"><b class="cprice">${fmtPrice(l.price)}${l.negotiable ? html` <small class="neg">${t('negShort')}</small>` : ''}</b><span class="ctitle">${l.title}</span>${attrSummary(l) ? html`<span class="attrs">${attrSummary(l)}</span>` : ''}<span class="cwhere">${[l.city, govName(l.governorate)].filter(Boolean).join(', ')}</span>
     ${l.delivery || l.exchange ? html`<span class="badges">${l.delivery ? html`<i>${t('deliveryShort')}</i>` : ''}${l.exchange ? html`<i>${t('exchangeShort')}</i>` : ''}</span>` : ''}</div>${raw(extra)}</a>`;
 }
+// Squelettes gris animés pendant le chargement (au lieu d'une roue qui tourne).
+const skelCards = (n = 6) => html`${Array.from({ length: n }, () => html`<div class="card skel" aria-hidden="true"><div class="cimg"></div><div class="ct"><i></i><i></i><i></i></div></div>`)}`;
+const skelTpl = (n = 6) => html`<div class="grid">${skelCards(n)}</div>`;
+
+// Cœur sur les cartes : favori en un geste, avec une petite explosion de cœurs.
+async function toggleCardFav(el) {
+  const id = el.dataset.fav;
+  if (!state.user) return go('/login?next=' + encodeURIComponent(location.pathname + location.search));
+  const on = !el.classList.contains('on');
+  el.classList.toggle('on', on); el.setAttribute('aria-pressed', on);
+  if (on) {
+    const b = document.createElement('span'); b.className = 'fav-burst';
+    b.innerHTML = '<i></i><i></i><i></i><i></i><i></i><i></i>';
+    el.appendChild(b); setTimeout(() => b.remove(), 700); navigator.vibrate?.(12);
+  }
+  try { await api('/favorites/' + id, { method: on ? 'PUT' : 'DELETE' }); } catch { el.classList.toggle('on', !on); }
+}
+document.addEventListener('click', (e) => {
+  const f = e.target.closest?.('[data-fav]'); if (!f) return;
+  e.preventDefault(); e.stopPropagation(); toggleCardFav(f);
+}, true);
+document.addEventListener('keydown', (e) => {
+  const f = e.target.closest?.('[data-fav]'); if (!f || (e.key !== 'Enter' && e.key !== ' ')) return;
+  e.preventDefault(); toggleCardFav(f);
+});
 
 // Filtres de la sous-catégorie : les essentiels visibles, les autres repliés dans « Plus de critères ».
 const subDef = (cat, sub) => subsOf(cat).find((x) => x.id === String(sub || '').split(',')[0]);
@@ -570,7 +599,7 @@ async function searchPage(app, _m, params) {
       <input type="hidden" name="delivery" value="${f.delivery || ''}"><input type="hidden" name="exchange" value="${f.exchange || ''}">
     </form>
     ${activePillsTpl(f)}
-    <div id="res" style="margin-top:12px"><div class="loader"></div></div></div>`);
+    <div id="res" style="margin-top:12px">${skelTpl(6)}</div></div>`);
   const form = $('#sf');
   app.querySelectorAll('[data-rm]').forEach((b) => b.onclick = () => {
     if (b.dataset.rm === '*') return go('/search' + (f.category ? '?category=' + f.category : ''));
