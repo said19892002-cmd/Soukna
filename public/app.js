@@ -155,7 +155,7 @@ function renderTabs(path) {
   mount($('#foot'), /^\/(decouvrir|c\/)/.test(path) ? html`` : html`<div class="f-in">
     <div><a href="/" class="tb-brand f-brand">Swik<span>na</span></a><p>${t('footTag')}</p></div>
     <div><b>${t('footCats')}</b>${cats.map((c) => html`<a href="/search?category=${c.id}">${c[state.lang]}</a>`)}</div>
-    <div><b>${t('footHelp')}</b><a href="/aide">${t('helpTitle')}</a><a href="/sell">${t('sell')}</a><a href="/me">${t('me')}</a><a href="/legal/cgu">${t('terms')}</a><a href="/legal/privacy">${t('privacy')}</a></div>
+    <div><b>${t('footHelp')}</b><a href="/aide">${t('helpTitle')}</a><a href="/sell">${t('sell')}</a><a href="/me">${t('me')}</a><a href="/legal/cgu">${t('terms')}</a><a href="/legal/privacy">${t('privacy')}</a><a href="mailto:contact@swikna.com" class="f-mail">✉️ contact@swikna.com</a></div>
     <div><b>${t('footLang')}</b>${[['fr', 'Français'], ['ar', 'العربية'], ['en', 'English']].map(([v, n]) => html`<button type="button" class="linkbtn f-lang ${state.lang === v ? 'on' : ''}" data-flang="${v}">${n}</button>`)}<p class="mut">© ${new Date().getFullYear()} Swikna</p></div></div>`);
   $('#foot').querySelectorAll('[data-flang]').forEach((b) => b.onclick = () => { state.lang = localStorage.lang = b.dataset.flang; applyLang(); if (state.user) api('/me', { method: 'PATCH', body: { lang: state.lang } }).catch(() => {}); render(); });
   mount($('#tabbar'), html`<div class="tb-row"><a href="/" class="tb-brand" aria-label="Swikna">Swik<b>na</b></a>
@@ -1532,20 +1532,25 @@ route(/^\/admin$/, async (app) => {
 });
 
 // ---------- Aide (questions fréquentes, mêmes réponses que 3am Rjab) ----------
+route(/^\/contact$/, () => { history.replaceState(null, '', '/aide#contact'); render(); });
 route(/^\/aide$/, async (app) => {
   const { items } = await api('/faq?lang=' + state.lang);
   mount(app, html`<div class="page help"><h1>${t('helpTitle')}</h1><p class="mut">${t('helpIntro')}</p>
     <input id="hq" class="help-search" placeholder="${t('helpSearch')}" aria-label="${t('helpSearch')}">
     <div id="hl">${items.map((x) => html`<details class="faq" data-t="${(x.q + ' ' + x.a).toLowerCase()}"><summary>${x.q}</summary><p>${x.a}</p>${x.link ? html`<a class="btn ghost small" href="${x.link.href}">${x.link.label}</a>` : ''}</details>`)}</div>
-    <div class="safety">${t('helpMore')} <button type="button" class="linkbtn" id="hrj">${t('askRjab')}</button></div></div>`);
+    <div class="safety">${t('helpMore')} <button type="button" class="linkbtn" id="hrj">${t('askRjab')}</button></div>
+    <div class="help-contact" id="contact"><b>✉️ ${t('contactTitle')}</b><p class="mut">${t('contactHint')}</p><a class="btn ghost small" href="mailto:contact@swikna.com">contact@swikna.com</a></div></div>`);
   $('#hq').oninput = (e) => { const v = e.target.value.toLowerCase().trim(); app.querySelectorAll('.faq').forEach((d) => { d.hidden = v && !d.dataset.t.includes(v); }); };
   $('#hrj').onclick = () => openRjab();
+  if (location.hash === '#contact') $('#contact').scrollIntoView({ block: 'center' });
 });
 
 // ---------- Pages légales ----------
-route(/^\/legal\/(cgu|privacy)$/, async (app, m) => {
-  const res = await fetch(`/legal-${m[1]}.html`);
+route(/^\/legal\/(cgu|terms|privacy)$/, async (app, m) => {
+  const res = await fetch(`/legal-${m[1] === 'terms' ? 'cgu' : m[1]}.html`);
   app.innerHTML = `<div class="page legal">${await res.text()}</div>`; // contenu statique écrit par nous
+  // Sommaire : défilement sans passer par le routeur (un lien #ancre relancerait le rendu).
+  app.querySelectorAll('a[href^="#"]').forEach((a) => a.onclick = (e) => { e.preventDefault(); app.querySelector(a.getAttribute('href'))?.scrollIntoView({ behavior: 'smooth' }); });
 });
 
 
