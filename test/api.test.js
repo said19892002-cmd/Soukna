@@ -211,6 +211,37 @@ test('Rjab eSamsar comprend la darija et les suggestions marchent', async () => 
   assert.ok(sg.data.suggestions.some((x) => /golf/i.test(x.label)));
 });
 
+test('Rjab suit le fil de la conversation et ne se répète pas', async () => {
+  let memo = '';
+  const talk = async (text, extra = {}) => { const r = await anon('/assistant', { method: 'POST', body: { text, memo, ...extra } }); memo = r.data.memo; return r.data; };
+  // Il se souvient du sujet : « 9addech golf » puis « nbi3ha » = vendre la Golf.
+  const p = await talk('9addech golf');
+  assert.equal(p.intent, 'price');
+  const s = await talk('nbi3ha');
+  assert.equal(s.intent, 'sell'); assert.match(s.reply, /golf/i, 'reprend le sujet d\'avant : ' + s.reply);
+  // « oui » à sa proposition (titre) : il le fait.
+  const m = JSON.parse(memo); m.pend = 'title'; memo = JSON.stringify(m);
+  const t = await talk('ey');
+  assert.equal(t.intent, 'title'); assert.match(t.reply, /Golf/);
+  // Incompréhension : la 3e fois il change d'approche et propose des boutons.
+  const a = await talk('zorbtouf moumou'), b = await talk('blablou kiki'), c = await talk('fsdfq qsdk');
+  assert.equal(c.intent, 'none'); assert.notEqual(a.reply, b.reply); assert.ok(c.links.length >= 3, 'boutons après 3 incompréhensions');
+  // « ça va ? » deux fois : pas la même réponse.
+  const h1 = await talk('labes ?'), h2 = await talk('labes ?');
+  assert.notEqual(h1.reply, h2.reply);
+  // Merci à répétition : jamais deux fois de suite la même phrase.
+  let prev = '';
+  for (let i = 0; i < 6; i++) { const r = await talk('merci'); assert.notEqual(r.reply, prev, 'répétition : ' + r.reply); prev = r.reply; }
+  // Salué une fois : la 2e salutation n'est pas un nouveau « Bonjour ».
+  const g1 = await talk('aslema'), g2 = await talk('aslema');
+  assert.notEqual(g1.reply.split(' ')[0], g2.reply.split(' ')[0]);
+  // Carnet borné, sans données personnelles.
+  assert.ok(memo.length < 3000); assert.doesNotMatch(memo, /@|user_id|email/);
+  // Carnet abîmé ou trafiqué : Rjab répond quand même.
+  const bad = await anon('/assistant', { method: 'POST', body: { text: 'golf', memo: '{"used":"x","n":"zz","pend":"drop table"}' } });
+  assert.equal(bad.status, 200); assert.ok(bad.data.reply);
+});
+
 test('Rjab assistant : utilise le profil du membre connecté, jamais celui des autres', async () => {
   const fav = await buyer('/favorites/' + listingId, { method: 'PUT' });
   assert.ok(fav.status < 300);
@@ -240,9 +271,9 @@ test('Rjab : crée des alertes, aide au titre, parle anglais, reste dans son cad
   const ti = await seller('/assistant', { method: 'POST', body: { text: 'Aide-moi pour le titre : karhba golf 7 diesel' } });
   assert.match(ti.data.reply, /Golf 7 Diesel/i); assert.ok(ti.data.links[0].href.startsWith('/sell?title='));
   const en = await anon('/assistant', { method: 'POST', body: { text: 'I want a car in Sfax under 50000' } });
-  assert.match(en.data.reply, /Found \d+ listing/); assert.ok(en.data.listings.some((l) => l.id === listingId));
+  assert.match(en.data.reply, /\d+ listing/); assert.ok(en.data.listings.some((l) => l.id === listingId));
   const off = await anon('/assistant', { method: 'POST', body: { text: 'raconte moi une blague sur la politique' } });
-  assert.match(off.data.reply, /pas mon rayon/); assert.equal(off.data.listings.length, 0);
+  assert.match(off.data.reply, /pas mon rayon|colle|m'y connais pas/); assert.equal(off.data.listings.length, 0);
 });
 
 test('on ne peut pas modifier l\'annonce d\'un autre', async () => {

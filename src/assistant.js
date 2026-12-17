@@ -127,10 +127,10 @@ export function parseQuery(text) {
   return out;
 }
 
-export function replyFor(f, lang, count) {
-  if (!f.q && !f.category && !f.governorate && !f.max && !f.min) return say('searchEmpty', lang);
-  if (count === 0) return say('searchNone', lang);
-  return say('searchFound', lang, { n: count, s: count > 1 ? 's' : '' });
+export function replyFor(f, lang, count, convo = null) {
+  if (!f.q && !f.category && !f.governorate && !f.max && !f.min) return say('searchEmpty', lang, {}, convo);
+  if (count === 0) return say('searchNone', lang, {}, convo);
+  return say('searchFound', lang, { n: count, s: count > 1 ? 's' : '' }, convo);
 }
 
 // ---------- Langue de Rjab ----------

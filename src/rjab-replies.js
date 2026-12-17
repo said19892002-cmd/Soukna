@@ -7,6 +7,7 @@
 // {n}, {name}, {title}… sont remplacés par les valeurs ; un tableau = plusieurs variantes (Rjab en choisit une au hasard).
 import { many, q } from './db.js';
 import { KNOWLEDGE } from './rjab-knowledge.js';
+import { MORE } from './rjab-variants.js';
 
 export const LANGS = ['tn', 'ar', 'msa', 'fr', 'en'];
 export const LANG_NAMES = { tn: 'Derja (arabizi)', ar: 'Derja (lettres arabes)', msa: 'Arabe littéraire', fr: 'Français', en: 'Anglais' };
@@ -129,6 +130,15 @@ export const REPLIES = {
     tn: 'Fel i3lan enzel 3la « Ab3ath message » 💬. Famma bayya3a ywarriw numéro mte3hom (« Warri numéro ») walla y9eblou WhatsApp.' },
 };
 
+// Variantes en plus (rjab-variants.js) : chaque phrase a plusieurs façons d'être dite, Rjab tourne entre elles.
+for (const [key, byLang] of Object.entries(MORE)) {
+  const e = REPLIES[key] || (REPLIES[key] = {});
+  for (const [l, list] of Object.entries(byLang)) {
+    const cur = e[l] == null ? [] : Array.isArray(e[l]) ? e[l] : [e[l]];
+    e[l] = Array.isArray(list) ? [...cur, ...list.filter((x) => !cur.includes(x))] : (cur.length ? cur : list);
+  }
+}
+
 // Arabe littéraire des 23 sujets d'aide (les 4 autres langues sont dans rjab-knowledge.js).
 const FAQ_MSA = {
   free: 'سويقنا مجاني 100% 🎁: النشر والتعديل والبحث والمحادثة، كل شيء بلا رسوم خفية.',
@@ -188,10 +198,13 @@ export function raw(key, lang) {
   if (!e) return '';
   return e[lang] ?? (lang === 'msa' ? e.ar : undefined) ?? (lang === 'ar' ? e.msa : undefined) ?? (lang === 'tn' ? e.fr : undefined) ?? e.fr ?? e[Object.keys(e)[0]];
 }
-export function say(key, lang, vars = {}) {
-  const v = raw(key, lang);
-  const list = split(v);
-  const s = list[Math.floor(Math.random() * list.length)] || '';
-  return s.replace(/\{([a-z]+)\}/g, (m, k) => (vars[k] ?? ''));
+// convo (facultatif) = la mémoire de la conversation : Rjab évite alors les variantes qu'il vient de dire
+// et ne répète pas le prénom à chaque phrase.
+export function say(key, lang, vars = {}, convo = null) {
+  const list = split(raw(key, lang));
+  const i = convo ? convo.pick(key + (lang === 'fr' ? '' : '.' + lang), list.length) : Math.floor(Math.random() * list.length);
+  const s = list[i] || '';
+  return s.replace(/\{([a-z]+)\}/g, (m, k) => (k === 'name' && convo ? convo.takeName(vars.name) : (vars[k] ?? '')));
 }
+export const variants = (key, lang) => split(raw(key, lang));
 export const allReplies = () => Object.keys(REPLIES).map((key) => ({ key, texts: Object.fromEntries(LANGS.map((l) => [l, { base: REPLIES[key][l] == null ? null : split(REPLIES[key][l]).join(' || '), custom: OVERRIDES.get(key + '|' + l) ?? null }])) }));

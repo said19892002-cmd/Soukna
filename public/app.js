@@ -1669,9 +1669,16 @@ function renderRjabFab(path) {
   }, path === '/' ? 2500 : 4000);
 }
 
+// Accueil de Rjab : différent si on a déjà parlé avec lui tout à l'heure.
+function rjabWelcome() {
+  let mem = {}; try { mem = JSON.parse(sessionStorage.rjabMem || '{}'); } catch { mem = {}; }
+  const back = mem.convo && Date.now() - mem.convo.at < 30 * 60e3;
+  const list = t(back ? 'rjabHelloBack' : 'rjabHello').split('||');
+  return list[Math.floor(Math.random() * list.length)].trim();
+}
 function openRjab(prefill = '') {
   const el = sheet(html`<div class="rjab-head"><img src="/icons/rjab.webp" alt=""><div><b>Rjab eSamsar</b><small>${t('rjabTag')}</small></div><button class="ibtn" data-close aria-label="${t('back')}" style="margin-inline-start:auto;background:none">✕</button></div>
-    <div class="rjab-chat" id="rchat"><div class="bubble">${t('rjabHello')}</div>
+    <div class="rjab-chat" id="rchat"><div class="bubble">${rjabWelcome()}</div>
       <div class="chips" style="flex-wrap:wrap">${t('rjabExamples').split('|').map((x) => html`<button type="button" data-ex="${x}">${x}</button>`)}</div></div>
     <form id="rform" class="rjab-form"><input id="rin" autocomplete="off" maxlength="300" placeholder="${t('rjabPh')}" aria-label="${t('rjabPh')}"><button aria-label="${t('send')}">${icon('send', 'flip')}</button></form>`);
   const chat = el.querySelector('#rchat'), input = el.querySelector('#rin');
@@ -1684,7 +1691,10 @@ function openRjab(prefill = '') {
     const fresh = (x) => x && Date.now() - x.at < 5 * 60e3;
     // Langues des derniers messages (pour répondre dans la langue habituelle quand le message est ambigu : « ok », « iphone 13 »).
     let hist = []; try { hist = JSON.parse(localStorage.rjabHist || '[]'); } catch { hist = []; }
-    const r = await api('/assistant', { method: 'POST', body: { text, lang: state.lang, pref: localStorage.rjabLang || '', hist, context: fresh(mem.ctx) ? mem.ctx.text : '', prevMiss: fresh(mem.miss) ? mem.miss.text : '' } });
+    // Carnet de la conversation (30 min) : ce que Rjab a déjà dit, le sujet en cours, le ton… pour qu'il ne se répète pas.
+    const convo = mem.convo && Date.now() - mem.convo.at < 30 * 60e3 ? mem.convo.text : '';
+    const r = await api('/assistant', { method: 'POST', body: { text, lang: state.lang, pref: localStorage.rjabLang || '', hist, context: fresh(mem.ctx) ? mem.ctx.text : '', prevMiss: fresh(mem.miss) ? mem.miss.text : '', memo: convo } });
+    if (r.memo) mem.convo = { text: r.memo, at: Date.now() };
     if (r.setLang) localStorage.rjabLang = r.setLang;
     if (r.clearLang) localStorage.removeItem('rjabLang');
     if (r.detected) localStorage.rjabHist = JSON.stringify([...hist, r.detected].slice(-5));
