@@ -5,7 +5,8 @@
 // 3) l'admin peut lui apprendre un mot (« nhabit » = « vendre ») ou une phrase entière avec son intention.
 import { q, many } from './db.js';
 import { CORPUS } from './rjab-corpus.js';
-import { LEARNED_SYN } from './assistant.js';
+import { LEARNED_SYN, applyBrain } from './assistant.js';
+import { findBadWord } from './profanity.js';
 import { KNOWLEDGE } from './rjab-knowledge.js';
 
 export const TEACHABLE = ['sell', 'price', 'alertCreate', 'favorites', 'alerts', 'messages', 'mine', 'reco', 'help', 'title'];
@@ -51,13 +52,14 @@ export async function loadLearned() {
     EXAMPLES = [...base, ...rows.filter((r) => r.kind === 'intent' && TEACHABLE.includes(r.value)).map((r) => ({ text: r.text, intent: r.value, f: features(r.text) }))];
     LEARNED_SYN.clear();
     for (const r of rows) if (r.kind === 'word') LEARNED_SYN.set(clean(r.text), clean(r.value));
+    applyBrain(await many('SELECT word, kind, value, lang, enabled FROM rjab_words ORDER BY id'));
   } catch (e) { console.error('rjab learn', e.message); }
 }
 
 // Phrase non comprise : on garde seulement le texte (ni compte, ni adresse), 90 jours au plus.
 export async function logMiss(text, lang) {
   const t = String(text || '').trim().slice(0, 200);
-  if (t.length < 2) return;
+  if (t.length < 2 || findBadWord(t)) return;
   try {
     await q(`INSERT INTO rjab_misses(text, lang) VALUES ($1,$2)`, [t, lang || null]);
     if (Math.random() < 0.05) await q(`DELETE FROM rjab_misses WHERE created_at < now() - interval '90 days'`);
@@ -67,9 +69,11 @@ export async function logMiss(text, lang) {
 // Questions sur Swikna : le sujet dont un exemple ressemble le plus à la question.
 const FAQ = KNOWLEDGE.flatMap((k) => k.q.map((t) => ({ k, f: features(t) })));
 const noShadda = (x) => String(x).replace(/\u0651/g, '');
-const KW = KNOWLEDGE.filter((k) => k.kw).map((k) => ({ k, re: new RegExp(noShadda(k.kw.source), k.kw.flags.replace('g', '') + (k.kw.flags.includes('i') ? '' : 'i')) }));
+// Même nettoyage pour la question et pour les mots-clés : accents latins et signes arabes (hamza, voyelles) enlevés, « إعلان » = « اعلان ».
+const flat = (x) => noShadda(String(x).normalize('NFD').replace(/[\u0300-\u036f\u064b-\u065f\u0670]/g, ''));
+const KW = KNOWLEDGE.filter((k) => k.kw).map((k) => ({ k, re: new RegExp(flat(k.kw.source), k.kw.flags.replace('g', '') + (k.kw.flags.includes('i') ? '' : 'i')) }));
 export function matchFaq(text) {
-  const low = noShadda(String(text || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
+  const low = flat(String(text || '').toLowerCase());
   const kw = KW.find((x) => x.re.test(low));
   if (kw) return { topic: kw.k, score: 0.85, kw: true };
   const f = features(text);
@@ -85,6 +89,7 @@ export function matchFaq(text) {
 export async function learnFromRephrase(missText, intent, newText) {
   const t = String(missText || '').trim().slice(0, 200), nt = String(newText || '').trim().slice(0, 200);
   if (t.length < 3 || !intent || clean(t) === clean(nt)) return null;
+  if (findBadWord(t, nt)) return null; // Rjab n'apprend jamais un gros mot
   const single = (x) => /^[\p{L}\d]{3,30}$/u.test(clean(x));
   let kind, value;
   if (TEACHABLE.includes(intent)) { kind = 'intent'; value = intent; }

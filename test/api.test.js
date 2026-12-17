@@ -27,7 +27,7 @@ async function login(c, phone, country) {
   assert.equal(r.status, 200);
   const v = await c('/auth/verify', { method: 'POST', body: { phone, country, code: r.data.demoCode } });
   assert.equal(v.status, 200);
-  await c('/me', { method: 'PATCH', body: { displayName: 'Test ' + phone.slice(-2), governorate: 'tunis' } });
+  await c('/me', { method: 'PATCH', body: { displayName: 'Test ' + phone.slice(-2), firstName: 'Test', lastName: 'Membre', governorate: 'tunis' } });
   return v.data.user;
 }
 async function photo(c) {
@@ -198,8 +198,11 @@ test('Rjab eSamsar comprend la darija et les suggestions marchent', async () => 
   }
   const lg = await anon('/assistant', { method: 'POST', body: { text: 'Ok en français' } });
   assert.equal(lg.data.setLang, 'fr');
-  const pf = await anon('/assistant', { method: 'POST', body: { text: 'Lawjli 3ala karhba', pref: 'fr' } });
-  assert.match(pf.data.reply, /annonce/, 'langue choisie : Rjab garde le français');
+  // Langue demandée (« en français ») : utilisée pour les messages ambigus ; un message clair garde sa propre langue.
+  const pf = await anon('/assistant', { method: 'POST', body: { text: 'golf', pref: 'fr' } });
+  assert.match(pf.data.reply, /annonce/, 'langue choisie : Rjab garde le français pour un message ambigu');
+  const pt = await anon('/assistant', { method: 'POST', body: { text: 'Lawjli 3ala karhba', pref: 'fr' } });
+  assert.equal(pt.data.lang, 'tn', 'message en derja : réponse en derja');
   const frq = await anon('/assistant', { method: 'POST', body: { text: 'je cherche une Golf' } });
   assert.match(frq.data.reply, /annonce/, 'en français : réponse en français (avec une touche de darija)');
   const odd = await anon('/assistant', { method: 'POST', body: { text: 'karhba golf zarga mezyena' } });
@@ -507,4 +510,122 @@ test('filtres par catégorie : état, modèle, référence OEM, compteur exact, 
   assert.equal((await s('/alerts', { method: 'POST', body: { category: 'vehicles', sub: 'cars', condition: 'new', brand: 'fiat' } })).status, 200);
   const al = (await s('/alerts')).data.alerts[0];
   assert.equal(al.filters.condition, 'new'); assert.equal(al.filters.brand, 'fiat');
+});
+
+test('Lot 15 : inscription complète, numéro tunisien, numéro sur l\'annonce, blocage, expiration', async () => {
+  const c = client();
+  const rc = await c('/auth/request-code', { method: 'POST', body: { email: 'nouveau@test.tn' } });
+  await c('/auth/verify', { method: 'POST', body: { email: 'nouveau@test.tn', code: rc.data.demoCode } });
+  let me = (await c('/me')).data.user;
+  assert.equal(me.profileComplete, false);
+  // Publier ou écrire est refusé tant que le profil n'est pas complet
+  assert.equal((await c('/listings', { method: 'POST', body: { title: 'Vélo' } })).data.error, 'profile_needed');
+  const bad = async (phone) => (await c('/me', { method: 'PATCH', body: { firstName: 'Sami', lastName: 'Trabelsi', governorate: 'sfax', phone } })).data.error;
+  assert.equal(await bad('71 234 567'), 'phone_landline');
+  assert.equal(await bad('9812345'), 'phone_length');
+  assert.equal(await bad('22222222'), 'phone_fake');
+  assert.equal(await bad('23456789'), 'phone_fake');
+  assert.equal(await bad('20000000'), 'phone_fake');
+  assert.equal(await bad('+216 81 234 567'), 'phone_prefix');
+  assert.equal(await bad('22000093'), 'phone_taken'); // déjà pris par un autre compte (test Lot 13)
+  assert.equal((await c('/me', { method: 'PATCH', body: { firstName: 'z.e.b.i', lastName: 'X' } })).data.error, 'bad_words');
+  const ok = await c('/me', { method: 'PATCH', body: { firstName: 'Sami', lastName: 'Trabelsi', address: 'Rue de Marseille, Tunis', governorate: 'sfax', phone: '+216 98 12 34 56' } });
+  me = ok.data.user;
+  assert.equal(me.profileComplete, true);
+  assert.equal(me.phone, '+21698123456');
+  assert.equal(me.displayName, 'Sami T.');
+  // Annonce avec le numéro affiché
+  const pid = await photo(c);
+  const l = await c('/listings', { method: 'POST', body: { title: 'Vélo de course Btwin', description: 'Très bon état, peu servi, pneus neufs, à voir à Sfax.', category: 'leisure', governorate: 'sfax', price: 400, photos: [pid], showPhone: true } });
+  assert.equal(l.status, 200);
+  const lid = l.data.id;
+  const pub = await anon('/listings/' + lid);
+  assert.equal(pub.data.listing.show_phone, true);
+  assert.equal(JSON.stringify(pub.data).includes('98123456'), false, 'le numéro n\'est jamais dans la page publique');
+  assert.equal((await anon('/listings/' + lid + '/phone')).status, 401, 'visiteur : pas de numéro');
+  const ph = await buyer('/listings/' + lid + '/phone');
+  assert.equal(ph.data.display, '98 123 456');
+  assert.equal((await c('/listings/' + lid)).data.listing.phone_clicks, 1);
+  // Le vendeur cache son numéro
+  await c('/listings/' + lid, { method: 'PATCH', body: { showPhone: false } });
+  assert.equal((await buyer('/listings/' + lid + '/phone')).status, 404);
+  // Blocage : plus de conversation ni de message
+  const conv = await buyer('/conversations', { method: 'POST', body: { listingId: lid } });
+  assert.equal((await buyer(`/conversations/${conv.data.id}/messages`, { method: 'POST', body: { body: 'Salam, toujours dispo ?' } })).status, 200);
+  const cv = await c(`/conversations/${conv.data.id}`);
+  assert.equal((await c(`/users/${cv.data.conversation.otherId}/block`, { method: 'PUT' })).status, 200);
+  assert.equal((await buyer(`/conversations/${conv.data.id}/messages`, { method: 'POST', body: { body: 'Allo ?' } })).data.error, 'blocked');
+  assert.equal((await buyer('/conversations', { method: 'POST', body: { listingId: lid } })).data.error, 'blocked');
+  assert.equal((await buyer(`/conversations/${conv.data.id}`)).data.conversation.blockedMe, true);
+  await c(`/users/${cv.data.conversation.otherId}/block`, { method: 'DELETE' });
+  assert.equal((await buyer(`/conversations/${conv.data.id}/messages`, { method: 'POST', body: { body: 'Allo ?' } })).status, 200);
+  // Anti-arnaque : RIB, D17
+  await c(`/conversations/${conv.data.id}/messages`, { method: 'POST', body: { body: 'Envoie moi une avance par D17 stp' } });
+  assert.equal((await buyer(`/conversations/${conv.data.id}`)).data.messages.at(-1).risky, true);
+  // Expiration : annonce passée de date → expirée, invisible, puis prolongée
+  const { expireListings } = await import('../src/api.js');
+  await pool.query(`UPDATE listings SET expires_at=now()+interval '3 days' WHERE id=$1`, [lid]);
+  let x = await expireListings();
+  assert.ok(x.warned >= 1);
+  await pool.query(`UPDATE listings SET expires_at=now()-interval '1 hour' WHERE id=$1`, [lid]);
+  x = await expireListings();
+  assert.ok(x.expired >= 1);
+  assert.equal((await anon('/listings/' + lid)).status, 404);
+  assert.ok((await c('/listings?mine=1')).data.listings.some((y) => y.id === lid && y.status === 'expired'));
+  assert.equal((await c('/listings/' + lid, { method: 'PATCH', body: { extend: true } })).data.status, 'active');
+  assert.equal((await anon('/listings/' + lid)).status, 200);
+});
+
+test('Lot 15 : Rjab répond dans la langue du message, cerveau modifiable dans /admin', async () => {
+  const ask = async (text, body = {}) => (await anon('/assistant', { method: 'POST', body: { text, ...body } })).data;
+  assert.equal((await ask('je cherche un vélo')).lang, 'fr');
+  assert.equal((await ask('looking for a bike')).lang, 'en');
+  assert.equal((await ask('n7eb bechklita')).lang, 'tn');
+  assert.equal((await ask('أريد دراجة')).lang, 'msa');
+  assert.equal((await ask('نحب بشكليطة')).lang, 'ar');
+  assert.equal((await ask('iphone 13')).lang, 'tn', 'message ambigu : derja par défaut');
+  assert.equal((await ask('iphone 13', { hist: ['en', 'en'] })).lang, 'en', 'message ambigu : langue habituelle');
+  assert.match((await ask('أريد دراجة')).reply, /[\u0600-\u06ff]/);
+  // Négocier poliment
+  const neg = await ask('a5er soum lel karhba ?');
+  assert.equal(neg.intent, 'negotiate');
+  // Gros mot : Rjab reste poli et ne cherche rien
+  const ins = await ask('ya 9a7ba');
+  assert.equal(ins.intent, 'talk'); assert.doesNotMatch(ins.reply, /9a7ba|kahba/i);
+  // Admin : ajouter un mot, le retrouver, le tester, réécrire une réponse
+  const a = client();
+  const rc = await a('/auth/request-code', { method: 'POST', body: { email: 'admin@test.tn' } });
+  await a('/auth/verify', { method: 'POST', body: { email: 'admin@test.tn', code: rc.data.demoCode } });
+  assert.equal((await anon('/admin/brain')).status, 401);
+  let b = await a('/admin/brain?q=karhba');
+  assert.ok(b.data.counts.words > 1000, 'plus de 1000 mots : ' + b.data.counts.words);
+  assert.ok(b.data.words.some((w) => w.word === 'karhba' && w.source === 'base'));
+  assert.equal((await a('/admin/brain/words', { method: 'POST', body: { word: 'zorbalouta', kind: 'cat', value: 'vehicles', lang: 'tn' } })).status, 200);
+  assert.equal((await ask('zorbalouta fi sfax')).filters.category, 'vehicles');
+  assert.equal((await a('/admin/brain/words', { method: 'POST', body: { word: 'nayek', kind: 'cat', value: 'vehicles' } })).data.error, 'bad_words');
+  const imp = await a('/admin/brain/import', { method: 'POST', body: { csv: 'mot;type;valeur;langue\nfrigolito;syn;frigo;tn\nkhra;cat;home;tn\nxx;cat;nope;fr' } });
+  assert.equal(imp.data.added, 1); assert.equal(imp.data.errors.length, 2);
+  b = await a('/admin/brain?q=zorbalouta');
+  const w = b.data.words.find((x) => x.word === 'zorbalouta');
+  await a('/admin/brain/words/remove', { method: 'POST', body: w });
+  assert.notEqual((await ask('zorbalouta fi sfax')).filters?.category, 'vehicles');
+  // Retirer un mot de base puis le remettre
+  await a('/admin/brain/words/remove', { method: 'POST', body: { word: 'bechklita', kind: 'cat', value: 'leisure', source: 'base' } });
+  assert.ok(!(await a('/admin/brain?q=bechklita')).data.words.some((x) => x.kind === 'cat' && x.word === 'bechklita'));
+  await a('/admin/brain/words', { method: 'POST', body: { word: 'bechklita', kind: 'cat', value: 'leisure', lang: 'tn' } });
+  // Réponses : variables obligatoires, pas de grossièreté
+  assert.equal((await a('/admin/brain/replies', { method: 'PUT', body: { key: 'searchFound', lang: 'fr', text: 'Trouvé !' } })).data.error, 'missing_vars');
+  assert.equal((await a('/admin/brain/replies', { method: 'PUT', body: { key: 'searchFound', lang: 'fr', text: 'Voilà {n} annonces, merde' } })).data.error, 'bad_words');
+  assert.equal((await a('/admin/brain/replies', { method: 'PUT', body: { key: 'msgNone', lang: 'fr', text: 'Aucun nouveau message 📭' } })).status, 200);
+  const t = await a('/admin/brain/test', { method: 'POST', body: { text: 'je cherche un frigo à Sousse' } });
+  assert.equal(t.data.lang, 'fr'); assert.equal(t.data.filters.category, 'home'); assert.equal(t.data.filters.governorate, 'sousse');
+  await a('/admin/brain/replies', { method: 'PUT', body: { key: 'msgNone', lang: 'fr', text: '' } });
+  // Mots autorisés
+  await a('/admin/words', { method: 'POST', body: { word: 'zebiba', good: true } });
+  assert.equal((await a('/admin/words/check', { method: 'POST', body: { text: 'zebiba sucrée' } })).data.bad, null);
+  // Page d'aide
+  const faq = await anon('/faq?lang=ar');
+  assert.ok(faq.data.items.length >= 20);
+  const html = await (await fetch('http://localhost:3999/aide')).text();
+  assert.match(html, /FAQPage/);
 });

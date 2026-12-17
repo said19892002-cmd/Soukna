@@ -221,3 +221,35 @@ CREATE TABLE IF NOT EXISTS rjab_auto (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (text, kind, value)
 );
 ALTER TABLE rjab_learned ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'admin';   -- admin | auto
+
+-- Lot 15 : Rjab multilingue, cerveau de Rjab, inscription complète, numéro sur l'annonce, blocage, expiration.
+-- Phrases de Rjab réécrites par l'admin (les phrases de base sont dans src/rjab-replies.js).
+CREATE TABLE IF NOT EXISTS rjab_replies (
+  key TEXT NOT NULL, lang TEXT NOT NULL, text TEXT NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (key, lang)
+);
+-- Mots du cerveau ajoutés dans /admin : mot → catégorie (cat) ou gouvernorat (gov) ; enabled=false retire un mot de base.
+CREATE TABLE IF NOT EXISTS rjab_words (
+  id BIGSERIAL PRIMARY KEY, word TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('cat','gov','syn')), value TEXT NOT NULL,
+  lang TEXT, enabled BOOLEAN NOT NULL DEFAULT TRUE, created_at TIMESTAMPTZ NOT NULL DEFAULT now(), UNIQUE (word, kind)
+);
+ALTER TABLE rjab_learned ADD COLUMN IF NOT EXISTS lang TEXT;
+-- Mots autorisés malgré le filtre (faux positifs : « Nike », « Kosta »…).
+CREATE TABLE IF NOT EXISTS good_words (word TEXT PRIMARY KEY, created_at TIMESTAMPTZ NOT NULL DEFAULT now());
+-- Inscription : prénom, nom, adresse (privés ; en public seulement « Prénom N. » et le gouvernorat).
+ALTER TABLE users ADD COLUMN IF NOT EXISTS first_name TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS last_name TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS address TEXT;
+-- Numéro affiché sur l'annonce (choix du vendeur, annonce par annonce) et nombre d'appuis sur « Afficher le numéro ».
+ALTER TABLE listings ADD COLUMN IF NOT EXISTS show_phone BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE listings ADD COLUMN IF NOT EXISTS phone_clicks INTEGER NOT NULL DEFAULT 0;
+-- Annonces qui expirent après 60 jours (prolongeables en un clic), rappel 5 jours avant.
+ALTER TABLE listings ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ;
+ALTER TABLE listings ALTER COLUMN expires_at SET DEFAULT now() + interval '60 days';
+UPDATE listings SET expires_at = greatest(bumped_at, now()) + interval '60 days' WHERE expires_at IS NULL;
+ALTER TABLE listings ADD COLUMN IF NOT EXISTS expiry_warned BOOLEAN NOT NULL DEFAULT FALSE;
+CREATE INDEX IF NOT EXISTS listings_expires_idx ON listings(status, expires_at);
+-- Un membre en bloque un autre : plus de nouveaux messages entre eux.
+CREATE TABLE IF NOT EXISTS user_blocks (
+  user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE, blocked_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (user_id, blocked_id)
+);

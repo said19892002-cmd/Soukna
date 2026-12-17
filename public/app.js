@@ -154,7 +154,7 @@ function renderTabs(path) {
   mount($('#foot'), /^\/(decouvrir|c\/)/.test(path) ? html`` : html`<div class="f-in">
     <div><a href="/" class="tb-brand f-brand">Swik<span>na</span></a><p>${t('footTag')}</p></div>
     <div><b>${t('footCats')}</b>${cats.map((c) => html`<a href="/search?category=${c.id}">${c[state.lang]}</a>`)}</div>
-    <div><b>${t('footHelp')}</b><a href="/sell">${t('sell')}</a><a href="/me">${t('me')}</a><a href="/legal/cgu">${t('terms')}</a><a href="/legal/privacy">${t('privacy')}</a></div>
+    <div><b>${t('footHelp')}</b><a href="/aide">${t('helpTitle')}</a><a href="/sell">${t('sell')}</a><a href="/me">${t('me')}</a><a href="/legal/cgu">${t('terms')}</a><a href="/legal/privacy">${t('privacy')}</a></div>
     <div><b>${t('footLang')}</b>${[['fr', 'Français'], ['ar', 'العربية'], ['en', 'English']].map(([v, n]) => html`<button type="button" class="linkbtn f-lang ${state.lang === v ? 'on' : ''}" data-flang="${v}">${n}</button>`)}<p class="mut">© ${new Date().getFullYear()} Swikna</p></div></div>`);
   $('#foot').querySelectorAll('[data-flang]').forEach((b) => b.onclick = () => { state.lang = localStorage.lang = b.dataset.flang; applyLang(); if (state.user) api('/me', { method: 'PATCH', body: { lang: state.lang } }).catch(() => {}); render(); });
   mount($('#tabbar'), html`<div class="tb-row"><a href="/" class="tb-brand" aria-label="Swikna">Swik<b>na</b></a>
@@ -383,6 +383,14 @@ route(/^\/decouvrir$/, async (app, _m, params) => {
 });
 
 const actions = {
+  // « Afficher le numéro » : réservé aux membres connectés, le numéro remplace le bouton (appeler / WhatsApp).
+  async phone(l, btn) {
+    if (!state.user) return go('/login?next=' + encodeURIComponent('/annonce/' + l.id));
+    try {
+      const r = await api(`/listings/${l.id}/phone`);
+      btn.outerHTML = html`<div class="phonebox"><b dir="ltr">📞 ${r.display}</b><a class="btn small" href="${r.tel}">${t('call')}</a></div>`.s;
+    } catch (err) { toast(err.code === 'blocked' ? t('blockedShort') : t('errorGeneric')); }
+  },
   async whatsapp(l) {
     if (!state.user) return go('/login?next=' + encodeURIComponent('/annonce/' + l.id));
     const { url } = await api(`/listings/${l.id}/whatsapp`);
@@ -406,9 +414,9 @@ const actions = {
   },
   async chat(l) {
     if (!state.user) return go('/login?next=' + encodeURIComponent('/annonce/' + l.id));
-    if (!state.user.displayName) return go('/me?next=' + encodeURIComponent('/annonce/' + l.id));
-    const { id } = await api('/conversations', { method: 'POST', body: { listingId: l.id } });
-    go('/c/' + id);
+    if (!state.user.profileComplete) return go('/me?next=' + encodeURIComponent('/annonce/' + l.id));
+    try { const { id } = await api('/conversations', { method: 'POST', body: { listingId: l.id } }); go('/c/' + id); }
+    catch (err) { toast(err.code === 'blocked' ? t('blockedShort') : t('errorGeneric')); }
   },
   async shareWa(l) { window.open('https://wa.me/?text=' + encodeURIComponent(`${l.title} – ${fmtPrice(l.price)} sur Swikna ${shareUrl('/annonce/' + l.id)}`), '_blank', 'noopener'); },
   async shareFb(l) { window.open('https://www.facebook.com/sharer/sharer.php?u=' + encodeURIComponent(shareUrl('/annonce/' + l.id)), '_blank', 'noopener'); },
@@ -433,7 +441,7 @@ function cardTpl(l, extra = '') {
   const fresh = l.created_at && Date.now() - new Date(l.created_at) < 48 * 3600e3;
   return html`<a class="card" href="/annonce/${l.id}">
     <div class="cimg"><img src="${l.photos[0] ? photo(l.photos[0], 'thumb') : ''}" alt="" loading="lazy">
-    ${l.status === 'sold' ? html`<span class="tag">${t('sold')}</span>` : l.status === 'hidden' ? html`<span class="tag">${t('hidden')}</span>` : l.status === 'fix' ? html`<span class="tag warn">${t('toFix')}</span>` : ''}
+    ${l.status === 'sold' ? html`<span class="tag">${t('sold')}</span>` : l.status === 'expired' ? html`<span class="tag">${t('expired')}</span>` : l.status === 'hidden' ? html`<span class="tag">${t('hidden')}</span>` : l.status === 'fix' ? html`<span class="tag warn">${t('toFix')}</span>` : ''}
     <span class="cbadges">${fresh && l.status === 'active' ? html`<i class="b-new">${t('badgeNew')}</i>` : ''}${l.seller_verified ? html`<i class="b-ver">✓ ${t('badgeVerified')}</i>` : ''}</span>
     <span class="cfav ${l.is_fav ? 'on' : ''}" role="button" tabindex="0" data-fav="${l.id}" aria-pressed="${l.is_fav ? 'true' : 'false'}" aria-label="${t('fav')}">${icon('heart')}</span></div>
     <div class="ct"><b class="cprice">${fmtPrice(l.price)}${l.negotiable ? html` <small class="neg">${t('negShort')}</small>` : ''}</b><span class="ctitle">${l.title}</span>${attrSummary(l) ? html`<span class="attrs">${attrSummary(l)}</span>` : ''}<span class="cwhere">${[l.city, govName(l.governorate)].filter(Boolean).join(', ')}</span>
@@ -672,12 +680,13 @@ route(/^\/annonce\/(\d+)/, async (app, m) => {
     <div class="seller"><div class="avatar">${(l.seller_name || '?')[0].toUpperCase()}</div>
       <div><b>${l.seller_name || t('seller')}</b> <span class="verified">✓ ${t('verified')}</span>${l.seller_verified ? html` <span class="trusted blue">☑️ ${t('soukVerified')}</span>` : ''}${l.seller_reviews >= 3 && l.seller_rating >= 4.5 ? html` <span class="trusted">🏅 ${t('trusted')}</span>` : ''}${l.seller_reviews ? html`<div class="rating"><button type="button" class="linkbtn" id="seerev">★ ${String(l.seller_rating).replace('.', ',')} · ${l.seller_reviews} ${t('reviewsWord')}</button></div>` : ''}<div class="mut">${t('memberSince')} ${fmtDate(l.seller_since)}${l.seller_count > 1 ? ` · ${l.seller_count} ${t('listingsWord')}` : ''}</div></div></div>
     ${l.is_mine ? html`
-      <div class="safety">${l.views || 0} ${t('views')} · ${t('shareTip')}</div>
+      <div class="safety">${l.views || 0} ${t('views')}${l.show_phone_wanted ? ` · 📞 ${l.phone_clicks || 0} ${t('phoneClicks')}` : ''} · ${t('shareTip')}</div>
 <div class="sharebar"><span>${t('shareOn')}</span><button type="button" class="sb wa" data-act="shareWa">WhatsApp</button><button type="button" class="sb fb" data-act="shareFb">Facebook</button><button type="button" class="sb" data-act="copyLink">🔗 ${t('copyLink')}</button></div>
       <div class="row"><a class="btn ghost" href="/sell?edit=${l.id}">${t('edit')}</a>
       <button class="btn ghost" id="bump" ${raw(l.can_bump && l.status === 'active' ? '' : 'disabled')}>${t('bump')}</button></div>
       ${!l.can_bump ? html`<p class="mut">${t('bumpLater')}</p>` : ''}` : html`
       <button class="btn" data-act="chat">${icon('chat')} ${t('contact')}</button>
+      ${l.show_phone && l.status === 'active' ? html`<button class="btn ghost" data-act="phone">📞 ${t('showPhone')}</button>` : ''}
       ${l.seller_whatsapp && l.status === 'active' ? html`<button class="btn wa" data-act="whatsapp">${raw('<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm5.3 14.2c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .2-3.3-.7-2.8-1.1-4.5-4-4.7-4.2-.1-.2-1.1-1.5-1.1-2.9 0-1.4.7-2 1-2.3.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.8 2c.1.2.1.3 0 .5l-.4.6c-.1.2-.3.3-.1.6.2.3.8 1.3 1.7 2.1 1.2 1 2.1 1.3 2.4 1.5.3.1.5.1.6-.1l.9-1c.2-.3.4-.2.6-.1l1.9.9c.3.1.5.2.5.3.1.2.1.7-.1 1.4z"/></svg>')} WhatsApp</button>` : ''}
       <div class="row"><button class="btn ghost ${l.is_fav ? 'on' : ''}" data-act="fav">${icon('heart')} ${t('fav')}</button>
       <button class="btn ghost" data-act="share">${icon('share')} ${t('share')}</button></div>
@@ -749,7 +758,7 @@ route(/^\/login$/, async (app, _m, params) => {
       try {
         const r = await api('/auth/verify', { method: 'POST', body: { ...body(), code: $('#code').value, ref: localStorage.ref || undefined } });
         state.user = r.user; startUnreadPolling();
-        go(r.user.displayName ? next : '/me?next=' + encodeURIComponent(next));
+        go(r.user.profileComplete ? next : '/me?next=' + encodeURIComponent(next));
       } catch (err) { $('#e2').textContent = err.status === 429 ? t('tooMany') : t('badCode'); }
     };
   };
@@ -760,13 +769,22 @@ route(/^\/login$/, async (app, _m, params) => {
 route(/^\/me$/, async (app, _m, params) => {
   if (!state.user) return needLogin(app, '/me');
   const u = state.user;
-  const firstTime = !u.displayName;
+  const firstTime = !u.profileComplete;
+  const nat = (u.phone || '').startsWith('+216') ? u.phone.slice(4).replace(/^(\d{2})(\d{3})(\d{3})$/, '$1 $2 $3') : (u.phone || '');
   mount(app, html`<div class="page">
-    <h1>${t('profileTitle')}</h1>
-    <form id="pf"><label for="dn">${t('yourName')}</label><input id="dn" name="displayName" maxlength="40" value="${u.displayName || ''}" required>
-      <label for="gv">${t('yourGov')}</label><select id="gv" name="governorate"><option value=""></option>
+    <h1>${firstTime ? t('welcomeTitle') : t('profileTitle')}</h1>
+    ${firstTime ? html`<p class="mut">${t('welcomeHint')}</p>` : ''}
+    <form id="pf" novalidate>
+      <div class="row2"><div><label for="fn">${t('firstName')} *</label><input id="fn" autocomplete="given-name" maxlength="40" value="${u.firstName || (firstTime ? (u.displayName || '').split(' ')[0] : '')}" required></div>
+        <div><label for="ln">${t('lastName')} *</label><input id="ln" autocomplete="family-name" maxlength="40" value="${u.lastName || ''}" required></div></div>
+      <label for="ad">${t('address')}</label><input id="ad" autocomplete="street-address" maxlength="200" value="${u.address || ''}">
+      <p class="mut hint">${t('addressHint')}</p>
+      <label for="gv">${t('yourGov')} *</label><select id="gv" name="governorate" required><option value=""></option>
       ${state.meta.governorates.map((g) => html`<option value="${g.id}" ${raw(u.governorate === g.id ? 'selected' : '')}>${g[state.lang]}</option>`)}</select>
-      <div class="err" id="pe"></div><button class="btn">${t('save')}</button></form>
+      <label for="tel">${t('phone')} *</label>
+      <div class="telrow" dir="ltr"><span>🇹🇳 +216</span><input id="tel" type="tel" inputmode="tel" autocomplete="tel-national" maxlength="16" placeholder="XX XXX XXX" value="${nat}" ${raw(u.phoneLocked ? 'readonly' : '')} required></div>
+      <p class="mut hint" id="telh">${u.phoneLocked ? t('phoneLocked') : t('phoneHint')}</p>
+      <div class="err" id="pe"></div><button class="btn">${firstTime ? t('createAccount') : t('save')}</button></form>
     ${firstTime ? '' : html`
     <div class="invite"><b>🎁 ${t('inviteTitle')}</b><p class="mut">${t('inviteHint')}</p><p id="invn" class="mut"></p>
       <div class="row"><button class="btn small wa" id="invwa">WhatsApp</button><button class="btn ghost small" id="invcp">🔗 ${t('copyLink')}</button></div></div>
@@ -788,13 +806,26 @@ ${u.hasPhone ? html`<div class="toggle"><div><b>${t('whatsappSetting')}</b><p cl
     <button class="btn ghost" id="del" style="color:#FF6B6B">${t('deleteAccount')}</button>
     <div class="footer-links"><a href="/legal/cgu">${t('terms')}</a><a href="/legal/privacy">${t('privacy')}</a></div>`}
   </div>`);
+  // Numéro mobile tunisien vérifié pendant la saisie (le serveur vérifie aussi).
+  const telCheck = () => {
+    const d = $('#tel').value.replace(/[\s.\-()]/g, '').replace(/^(\+|00)?216(?=\d{8}$)/, '');
+    const h = $('#telh'); if (u.phoneLocked || !d) { h.className = 'mut hint'; h.textContent = u.phoneLocked ? t('phoneLocked') : t('phoneHint'); return; }
+    const err = !/^\d+$/.test(d) ? 'bad_phone' : d.length !== 8 ? 'phone_length' : /^[37]/.test(d) ? 'phone_landline' : !/^[2459]/.test(d) ? 'phone_prefix' : null;
+    h.className = 'hint ' + (err ? 'ko' : 'ok'); h.textContent = err ? t('err_' + err) : '✓ ' + t('phoneOk');
+  };
+  $('#tel').oninput = telCheck; telCheck();
   $('#pf').onsubmit = async (e) => {
     e.preventDefault();
+    if (!$('#fn').value.trim() || !$('#ln').value.trim() || !$('#gv').value || !$('#tel').value.trim()) { $('#pe').textContent = t('fillRequired'); return; }
     try {
-      const r = await api('/me', { method: 'PATCH', body: { displayName: $('#dn').value, governorate: $('#gv').value } });
+      const body = { firstName: $('#fn').value.trim(), lastName: $('#ln').value.trim(), address: $('#ad').value.trim(), governorate: $('#gv').value };
+      if (!u.phoneLocked) body.phone = $('#tel').value;
+      const r = await api('/me', { method: 'PATCH', body });
       state.user = r.user; toast(t('saved'));
       if (params.get('next')) go(params.get('next')); else if (firstTime) render();
-    } catch (err) { $('#pe').textContent = err.code === 'bad_words' ? t('badWords').replace('%s', err.data?.word || '') : t('errorGeneric'); }
+    } catch (err) {
+      $('#pe').textContent = err.code === 'bad_words' ? t('badWords').replace('%s', err.data?.word || '') : t('err_' + err.code) !== 'err_' + err.code ? t('err_' + err.code) : t('errorGeneric');
+    }
   };
   if (firstTime) return;
   const inv = location.origin + '/?ref=' + u.id;
@@ -825,10 +856,13 @@ ${u.hasPhone ? html`<div class="toggle"><div><b>${t('whatsappSetting')}</b><p cl
   const mine = $('#mine');
   mount(mine, listings.length ? html`<div class="grid">${listings.map((l) => html`<div>${cardTpl(l)}
       ${l.status === 'fix' ? html`<div class="fixnote"><b>${t('fixBanner')}</b> ${l.mod_note || ''}<a class="btn small" href="/sell?edit=${l.id}">✏️ ${t('fixNow')}</a></div>` : ''}
-      <div class="row" style="margin-top:6px">${!['hidden', 'fix'].includes(l.status) ? html`<button class="btn ghost small" data-st="${l.id}" data-to="${l.status === 'sold' ? 'active' : 'sold'}">${l.status === 'sold' ? t('markActive') : t('markSold')}</button>` : ''}
+      ${l.status === 'expired' ? html`<div class="fixnote"><b>⏳ ${t('expiredBanner')}</b><button class="btn small" data-ext="${l.id}">${t('extend')}</button></div>`
+        : l.status === 'active' && l.expires_at && new Date(l.expires_at) - Date.now() < 7 * 864e5 ? html`<div class="fixnote soft">⏳ ${t('expiresSoon').replace('%s', new Date(l.expires_at).toLocaleDateString(LOCALE()))}<button class="btn small" data-ext="${l.id}">${t('extend')}</button></div>` : ''}
+      <div class="row" style="margin-top:6px">${!['hidden', 'fix', 'expired'].includes(l.status) ? html`<button class="btn ghost small" data-st="${l.id}" data-to="${l.status === 'sold' ? 'active' : 'sold'}">${l.status === 'sold' ? t('markActive') : t('markSold')}</button>` : ''}
       <button class="btn ghost small" data-del="${l.id}">${t('delete')}</button></div></div>`)}</div>` : html`<p class="mut">${t('noListings')}</p>`);
   mine.querySelectorAll('[data-st]').forEach((b) => b.onclick = async () => { await api('/listings/' + b.dataset.st, { method: 'PATCH', body: { status: b.dataset.to } }); render(); });
   mine.querySelectorAll('[data-del]').forEach((b) => b.onclick = async () => { if (!confirm(t('confirmDelete'))) return; await api('/listings/' + b.dataset.del, { method: 'DELETE' }); render(); });
+  mine.querySelectorAll('[data-ext]').forEach((b) => b.onclick = async () => { await api('/listings/' + b.dataset.ext, { method: 'PATCH', body: { extend: true } }); toast(t('extended')); render(); });
 });
 
 route(/^\/favorites$/, async (app) => {
@@ -922,9 +956,20 @@ function specAuto(d, sp) {
 
 route(/^\/sell$/, async (app, _m, params) => {
   if (!state.user) return needLogin(app, '/sell' + location.search);
-  if (!state.user.displayName) return go('/me?next=' + encodeURIComponent('/sell'));
+  if (!state.user.profileComplete) return go('/me?next=' + encodeURIComponent('/sell'));
   const editId = params.get('edit');
-  const d = { subcategory: '', attrs: {}, photos: [], condition: null, negotiable: false, exchange: false, delivery: false, title: '', description: '', category: '', price: '', governorate: state.user.governorate || '', city: '' };
+  const d = { subcategory: '', attrs: {}, photos: [], condition: null, negotiable: false, exchange: false, delivery: false, show_phone: false, title: '', description: '', category: '', price: '', governorate: state.user.governorate || '', city: '' };
+  // Brouillon : si l'appli se ferme pendant « Vendre » (réseau, appel), on retrouve tout. Les photos non publiées sont gardées 1 jour par le serveur.
+  const DRAFT = 'sellDraft:' + state.user.id;
+  let draft = null;
+  if (!editId && ![...params.keys()].length) { try { draft = JSON.parse(localStorage[DRAFT] || 'null'); } catch { draft = null; } }
+  if (draft && Date.now() - draft.at > 7 * 864e5) { localStorage.removeItem(DRAFT); draft = null; }
+  let photosAt = draft?.photosAt || null;
+  const keepDraft = () => {
+    if (editId || !(d.photos.length || d.title || d.description)) return;
+    if (d.photos.length && !photosAt) photosAt = Date.now();
+    try { localStorage[DRAFT] = JSON.stringify({ at: Date.now(), step, d, photosAt }); } catch { /* stockage plein : tant pis */ }
+  };
   if (!editId) { // pré-rempli par 3am Rjab (titre, catégorie, prix conseillé)
     if (params.get('title')) d.title = params.get('title').slice(0, 80);
     if (params.get('category')) d.category = params.get('category');
@@ -940,8 +985,19 @@ route(/^\/sell$/, async (app, _m, params) => {
     Object.assign(d, { ...listing, price: listing.price ?? '', subcategory: listing.subcategory || '', attrs: listing.attrs || {} });
   }
   let step = 1;
+  if (draft) {
+    const ago = Math.round((Date.now() - draft.at) / 60e3);
+    const ok = await new Promise((resolve) => {
+      mount(app, html`<div class="page"><h1>📝 ${t('draftFound')}</h1><p class="mut">${t('draftHint').replace('%s', draft.d.title || '…').replace('%m', ago < 60 ? ago + ' min' : Math.round(ago / 60) + ' h')}</p>
+        <button class="btn" id="dr1">${t('draftResume')}</button><button class="btn ghost" id="dr0">${t('draftRestart')}</button></div>`);
+      $('#dr1').onclick = () => resolve(true); $('#dr0').onclick = () => resolve(false);
+    });
+    if (ok) { if (Date.now() - (draft.photosAt || draft.at) > 20 * 3600e3) { draft.d.photos = []; photosAt = null; } Object.assign(d, draft.d); step = d.photos.length ? draft.step || 1 : 1; }
+    else { localStorage.removeItem(DRAFT); draft = null; }
+  }
   const stepsBar = () => html`<div class="steps">${[1, 2, 3].map((i) => html`<i class="${i <= step ? 'on' : ''}"></i>`)}</div><p class="mut">${t('step')} ${step} ${t('of')} 3</p>`;
   const draw = () => {
+    keepDraft();
     if (step === 1) {
       mount(app, html`<div class="page">${stepsBar()}<h1>${t('photosStep')}</h1><p class="mut">${t('photosHint')}</p>
         <div class="thumbs">${d.photos.map((p, i) => html`<div class="t"><img src="${photo(p, 'thumb')}" alt=""><button data-rm="${i}" aria-label="${t('delete')}">×</button></div>`)}
@@ -968,7 +1024,7 @@ route(/^\/sell$/, async (app, _m, params) => {
         <label for="de">${t('description')}</label><textarea id="de" maxlength="3000" placeholder="${t('descPh')}">${d.description}</textarea>
         <div class="err" id="er"></div><div class="row"><button class="btn ghost" id="bk">${t('back')}</button><button class="btn" id="nx">${t('next')}</button></div></div>`);
       const save = () => {
-        d.title = $('#ti').value; d.description = $('#de').value;
+        d.title = $('#ti').value; d.description = $('#de').value; setTimeout(keepDraft);
         app.querySelectorAll('[data-af]').forEach((i) => { if (i.value === '') delete d.attrs[i.dataset.af]; else d.attrs[i.dataset.af] = i.type === 'number' ? Number(i.value) : i.value; });
       };
       app.querySelectorAll('[data-c]').forEach((b) => b.onclick = () => { save(); if (d.category !== b.dataset.c) { d.subcategory = ''; d.attrs = {}; } d.category = b.dataset.c; draw(); });
@@ -1020,8 +1076,8 @@ route(/^\/sell$/, async (app, _m, params) => {
           draw();
         };
       };
-      $('#ti').oninput = () => { clearTimeout(gt); gt = setTimeout(guess, 500); };
-      $('#de').oninput = () => { clearTimeout(gt); gt = setTimeout(guess, 900); };
+      $('#ti').oninput = () => { d.title = $('#ti').value; keepDraft(); clearTimeout(gt); gt = setTimeout(guess, 500); };
+      $('#de').oninput = () => { d.description = $('#de').value; keepDraft(); clearTimeout(gt); gt = setTimeout(guess, 900); };
       if (d.title) guess();
       $('#bk').onclick = () => { save(); step = 1; draw(); };
       $('#nx').onclick = () => {
@@ -1043,17 +1099,21 @@ route(/^\/sell$/, async (app, _m, params) => {
         <div class="toggle"><span>💬 ${t('negotiable')}</span><input type="checkbox" id="fneg" ${raw(d.negotiable ? 'checked' : '')}></div>
         <div class="toggle"><span>🔄 ${t('exchangeQ')}</span><input type="checkbox" id="fexc" ${raw(d.exchange ? 'checked' : '')}></div>
         <div class="toggle"><span>🚚 ${t('deliveryQ')}</span><input type="checkbox" id="fdel" ${raw(d.delivery ? 'checked' : '')}></div>
+        ${state.user.phone ? html`<div class="toggle"><div><b>📞 ${t('showPhoneQ')}</b><p class="mut" style="margin:4px 0 0" dir="ltr">${state.user.phone.replace(/^\+216(\d{2})(\d{3})(\d{3})$/, '+216 $1 $2 $3')}</p></div><input type="checkbox" id="fph" ${raw(d.show_phone ? 'checked' : '')}></div>
+        <p class="mut hint">${t('showPhoneHint')}</p>` : ''}
         <div class="err" id="er"></div><div class="row"><button class="btn ghost" id="bk">${t('back')}</button><button class="btn" id="pub">${editId ? t('save') : t('publish')}</button></div></div>`);
-      const save = () => { d.price = $('#pr').value; d.governorate = $('#go').value; d.city = $('#ci').value; d.negotiable = $('#fneg').checked; d.exchange = $('#fexc').checked; d.delivery = $('#fdel').checked; };
+      const save = () => { d.price = $('#pr').value; d.governorate = $('#go').value; d.city = $('#ci').value; d.negotiable = $('#fneg').checked; d.exchange = $('#fexc').checked; d.delivery = $('#fdel').checked; if ($('#fph')) d.show_phone = $('#fph').checked; keepDraft(); };
+      app.querySelectorAll('input, select').forEach((i) => i.addEventListener('change', save));
       $('#bk').onclick = () => { save(); step = 2; draw(); };
       rjabCheck();
       $('#pub').onclick = async (e) => {
         save();
         if (!d.governorate) return ($('#er').textContent = t('needGov'));
         e.target.disabled = true;
-        const body = { subcategory: d.subcategory || null, attrs: d.attrs, condition: d.condition, negotiable: d.negotiable, exchange: d.exchange, delivery: d.delivery, title: d.title, description: d.description, category: d.category, price: d.price === '' ? null : Math.round(Number(d.price)), governorate: d.governorate, city: d.city, photos: d.photos };
+        const body = { subcategory: d.subcategory || null, attrs: d.attrs, condition: d.condition, negotiable: d.negotiable, exchange: d.exchange, delivery: d.delivery, showPhone: !!d.show_phone, title: d.title, description: d.description, category: d.category, price: d.price === '' ? null : Math.round(Number(d.price)), governorate: d.governorate, city: d.city, photos: d.photos };
         try {
           const id = editId ? (await api('/listings/' + editId, { method: 'PATCH', body }), editId) : (await api('/listings', { method: 'POST', body })).id;
+          if (!editId) localStorage.removeItem(DRAFT);
           toast(editId ? (d.status === 'fix' ? t('fixedBack') : t('saved')) : t('published')); go('/annonce/' + id);
         } catch (err) {
           e.target.disabled = false;
@@ -1119,9 +1179,11 @@ route(/^\/c\/(\d+)$/, async (app, m) => {
   mount(app, html`<div class="chat">
     <div class="head"><button class="ibtn" style="background:none;width:40px;height:40px" data-back="/messages" aria-label="${t('back')}">${icon('back', 'flip')}</button>
       <a href="/annonce/${c.listingId}"><b>${c.otherName || '?'}</b><small>${c.title} · ${fmtPrice(c.price)}</small></a>
+      <button class="ibtn delconv" id="dblock" aria-label="${c.blockedByMe ? t('unblock') : t('block')}" title="${c.blockedByMe ? t('unblock') : t('block')}">${c.blockedByMe ? '🔓' : '⛔'}</button>
       <button class="ibtn delconv" id="dconv" aria-label="${t('delConv')}" title="${t('delConv')}">🗑</button></div>
     <div class="msgs" id="msgs"><div class="safety" style="align-self:stretch;margin:0 0 10px">${t('safety')}</div></div>
-    <form id="mf"><input id="mi" autocomplete="off" maxlength="2000" placeholder="${t('writeMsg')}" aria-label="${t('writeMsg')}"><button aria-label="${t('send')}">${icon('send', 'flip')}</button></form></div>`);
+    ${c.blockedByMe || c.blockedMe ? html`<div class="blocked-note">${c.blockedByMe ? t('youBlocked') : t('blockedYou')}</div>` : ''}
+    <form id="mf" ${raw(c.blockedByMe || c.blockedMe ? 'hidden' : '')}><input id="mi" autocomplete="off" maxlength="2000" placeholder="${t('writeMsg')}" aria-label="${t('writeMsg')}"><button aria-label="${t('send')}">${icon('send', 'flip')}</button></form></div>`);
   const box = $('#msgs');
   const add = (list) => {
     for (const msg of list) {
@@ -1137,6 +1199,12 @@ route(/^\/c\/(\d+)$/, async (app, m) => {
     if (!confirm(t('delMsgQ'))) return;
     try { await api(`/conversations/${id}/messages/${b.dataset.mdel}`, { method: 'DELETE' }); const el = b.closest('.bubble'); el.classList.add('gone'); el.innerHTML = `🚫 ${t('msgDeleted')}`; } catch { toast(t('errorGeneric')); }
   });
+  // Bloquer : plus aucun message entre vous deux (et il ne voit plus ton numéro).
+  $('#dblock').onclick = async () => {
+    if (!c.blockedByMe && !confirm(t('blockQ').replace('%s', c.otherName || '?'))) return;
+    await api(`/users/${c.otherId}/block`, { method: c.blockedByMe ? 'DELETE' : 'PUT' });
+    toast(c.blockedByMe ? t('unblocked') : t('blockedDone')); render();
+  };
   $('#dconv').onclick = async () => { if (!confirm(t('delConvQ'))) return; await api(`/conversations/${id}`, { method: 'DELETE' }); refreshUnread(); go('/messages'); };
   // Après un vrai échange, l'acheteur peut noter le vendeur (étoiles + petit mot).
   if (c.canReview) {
@@ -1154,7 +1222,7 @@ route(/^\/c\/(\d+)$/, async (app, m) => {
     $('#mi').value = '';
     let r;
     try { r = await api(`/conversations/${id}/messages`, { method: 'POST', body: { body } }); } catch (err) {
-      $('#mi').value = body; return toast(err.code === 'bad_words' ? t('badWords').replace('%s', err.data?.word || '') : t('errorGeneric'));
+      $('#mi').value = body; return toast(err.code === 'bad_words' ? t('badWords').replace('%s', err.data?.word || '') : err.code === 'blocked' ? t('blockedShort') : t('errorGeneric'));
     }
     add([r.message]);
     askPush('message');
@@ -1167,11 +1235,106 @@ route(/^\/c\/(\d+)$/, async (app, m) => {
 });
 
 // ---------- Administration (réservée aux comptes admin, en français) ----------
-const ADM_TABS = [['dash', '📊 Tableau de bord'], ['reports', '🚩 Signalements'], ['listings', '📦 Annonces'], ['photos', '🖼 Photos'], ['users', '👥 Comptes'], ['words', '🤬 Mots interdits'], ['log', '📜 Journal'], ['rjab', '🎓 Rjab']];
-const ADM_ACT = { ban: '⛔ Banni', unban: '✅ Débanni / réactivé', suspend: '⏸ Suspendu', verify: '☑️ Vérifié', unverify: 'Vérification retirée', hide: '🙈 Annonce masquée', fix: '↩️ Renvoyée au vendeur pour correction', fixed: '✏️ Corrigée par le vendeur', word_add: '🤬 Mot interdit ajouté', word_del: 'Mot interdit retiré', restore: '👁 Annonce remise en ligne', delete: '🗑 Annonce supprimée', dismiss: '👌 Signalement classé' };
-const ST_LABEL = { fix: 'À corriger', active: 'En ligne', sold: 'Vendue', hidden: 'Masquée', deleted: 'Supprimée', suspended: 'Suspendue (compte banni)' };
+const ADM_TABS = [['dash', '📊 Tableau de bord'], ['reports', '🚩 Signalements'], ['listings', '📦 Annonces'], ['photos', '🖼 Photos'], ['users', '👥 Comptes'], ['words', '🤬 Mots interdits'], ['log', '📜 Journal'], ['brain', '🧠 Cerveau de Rjab'], ['rjab', '🎓 École de Rjab']];
+const ADM_ACT = { brain_add: '🧠 Mot ajouté au cerveau', brain_del: '🧠 Mot retiré du cerveau', brain_import: '🧠 Import de mots', brain_reply: '🧠 Réponse de Rjab modifiée', good_add: '✅ Mot autorisé', good_del: 'Mot autorisé retiré', ban: '⛔ Banni', unban: '✅ Débanni / réactivé', suspend: '⏸ Suspendu', verify: '☑️ Vérifié', unverify: 'Vérification retirée', hide: '🙈 Annonce masquée', fix: '↩️ Renvoyée au vendeur pour correction', fixed: '✏️ Corrigée par le vendeur', word_add: '🤬 Mot interdit ajouté', word_del: 'Mot interdit retiré', restore: '👁 Annonce remise en ligne', delete: '🗑 Annonce supprimée', dismiss: '👌 Signalement classé' };
+const ST_LABEL = { fix: 'À corriger', active: 'En ligne', sold: 'Vendue', hidden: 'Masquée', expired: 'Expirée', deleted: 'Supprimée', suspended: 'Suspendue (compte banni)' };
 const dt = (d) => d ? new Date(d).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—';
 const userState = (u) => u.banned ? html`<span class="tag bad">Banni</span>` : u.suspended_until && new Date(u.suspended_until) > new Date() ? html`<span class="tag warn">Suspendu jusqu'au ${dt(u.suspended_until)}</span>` : html`<span class="tag ok">Actif</span>`;
+// ---------- Cerveau de 3am Rjab : ce qu'il sait (mots, phrases, réponses), modifiable, et un testeur ----------
+const BR_KIND = { cat: 'Rubrique', gov: 'Gouvernorat', syn: 'Synonyme' };
+const BR_SRC = { base: ['base', 'g'], admin: ['ajouté', 'y'], ecole: ['école', 'y'], auto: ['🤖 appris seul', 'y'] };
+const BR_LANG = { tn: 'derja', ar: 'derja AR', msa: 'arabe', fr: 'français', en: 'anglais' };
+async function brainPage(app, params) {
+  const sub = params.get('s') || 'words';
+  const tabs = [['words', 'Mots et synonymes'], ['phrases', 'Phrases → intentions'], ['replies', 'Réponses (5 langues)'], ['test', 'Tester']];
+  const head = (extra = '') => html`${admHead(app, 'brain')}<p class="mut">Tout ce que 3am Rjab connaît, sans IA externe. Ce que tu ajoutes ou retires marche tout de suite. Rien de grossier ne peut y entrer.${raw(extra)}</p>
+    <div class="chips brain-tabs">${tabs.map(([k, n]) => html`<a href="/admin?t=brain&s=${k}" class="chip ${sub === k ? 'on' : ''}">${n}</a>`)}</div>`;
+  if (sub === 'words') {
+    const qs = params.get('q') || '', lang = params.get('lang') || '', kind = params.get('kind') || '';
+    const r = await api('/admin/brain?' + new URLSearchParams({ q: qs, lang, kind }));
+    const valueLabel = (w) => w.kind === 'cat' ? (r.categories.find((c) => c.id === w.value)?.fr || w.value) : w.kind === 'gov' ? (r.governorates.find((g) => g.id === w.value)?.fr || w.value) : '= ' + w.value;
+    const L = r.counts.byLang;
+    mount(app, html`<div class="page adm">${head(` <b>${r.counts.words.toLocaleString('fr-FR')} mots</b> (derja ${(L.tn || 0) + (L.ar || 0)}, arabe ${L.msa || 0}, français ${L.fr || 0}, anglais ${L.en || 0}) · <b>${r.counts.phrases}</b> phrases types · <b>${r.counts.replies}</b> réponses.`)}
+      <form id="bq" class="adm-search"><input name="q" value="${qs}" placeholder="Chercher un mot (ex : karhba)">
+        <select name="lang"><option value="">Toutes langues</option>${Object.entries(BR_LANG).map(([k, n]) => html`<option value="${k}" ${raw(lang === k ? 'selected' : '')}>${n}</option>`)}</select>
+        <select name="kind"><option value="">Tous types</option>${Object.entries(BR_KIND).map(([k, n]) => html`<option value="${k}" ${raw(kind === k ? 'selected' : '')}>${n}</option>`)}</select><button class="btn small">OK</button></form>
+      <details class="brain-add"><summary class="btn small">+ Ajouter un mot</summary>
+        <form id="ba" class="adm-search"><input name="word" maxlength="60" placeholder="Mot (ex : bagnole)" required>
+          <select name="kind" id="bak">${Object.entries(BR_KIND).map(([k, n]) => html`<option value="${k}">${n}</option>`)}</select>
+          <select name="cat" id="bac">${r.categories.map((c) => html`<option value="${c.id}">${c.fr}</option>`)}</select>
+          <select name="gov" id="bag" hidden>${r.governorates.map((g) => html`<option value="${g.id}">${g.fr}</option>`)}</select>
+          <input name="syn" id="bas" maxlength="60" placeholder="veut dire (ex : voiture)" hidden>
+          <select name="lang">${Object.entries(BR_LANG).map(([k, n]) => html`<option value="${k}">${n}</option>`)}</select><button class="btn small">Ajouter</button></form>
+        <p class="mut">Plusieurs d'un coup : une ligne par mot « mot;type;valeur;langue » (type = cat, gov ou syn).</p>
+        <form id="bi"><textarea name="csv" rows="4" placeholder="bagnole;cat;vehicles;fr&#10;mestir;gov;monastir;tn&#10;telfoun;syn;telephone;tn"></textarea><button class="btn small">Importer</button></form></details>
+      <a class="btn ghost small" href="/api/admin/brain/words.csv" download>⬇️ Exporter tout (CSV)</a>
+      <table class="brain"><thead><tr><th>Mot</th><th>Langue</th><th>Veut dire</th><th>Type</th><th>Source</th><th></th></tr></thead><tbody>
+      ${r.words.map((w, i) => html`<tr><td dir="auto"><b>${w.word}</b></td><td>${w.lang ? html`<span class="pill">${BR_LANG[w.lang] || w.lang}</span>` : ''}</td><td dir="auto">${valueLabel(w)}</td><td>${BR_KIND[w.kind]}</td>
+        <td><span class="pill ${(BR_SRC[w.source] || [])[1]}">${(BR_SRC[w.source] || [w.source])[0]}</span></td><td><button class="btn ghost small" data-rm="${i}" title="Retirer">🗑</button></td></tr>`)}</tbody></table>
+      <p class="mut">${r.total > r.words.length ? `${r.words.length} affichés sur ${r.total} : affine la recherche.` : `${r.total} mot(s).`} Retirer un mot « base » le désactive seulement (tu peux le rajouter).</p></div>`);
+    $('#bq').onsubmit = (e) => { e.preventDefault(); const f = new FormData(e.target); go('/admin?t=brain&s=words&' + new URLSearchParams([...f].filter(([, v]) => v))); };
+    $('#bak').onchange = (e) => { const k = e.target.value; $('#bac').hidden = k !== 'cat'; $('#bag').hidden = k !== 'gov'; $('#bas').hidden = k !== 'syn'; };
+    $('#ba').onsubmit = async (e) => {
+      e.preventDefault(); const f = e.target; const k = f.kind.value;
+      try { await api('/admin/brain/words', { method: 'POST', body: { word: f.word.value, kind: k, value: k === 'cat' ? f.cat.value : k === 'gov' ? f.gov.value : f.syn.value, lang: f.lang.value } }); toast('Rjab connaît ce mot ✔'); render(); }
+      catch (err) { toast(err.code === 'bad_words' ? 'Mot grossier refusé' : 'Vérifie le mot et sa valeur'); }
+    };
+    $('#bi').onsubmit = async (e) => { e.preventDefault(); const r2 = await api('/admin/brain/import', { method: 'POST', body: { csv: e.target.csv.value } }); toast(`${r2.added} mot(s) ajouté(s)${r2.errors.length ? `, ${r2.errors.length} refusé(s)` : ''}`); render(); };
+    app.querySelectorAll('[data-rm]').forEach((b) => b.onclick = async () => {
+      const w = r.words[Number(b.dataset.rm)]; if (!confirm(`Retirer « ${w.word} » du cerveau de Rjab ?`)) return;
+      await api('/admin/brain/words/remove', { method: 'POST', body: w }); toast('Retiré ✔'); render();
+    });
+  } else if (sub === 'phrases') {
+    const qs = params.get('q') || '';
+    const r = await api('/admin/brain/phrases?q=' + encodeURIComponent(qs));
+    const IL = { sell: 'Vendre / publier', price: 'Prix', alertCreate: 'Créer une alerte', favorites: 'Mes favoris', alerts: 'Mes alertes', messages: 'Mes messages', mine: 'Mes annonces', reco: 'Propositions / salutation', help: 'Aide', title: 'Aide au titre', search: 'Recherche', talk: 'Politesse', lang: 'Changer de langue', faq: 'Question sur Swikna', none: '?' };
+    mount(app, html`<div class="page adm">${head()}
+      <form id="pq" class="adm-search"><input name="q" value="${qs}" placeholder="Chercher une phrase"><button class="btn small">OK</button></form>
+      <form id="pa" class="adm-search"><input name="text" maxlength="200" placeholder="Nouvelle phrase (ex : 3andi karhba n7eb nbi3ha)" required>
+        <select name="intent">${r.intents.map((i) => html`<option value="${i}">${IL[i] || i}</option>`)}</select><button class="btn small">Apprendre</button></form>
+      <table class="brain"><thead><tr><th>Phrase</th><th>Il comprend</th><th>Source</th><th></th></tr></thead><tbody>
+      ${r.phrases.map((p) => html`<tr><td dir="auto">${p.text}</td><td>${IL[p.intent] || p.intent}</td><td><span class="pill ${(BR_SRC[p.source] || [])[1]}">${(BR_SRC[p.source] || [p.source])[0]}</span></td>
+        <td>${p.id ? html`<button class="btn ghost small" data-pdel="${p.id}">🗑</button>` : ''}</td></tr>`)}</tbody></table>
+      <p class="mut">${r.total} phrase(s). Les phrases « base » sont l'examen de Rjab (il doit toutes les réussir) : elles ne se suppriment pas.</p></div>`);
+    $('#pq').onsubmit = (e) => { e.preventDefault(); go('/admin?t=brain&s=phrases&q=' + encodeURIComponent(e.target.q.value)); };
+    $('#pa').onsubmit = async (e) => { e.preventDefault(); try { await api('/admin/rjab/teach', { method: 'POST', body: { kind: 'intent', text: e.target.text.value, value: e.target.intent.value } }); toast('Rjab a appris ✔'); render(); } catch (err) { toast(err.code === 'bad_words' ? 'Phrase grossière refusée' : 'Erreur'); } };
+    app.querySelectorAll('[data-pdel]').forEach((b) => b.onclick = async () => { await api('/admin/rjab/learned/' + b.dataset.pdel, { method: 'DELETE' }); render(); });
+  } else if (sub === 'replies') {
+    const r = await api('/admin/brain/replies');
+    const fq = (params.get('q') || '').toLowerCase();
+    const list = r.replies.filter((x) => !fq || x.key.toLowerCase().includes(fq) || Object.values(x.texts).some((v) => String(v.custom || v.base || '').toLowerCase().includes(fq)));
+    mount(app, html`<div class="page adm">${head()}
+      <p class="mut">Chaque phrase de Rjab dans ses 5 langues. Garde les mots entre accolades ({n}, {title}…) : Rjab les remplace. Plusieurs versions : sépare-les par « || », il en choisira une au hasard. Vide = phrase de base.</p>
+      <form id="rq" class="adm-search"><input name="q" value="${params.get('q') || ''}" placeholder="Chercher (ex : alerte, merci, prix)"><button class="btn small">OK</button></form>
+      ${list.slice(0, 60).map((x) => html`<details class="reply-card"><summary><b>${x.key}</b> <span class="mut" dir="auto">${String(x.texts.fr.custom || x.texts.fr.base || x.texts.tn.base || '').slice(0, 90)}</span>${Object.values(x.texts).some((v) => v.custom) ? html` <span class="pill y">modifiée</span>` : ''}</summary>
+        ${Object.entries(r.langs).map(([l, n]) => html`<label>${n}</label><textarea data-key="${x.key}" data-lang="${l}" rows="2" dir="${['ar', 'msa'].includes(l) ? 'rtl' : 'ltr'}" placeholder="${x.texts[l].base || ''}">${x.texts[l].custom || ''}</textarea>`)}
+        <button class="btn small" data-save="${x.key}">Enregistrer</button></details>`)}
+      ${list.length > 60 ? html`<p class="mut">${list.length - 60} autres : affine la recherche.</p>` : ''}</div>`);
+    $('#rq').onsubmit = (e) => { e.preventDefault(); go('/admin?t=brain&s=replies&q=' + encodeURIComponent(e.target.q.value)); };
+    app.querySelectorAll('[data-save]').forEach((b) => b.onclick = async () => {
+      for (const ta of app.querySelectorAll(`textarea[data-key="${b.dataset.save}"]`)) {
+        const x = r.replies.find((y) => y.key === b.dataset.save); const before = x.texts[ta.dataset.lang].custom || '';
+        if (ta.value.trim() === before) continue;
+        try { await api('/admin/brain/replies', { method: 'PUT', body: { key: b.dataset.save, lang: ta.dataset.lang, text: ta.value } }); }
+        catch (err) { return toast(err.code === 'missing_vars' ? `Il manque ${err.data.vars.join(', ')} (${r.langs[ta.dataset.lang]})` : err.code === 'bad_words' ? 'Grossièreté refusée' : 'Erreur'); }
+      }
+      toast('Réponse enregistrée ✔');
+    });
+  } else {
+    mount(app, html`<div class="page adm">${head()}
+      <form id="tf" class="adm-search"><input name="t" maxlength="300" placeholder="Tape une phrase comme un visiteur (ex : ya3tik saha, a5er soum lel karhba ?)" required><button class="btn small">Tester</button></form>
+      <div id="tr"></div></div>`);
+    $('#tf').onsubmit = async (e) => {
+      e.preventDefault(); const r = await api('/admin/brain/test', { method: 'POST', body: { text: e.target.t.value } });
+      const f = r.filters || {};
+      mount($('#tr'), html`<div class="brain-test"><p>Langue : <span class="pill">${BR_LANG[r.lang] || r.lang}</span> ${r.sure ? '' : html`<span class="mut">(message ambigu : langue par défaut)</span>`}
+        · Intention : <span class="pill">${r.intent}</span>${r.learned ? html` <span class="mut">(par ressemblance ${Math.round(r.learned * 100)} %)</span>` : ''}
+        ${f.category ? html` · Rubrique : ${catName(f.category)}` : ''}${f.governorate ? html` · ${govName(f.governorate)}` : ''}${f.max ? html` · ≤ ${f.max} DT` : ''}${f.q ? html` · mots : « ${f.q} »` : ''}
+        · Gros mot : ${r.bad ? html`<span class="pill r">« ${r.bad} »</span>` : html`<span class="pill g">aucun</span>`}</p>
+        <p dir="auto"><b>Réponse :</b> ${r.reply}</p></div>`);
+    };
+  }
+}
 function admHead(app, tab) {
   return html`<div class="adm-head"><h1>Administration</h1><nav class="adm-tabs">${ADM_TABS.map(([k, n]) => html`<a href="/admin?t=${k}" class="${tab === k ? 'on' : ''}">${n}</a>`)}</nav></div>`;
 }
@@ -1281,13 +1444,22 @@ route(/^\/admin$/, async (app) => {
     mount(app, html`<div class="page adm">${admHead(app, tab)}<p class="mut">Les 60 dernières photos publiées. Touche une photo choquante pour ouvrir l'annonce, puis masque-la ou supprime-la.</p>
       <div class="adm-photos">${photos.map((p) => html`<a href="/annonce/${p.listing_id}" title="${p.title}"><img src="${photo(p.id, 'thumb')}" alt="" loading="lazy">${p.status !== 'active' ? html`<em>${ST_LABEL[p.status]}</em>` : ''}</a>`)}</div></div>`);
   } else if (tab === 'words') {
-    const { words } = await api('/admin/words');
+    const { words, good } = await api('/admin/words');
     mount(app, html`<div class="page adm">${admHead(app, tab)}
-      <p class="mut">Swikna bloque déjà les grossièretés courantes en derja (même écrites avec 3, 7, 9…), en arabe, en français et en anglais, dans les annonces, les messages et les noms. Ajoute ici les mots que tu veux bloquer en plus.</p>
-      <form id="wf" class="adm-search"><input name="w" maxlength="40" placeholder="Mot à bloquer"><button class="btn small">Ajouter</button></form>
-      <div class="pills">${words.length ? words.map((w) => html`<button class="pill" data-wdel="${w}">${w} ✕</button>`) : html`<span class="mut">Aucun mot ajouté pour l'instant.</span>`}</div></div>`);
-    $('#wf').onsubmit = async (e) => { e.preventDefault(); const w = e.target.w.value.trim(); if (!w) return; await api('/admin/words', { method: 'POST', body: { word: w } }); toast('Mot ajouté ✔'); render(); };
+      <p class="mut">Swikna bloque déjà les grossièretés courantes en derja (même écrites avec 3, 7, 9, des points, des espaces ou des émojis au milieu), en arabe, en français et en anglais : annonces, messages, noms, adresses, avis, et tout ce qu'on apprend à Rjab. Ajoute ici les mots que tu veux bloquer en plus.</p>
+      <form id="wf" class="adm-search"><input name="w" maxlength="40" placeholder="Mot à bloquer"><button class="btn small">Bloquer</button></form>
+      <div class="pills">${words.length ? words.map((w) => html`<button class="pill" data-wdel="${w}">${w} ✕</button>`) : html`<span class="mut">Aucun mot ajouté pour l'instant.</span>`}</div>
+      <h2>✅ Mots autorisés</h2><p class="mut">Un mot normal est bloqué par erreur (une marque, un prénom, un objet) ? Ajoute-le ici et il passera toujours.</p>
+      <form id="gf" class="adm-search"><input name="w" maxlength="40" placeholder="Mot à autoriser"><button class="btn small">Autoriser</button></form>
+      <div class="pills">${good.length ? good.map((w) => html`<button class="pill" data-gdel="${w}">${w} ✕</button>`) : html`<span class="mut">Aucun pour l'instant.</span>`}</div>
+      <h2>🔍 Vérifier une phrase</h2><form id="cf" class="adm-search"><input name="t" maxlength="500" placeholder="Colle une phrase pour voir si elle passe"><button class="btn small">Vérifier</button></form><p id="cr" class="mut"></p></div>`);
+    $('#wf').onsubmit = async (e) => { e.preventDefault(); const w = e.target.w.value.trim(); if (!w) return; await api('/admin/words', { method: 'POST', body: { word: w } }); toast('Mot bloqué ✔'); render(); };
+    $('#gf').onsubmit = async (e) => { e.preventDefault(); const w = e.target.w.value.trim(); if (!w) return; await api('/admin/words', { method: 'POST', body: { word: w, good: true } }); toast('Mot autorisé ✔'); render(); };
+    $('#cf').onsubmit = async (e) => { e.preventDefault(); const r = await api('/admin/words/check', { method: 'POST', body: { text: e.target.t.value } }); $('#cr').textContent = r.bad ? `⛔ Bloqué à cause de « ${r.bad} »` : '✅ Cette phrase passe.'; };
     app.querySelectorAll('[data-wdel]').forEach((b) => b.onclick = async () => { await api('/admin/words', { method: 'POST', body: { word: b.dataset.wdel, remove: true } }); render(); });
+    app.querySelectorAll('[data-gdel]').forEach((b) => b.onclick = async () => { await api('/admin/words', { method: 'POST', body: { word: b.dataset.gdel, remove: true, good: true } }); render(); });
+  } else if (tab === 'brain') {
+    await brainPage(app, sp);
   } else if (tab === 'log') {
     const { log } = await api('/admin/log');
     mount(app, html`<div class="page adm">${admHead(app, tab)}<p class="mut">Toutes les actions faites depuis l'administration, les plus récentes d'abord.</p>
@@ -1322,6 +1494,17 @@ route(/^\/admin$/, async (app) => {
   };
   school();
   }
+});
+
+// ---------- Aide (questions fréquentes, mêmes réponses que 3am Rjab) ----------
+route(/^\/aide$/, async (app) => {
+  const { items } = await api('/faq?lang=' + state.lang);
+  mount(app, html`<div class="page help"><h1>${t('helpTitle')}</h1><p class="mut">${t('helpIntro')}</p>
+    <input id="hq" class="help-search" placeholder="${t('helpSearch')}" aria-label="${t('helpSearch')}">
+    <div id="hl">${items.map((x) => html`<details class="faq" data-t="${(x.q + ' ' + x.a).toLowerCase()}"><summary>${x.q}</summary><p>${x.a}</p>${x.link ? html`<a class="btn ghost small" href="${x.link.href}">${x.link.label}</a>` : ''}</details>`)}</div>
+    <div class="safety">${t('helpMore')} <button type="button" class="linkbtn" id="hrj">${t('askRjab')}</button></div></div>`);
+  $('#hq').oninput = (e) => { const v = e.target.value.toLowerCase().trim(); app.querySelectorAll('.faq').forEach((d) => { d.hidden = v && !d.dataset.t.includes(v); }); };
+  $('#hrj').onclick = () => openRjab();
 });
 
 // ---------- Pages légales ----------
@@ -1457,20 +1640,24 @@ function openRjab(prefill = '') {
       <div class="chips" style="flex-wrap:wrap">${t('rjabExamples').split('|').map((x) => html`<button type="button" data-ex="${x}">${x}</button>`)}</div></div>
     <form id="rform" class="rjab-form"><input id="rin" autocomplete="off" maxlength="300" placeholder="${t('rjabPh')}" aria-label="${t('rjabPh')}"><button aria-label="${t('send')}">${icon('send', 'flip')}</button></form>`);
   const chat = el.querySelector('#rchat'), input = el.querySelector('#rin');
-  const say = (tpl, mine) => { chat.insertAdjacentHTML('beforeend', html`<div class="bubble ${mine ? 'mine' : ''}">${tpl}</div>`.s); chat.scrollTop = chat.scrollHeight; };
+  const say = (tpl, mine) => { chat.insertAdjacentHTML('beforeend', html`<div class="bubble ${mine ? 'mine' : ''}" dir="auto">${tpl}</div>`.s); chat.scrollTop = chat.scrollHeight; };
   const ask = async (text) => {
     if (!text.trim()) return;
     say(text, true); input.value = '';
     // Rjab se souvient de la recherche en cours (pour « w fi Sousse ? ») et de la dernière phrase pas comprise (pour apprendre de la reformulation).
     const mem = JSON.parse(sessionStorage.rjabMem || '{}');
     const fresh = (x) => x && Date.now() - x.at < 5 * 60e3;
-    const r = await api('/assistant', { method: 'POST', body: { text, lang: state.lang, pref: localStorage.rjabLang || '', context: fresh(mem.ctx) ? mem.ctx.text : '', prevMiss: fresh(mem.miss) ? mem.miss.text : '' } });
+    // Langues des derniers messages (pour répondre dans la langue habituelle quand le message est ambigu : « ok », « iphone 13 »).
+    let hist = []; try { hist = JSON.parse(localStorage.rjabHist || '[]'); } catch { hist = []; }
+    const r = await api('/assistant', { method: 'POST', body: { text, lang: state.lang, pref: localStorage.rjabLang || '', hist, context: fresh(mem.ctx) ? mem.ctx.text : '', prevMiss: fresh(mem.miss) ? mem.miss.text : '' } });
     if (r.setLang) localStorage.rjabLang = r.setLang;
+    if (r.clearLang) localStorage.removeItem('rjabLang');
+    if (r.detected) localStorage.rjabHist = JSON.stringify([...hist, r.detected].slice(-5));
     if (['none', 'off'].includes(r.intent)) mem.miss = { text, at: Date.now() }; else if (r.intent !== 'talk') delete mem.miss;
     if (r.context) mem.ctx = { text: r.context, at: Date.now() };
     sessionStorage.rjabMem = JSON.stringify(mem);
     const f = r.filters || {}; const summary = r.query ? smartLabel(f) : '';
-    chat.insertAdjacentHTML('beforeend', html`<div class="bubble">${r.reply}${r.query && (summary || f.q) ? html`<small class="rj-sum">${[f.q && '« ' + f.q + ' »', summary].filter(Boolean).join(' · ')}</small>` : ''}</div>
+    chat.insertAdjacentHTML('beforeend', html`<div class="bubble" dir="${['ar', 'msa'].includes(r.lang) ? 'rtl' : 'ltr'}">${r.reply}${r.query && (summary || f.q) ? html`<small class="rj-sum">${[f.q && '« ' + f.q + ' »', summary].filter(Boolean).join(' · ')}</small>` : ''}</div>
       ${r.listings.length ? html`<div class="hrow rj-row">${r.listings.map((l) => cardTpl(l))}</div>` : ''}
       ${r.links && r.links.length ? html`<div class="row rj-actions">${r.links.map((k) => html`<a class="btn ghost small" href="${k.href}">${k.label}</a>`)}</div>` : ''}
       ${r.query ? html`<div class="row rj-actions"><a class="btn small" href="/search?${r.query}" data-close>${t('seeAll')}</a><button class="btn ghost small" data-alertq="${r.query}">🔔 ${t('createAlert')}</button></div>` : ''}`.s);

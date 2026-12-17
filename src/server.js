@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { migrate, q, many, pool } from './db.js';
 import { loadUser, sameOrigin } from './auth.js';
 import { api } from './api.js';
-import { listingPage, robots, sitemap, categoryPage, ogImage } from './seo.js';
+import { listingPage, robots, sitemap, categoryPage, ogImage, helpPage } from './seo.js';
 import { initPush } from './push.js';
 
 const app = express();
@@ -37,6 +37,7 @@ app.use('/api', sameOrigin, loadUser, api);
 app.get('/robots.txt', robots);
 app.get('/sitemap.xml', sitemap);
 app.get('/annonce/:id', listingPage);
+app.get('/aide', helpPage);
 app.get('/annonces/:what', categoryPage);
 app.get('/annonces/:what/:where', categoryPage);
 app.get('/og/annonce/:id.jpg', ogImage);
@@ -70,11 +71,17 @@ await migrate();
 { const c = await many(`SELECT current_database() db, to_regclass('public.admin_log') IS NOT NULL adm, (SELECT count(*)::int FROM listings) n`); console.log(`Base à jour : ${c[0].db}, administration ${c[0].adm ? 'OK' : 'MANQUANTE'}, ${c[0].n} annonces`); }
 await import('./rjab-learn.js').then((m) => m.loadLearned());
 await import('./profanity.js').then((m) => m.loadBadWords());
+await import('./rjab-replies.js').then((m) => m.loadReplies());
 import('./move-photos.js').then((m) => m.movePhotosToR2()).catch((e) => console.error('R2', e.message));
 import('./backup.js').then((m) => m.startBackups());
 await import('./backfill.js').then((m) => m.backfillSubcategories()).catch((e) => console.error('backfill', e.message));
 await initPush().catch((e) => console.error('Notifications désactivées', e.message));
 setInterval(() => cleanup().catch(console.error), 6 * 3600e3).unref();
+// Annonces de plus de 60 jours : rappel 5 jours avant, puis « expirée » (prolongeable). Toutes les heures.
+if (process.env.NODE_ENV !== 'test') {
+  const exp = () => import('./api.js').then((m) => m.expireListings()).catch((e) => console.error('expiration', e.message));
+  setTimeout(exp, 60e3).unref(); setInterval(exp, 3600e3).unref();
+}
 const port = Number(process.env.PORT) || 3000;
 const server = app.listen(port, () => console.log(`Swikna en ligne sur http://localhost:${port}`));
 process.on('unhandledRejection', (e) => console.error('Erreur non gérée', e));

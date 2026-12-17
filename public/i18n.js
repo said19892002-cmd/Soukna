@@ -117,3 +117,50 @@ export const STRINGS = {
     notifications: 'Notifications', notifHint: 'Only for your messages and new listings from sellers you follow. Never ads.', pushBlocked: 'Notifications are blocked in your phone settings.', listingsWord: 'listings',
   },
 };
+
+// Lot 15 : inscription complète, numéro sur l'annonce, blocage, expiration, brouillon, aide.
+Object.assign(STRINGS.fr, {
+  welcomeTitle: 'Bienvenue sur Swikna 👋', welcomeHint: 'Une seule fois, 30 secondes. Ton nom de famille et ton adresse ne sont jamais montrés : en public, on voit « Prénom N. » et ton gouvernorat.',
+  firstName: 'Prénom', lastName: 'Nom', address: 'Adresse', addressHint: 'Libre et privée (rue, quartier, ville…). Seul le gouvernorat apparaît sur tes annonces.',
+  phone: 'Téléphone mobile', phoneHint: '8 chiffres, mobile tunisien (2x, 4x, 5x, 9x).', phoneOk: 'Numéro mobile tunisien valide', phoneLocked: 'Tu te connectes avec ce numéro : il ne peut pas être changé ici.',
+  createAccount: 'Créer mon compte', fillRequired: 'Remplis les champs marqués d\'une *.',
+  err_bad_phone: 'Numéro invalide : chiffres seulement.', err_phone_length: 'Il faut 8 chiffres (sans le +216).', err_phone_landline: 'C\'est un fixe : mets un numéro mobile (2x, 4x, 5x, 9x).',
+  err_phone_prefix: 'Ce n\'est pas un mobile tunisien (2x, 4x, 5x, 9x).', err_phone_fake: 'Ce numéro ne semble pas réel.', err_phone_taken: 'Ce numéro est déjà utilisé par un autre compte.',
+  err_bad_first_name: 'Prénom invalide (lettres seulement).', err_bad_last_name: 'Nom invalide (lettres seulement).', err_bad_name: 'Nom trop court.',
+  showPhone: 'Afficher le numéro', call: 'Appeler', showPhoneQ: 'Afficher mon numéro sur cette annonce', showPhoneHint: 'Visible seulement par les membres connectés, après un appui sur « Afficher le numéro ». Tu peux l\'enlever à tout moment.', phoneClicks: 'numéro affiché',
+  block: 'Bloquer ce membre', unblock: 'Débloquer', blockQ: 'Bloquer %s ? Vous ne pourrez plus vous écrire.', blockedDone: 'Membre bloqué', unblocked: 'Membre débloqué',
+  youBlocked: 'Tu as bloqué ce membre. Débloque-le (🔓 en haut) pour lui écrire à nouveau.', blockedYou: 'Ce membre ne peut plus recevoir tes messages.', blockedShort: 'Impossible : l\'un de vous a bloqué l\'autre.',
+  expired: 'Expirée', expiredBanner: 'Annonce expirée (60 jours). Toujours disponible ?', expiresSoon: 'Expire le %s. Toujours disponible ?', extend: 'Prolonger 60 jours', extended: 'Annonce prolongée ✔',
+  draftFound: 'Tu avais commencé une annonce', draftHint: '« %s », il y a %m. On reprend où tu t\'étais arrêté ?', draftResume: 'Reprendre mon annonce', draftRestart: 'Recommencer à zéro',
+  helpTitle: 'Aide et questions', helpIntro: 'Les réponses aux questions les plus fréquentes. Tu peux aussi demander à 3am Rjab, en derja, en arabe, en français ou en anglais.', helpSearch: 'Chercher (ex : supprimer, arnaque, livraison)', helpMore: 'Pas trouvé ?', askRjab: 'Demande à 3am Rjab 😎',
+});
+Object.assign(STRINGS.ar, {
+  welcomeTitle: 'مرحبا بيك في سويقنا 👋', welcomeHint: 'مرة وحدة، 30 ثانية. اللقب والعنوان ما يظهروش لحد: الناس تشوف «الاسم + أول حرف» والولاية برك.',
+  firstName: 'الاسم', lastName: 'اللقب', address: 'العنوان', addressHint: 'اكتب كيف تحب (نهج، حومة، مدينة…). يبقى خاص، الولاية برك تظهر في إعلاناتك.',
+  phone: 'نومرو البورطابل', phoneHint: '8 أرقام، نومرو تونسي (2x، 4x، 5x، 9x).', phoneOk: 'نومرو تونسي صحيح', phoneLocked: 'تدخل بالنومرو هذا، ما ينجمش يتبدّل هنا.',
+  createAccount: 'نعمل حسابي', fillRequired: 'عمّر الخانات اللي فيهم *.',
+  err_bad_phone: 'النومرو غالط: أرقام برك.', err_phone_length: 'لازم 8 أرقام (بلاش +216).', err_phone_landline: 'هذا نومرو فيكس: حط نومرو بورطابل (2x، 4x، 5x، 9x).',
+  err_phone_prefix: 'موش نومرو بورطابل تونسي (2x، 4x، 5x، 9x).', err_phone_fake: 'النومرو هذا ما يظهرش صحيح.', err_phone_taken: 'النومرو هذا مستعمل في حساب آخر.',
+  err_bad_first_name: 'الاسم غالط (حروف برك).', err_bad_last_name: 'اللقب غالط (حروف برك).', err_bad_name: 'الاسم قصير برشا.',
+  showPhone: 'ورّي النومرو', call: 'عيّط', showPhoneQ: 'نورّي النومرو متاعي في الإعلان هذا', showPhoneHint: 'يظهر كان للناس اللي داخلين لحسابهم، كي ينزلو على «ورّي النومرو». تنجم تنحّيه وقت ما تحب.', phoneClicks: 'مرة تورّى النومرو',
+  block: 'نبلوكي الشخص هذا', unblock: 'نحّي البلوك', blockQ: 'تبلوكي %s؟ ما عادش تنجمو تحكيو.', blockedDone: 'تبلوكا', unblocked: 'تنحّى البلوك',
+  youBlocked: 'انت بلوكيت الشخص هذا. نحّي البلوك (🔓 الفوق) باش تحكي معاه.', blockedYou: 'الشخص هذا ما عادش يوصلو منك ميساجات.', blockedShort: 'ما ينجمش: واحد فيكم بلوكا الآخر.',
+  expired: 'وفى وقتو', expiredBanner: 'الإعلان وفى وقتو (60 يوم). مازال موجود؟', expiresSoon: 'يوفى نهار %s. مازال موجود؟', extend: 'نزيد 60 يوم', extended: 'تزاد الوقت ✔',
+  draftFound: 'كنت بديت إعلان', draftHint: '«%s»، عندو %m. نكمّلو منين وقفت؟', draftResume: 'نكمّل إعلاني', draftRestart: 'نبدا من جديد',
+  helpTitle: 'مساعدة وأسئلة', helpIntro: 'الإجابات على الأسئلة اللي تتعاود برشا. تنجم زادة تسأل عم رجب بالدارجة، بالعربي، بالفرنساوي ولا بالإنقليزي.', helpSearch: 'لوّج (مثلا: نفسخ، تحيّل، توصيل)', helpMore: 'ما لقيتش؟', askRjab: 'اسأل عم رجب 😎',
+});
+Object.assign(STRINGS.en, {
+  welcomeTitle: 'Welcome to Swikna 👋', welcomeHint: 'Just once, 30 seconds. Your last name and address are never shown: people only see "First name + initial" and your governorate.',
+  firstName: 'First name', lastName: 'Last name', address: 'Address', addressHint: 'Free text and private (street, area, city…). Only your governorate shows on your listings.',
+  phone: 'Mobile number', phoneHint: '8 digits, Tunisian mobile (2x, 4x, 5x, 9x).', phoneOk: 'Valid Tunisian mobile number', phoneLocked: 'You log in with this number: it can\'t be changed here.',
+  createAccount: 'Create my account', fillRequired: 'Fill in the fields marked with *.',
+  err_bad_phone: 'Invalid number: digits only.', err_phone_length: '8 digits needed (without +216).', err_phone_landline: 'That\'s a landline: use a mobile number (2x, 4x, 5x, 9x).',
+  err_phone_prefix: 'Not a Tunisian mobile (2x, 4x, 5x, 9x).', err_phone_fake: 'This number doesn\'t look real.', err_phone_taken: 'This number is already used by another account.',
+  err_bad_first_name: 'Invalid first name (letters only).', err_bad_last_name: 'Invalid last name (letters only).', err_bad_name: 'Name too short.',
+  showPhone: 'Show number', call: 'Call', showPhoneQ: 'Show my number on this listing', showPhoneHint: 'Only logged-in members see it, after tapping "Show number". You can remove it anytime.', phoneClicks: 'number views',
+  block: 'Block this member', unblock: 'Unblock', blockQ: 'Block %s? You won\'t be able to message each other.', blockedDone: 'Member blocked', unblocked: 'Member unblocked',
+  youBlocked: 'You blocked this member. Unblock them (🔓 at the top) to message again.', blockedYou: 'This member can no longer receive your messages.', blockedShort: 'Not possible: one of you blocked the other.',
+  expired: 'Expired', expiredBanner: 'Listing expired (60 days). Still available?', expiresSoon: 'Expires on %s. Still available?', extend: 'Extend 60 days', extended: 'Listing extended ✔',
+  draftFound: 'You started a listing', draftHint: '"%s", %m ago. Pick up where you left off?', draftResume: 'Resume my listing', draftRestart: 'Start over',
+  helpTitle: 'Help & FAQ', helpIntro: 'Answers to the most common questions. You can also ask 3am Rjab, in derja, Arabic, French or English.', helpSearch: 'Search (e.g. delete, scam, delivery)', helpMore: 'Can\'t find it?', askRjab: 'Ask 3am Rjab 😎',
+});
