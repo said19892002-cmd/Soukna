@@ -57,6 +57,22 @@ export function normalizeTnMobile(input) {
   return { phone: '+216' + d };
 }
 
+// Numéro de profil : mobile tunisien (8 chiffres, règles ci-dessus) ou numéro étranger avec indicatif (+33…, 0033…).
+export function normalizeMobile(input) {
+  let d = String(input || '').trim().replace(/[\s.\-()\/]/g, '');
+  const intl = d.startsWith('+') || d.startsWith('00');
+  if (d.startsWith('+')) d = d.slice(1); else if (d.startsWith('00')) d = d.slice(2);
+  if (!/^\d+$/.test(d)) return { error: 'bad_phone' };
+  if (!intl || d.startsWith('216')) {
+    if (!intl && d.length !== 8) return { error: d.length > 8 ? 'phone_intl_plus' : 'phone_length' };
+    return normalizeTnMobile(d);
+  }
+  // Étranger : indicatif + numéro, 8 à 15 chiffres au total (norme E.164).
+  if (d[0] === '0' || d.length < 8 || d.length > 15) return { error: 'phone_intl_length' };
+  if (/^(\d)\1+$/.test(d.slice(2))) return { error: 'phone_fake' };
+  return { phone: '+' + d };
+}
+
 export async function createSession(res, userId) {
   const token = crypto.randomBytes(32).toString('base64url');
   const expires = new Date(Date.now() + SESSION_DAYS * 864e5);

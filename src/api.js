@@ -21,7 +21,7 @@ import { r2On, putPhoto, getPhoto, dropPhotoFiles } from './storage.js';
 import { guessIntent, logMiss, loadLearned, TEACHABLE, matchFaq, learnFromRephrase } from './rjab-learn.js';
 import { smallTalk, hello, flavor } from './rjab-voice.js';
 import { findBadWord, addBadWord, delBadWord, customWords, addGoodWord, delGoodWord, goodWords } from './profanity.js';
-import { normalizePhone, normalizeTnMobile, hashCode, createSession, destroySession, requireUser, requireAdmin } from './auth.js';
+import { normalizePhone, normalizeTnMobile, normalizeMobile, hashCode, createSession, destroySession, requireUser, requireAdmin } from './auth.js';
 
 export const api = express.Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 12 * 1024 * 1024, files: 1 } });
@@ -56,7 +56,9 @@ api.post('/auth/request-code', limiter(5, 15), wrap(async (req, res) => {
   await q(`INSERT INTO otp_codes(phone, code_hash, expires_at) VALUES ($1,$2, now()+interval '10 minutes')`, [li.id, hashCode(li.id, code)]);
   if (li.kind === 'email') await sendMail(li.id, `Swikna : ton code ${code}`, `Ahla ! Ton code de connexion Swikna est ${code}.\nIl est valable 10 minutes. Ne le partage avec personne.\n\nSi ce n'est pas toi, ignore simplement ce message.`);
   else await sendSms(li.id, `Swikna : ton code est ${code}. Ne le partage avec personne.`);
-  res.json({ ok: true, ...(process.env.DEMO_SHOW_CODE === 'true' ? { demoCode: code } : {}) });
+  // Un seul formulaire : si l'adresse a déjà un compte, le code sert à se connecter ; sinon, à créer le compte.
+  const exists = !!(await one(`SELECT 1 FROM users WHERE ${li.kind === 'email' ? 'lower(email)' : 'phone'}=$1`, [li.id]));
+  res.json({ ok: true, exists, ...(process.env.DEMO_SHOW_CODE === 'true' ? { demoCode: code } : {}) });
 }));
 
 api.post('/auth/verify', limiter(10, 15), wrap(async (req, res) => {
@@ -92,10 +94,11 @@ api.get('/me/invites', requireUser, wrap(async (req, res) => {
 api.post('/auth/logout', wrap(async (req, res) => { await destroySession(req, res); res.json({ ok: true }); }));
 
 // Profil complet : obligatoire pour publier ou écrire un message.
-export const profileComplete = (u) => !!(u && u.first_name && u.last_name && u.phone && u.governorate && u.display_name);
+// Obligatoire : e-mail (ou téléphone de connexion), prénom, nom, wilaya. Le reste (numéro, adresse…) est facultatif.
+export const profileComplete = (u) => !!(u && u.first_name && u.last_name && u.governorate && u.display_name);
 const publicMe = (u) => u && ({
   id: u.id, displayName: u.display_name, firstName: u.first_name || '', lastName: u.last_name || '', address: u.address || '', phone: u.phone || '',
-  phoneLocked: !!(u.phone && !u.email), profileComplete: profileComplete(u), governorate: u.governorate, lang: u.lang,
+  phoneLocked: !!(u.phone && !u.email), profileComplete: profileComplete(u), isNew: !u.first_name && Date.now() - new Date(u.created_at) < 864e5, governorate: u.governorate, lang: u.lang,
   personalize: u.personalize, notify: u.notify, whatsapp: u.whatsapp, role: u.role, phoneEnd: u.phone ? u.phone.slice(-2) : null, email: u.email ? u.email.replace(/^(.).*?@/, '$1•••@') : null, hasPhone: !!u.phone,
 });
 
@@ -116,10 +119,13 @@ api.patch('/me', requireUser, wrap(async (req, res) => {
   if (b.firstName !== undefined || b.lastName !== undefined) if (first && last) name = `${first} ${last[0].toUpperCase()}.`;
   let phone = req.user.phone;
   if (b.phone !== undefined && !(req.user.phone && !req.user.email)) { // connexion par SMS : le numéro est l'identifiant, on n'y touche pas
-    const p = normalizeTnMobile(b.phone);
-    if (p.error) return bad(res, p.error);
-    if (p.phone !== req.user.phone && await one('SELECT 1 FROM users WHERE phone=$1 AND id<>$2', [p.phone, req.user.id])) return bad(res, 'phone_taken');
-    phone = p.phone;
+    if (!String(b.phone || '').trim()) phone = null; // numéro facultatif
+    else {
+      const p = normalizeMobile(b.phone);
+      if (p.error) return bad(res, p.error);
+      if (p.phone !== req.user.phone && await one('SELECT 1 FROM users WHERE phone=$1 AND id<>$2', [p.phone, req.user.id])) return bad(res, 'phone_taken');
+      phone = p.phone;
+    }
   }
   const gov = b.governorate !== undefined ? (isGovernorate(b.governorate) ? b.governorate : null) : req.user.governorate;
   const lang = ['fr', 'ar', 'en'].includes(b.lang) ? b.lang : req.user.lang;
@@ -1179,6 +1185,36 @@ api.post('/admin/brain/test', requireUser, requireAdmin, wrap(async (req, res) =
 // ---------- Administration (réservée aux comptes admin ; chaque action est journalisée) ----------
 const alog = (req, action, type, id, details) => q('INSERT INTO admin_log(admin_id, action, target_type, target_id, details) VALUES ($1,$2,$3,$4,$5)',
   [req.user.id, action, type, id ?? null, details ? String(details).slice(0, 500) : null]);
+
+// Repartir à zéro avant la mise en production.
+//  - scope 'demo' : retire seulement les vendeurs et annonces de démonstration (créés par seed.js).
+//  - scope 'all'  : retire toutes les annonces, conversations, favoris, alertes, avis, signalements, abonnements,
+//                   et tous les comptes sauf les administrateurs. Les réglages, mots et le cerveau de Rjab restent.
+// Dans les deux cas, la démo n'est plus jamais recréée au démarrage. Il faut taper EFFACER pour confirmer.
+const DEMO_USERS = `phone LIKE '+2162000000_' AND email IS NULL AND role<>'admin'`;
+api.get('/admin/reset', requireUser, requireAdmin, wrap(async (_req, res) => {
+  const [d, a] = await Promise.all([
+    one(`SELECT count(*)::int users, (SELECT count(*)::int FROM listings WHERE user_id IN (SELECT id FROM users WHERE ${DEMO_USERS})) listings FROM users WHERE ${DEMO_USERS}`),
+    one(`SELECT (SELECT count(*)::int FROM users WHERE role<>'admin') users, (SELECT count(*)::int FROM listings) listings, (SELECT count(*)::int FROM messages) messages`),
+  ]);
+  res.json({ demo: d, all: a });
+}));
+api.post('/admin/reset', requireUser, requireAdmin, limiter(5, 3600), wrap(async (req, res) => {
+  const scope = req.body.scope === 'all' ? 'all' : 'demo';
+  if (req.body.confirm !== 'EFFACER') return bad(res, 'confirm_needed');
+  let users, listings;
+  if (scope === 'demo') {
+    listings = (await one(`WITH d AS (DELETE FROM listings WHERE user_id IN (SELECT id FROM users WHERE ${DEMO_USERS}) RETURNING 1) SELECT count(*)::int n FROM d`)).n;
+    users = (await one(`WITH d AS (DELETE FROM users WHERE ${DEMO_USERS} RETURNING 1) SELECT count(*)::int n FROM d`)).n;
+  } else {
+    listings = (await one(`WITH d AS (DELETE FROM listings RETURNING 1) SELECT count(*)::int n FROM d`)).n;
+    for (const t of ['messages', 'conversations', 'favorites', 'saved_searches', 'reviews', 'reports', 'follows', 'interest_events', 'user_blocks']) await q(`DELETE FROM ${t}`);
+    users = (await one(`WITH d AS (DELETE FROM users WHERE role<>'admin' AND id<>$1 RETURNING 1) SELECT count(*)::int n FROM d`, [req.user.id])).n;
+  }
+  await q(`INSERT INTO settings(key, value) VALUES ('demo_seed','off') ON CONFLICT (key) DO UPDATE SET value='off'`);
+  await alog(req, 'reset', 'site', null, `${scope} : ${listings} annonce(s), ${users} compte(s)`);
+  res.json({ ok: true, scope, listings, users });
+}));
 
 api.get('/admin/stats', requireUser, requireAdmin, wrap(async (_req, res) => {
   const s = await one(`SELECT
