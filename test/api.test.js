@@ -515,6 +515,7 @@ test('filtres par catégorie : état, modèle, référence OEM, compteur exact, 
 test('Lot 15 : inscription complète, numéro tunisien, numéro sur l\'annonce, blocage, expiration', async () => {
   const c = client();
   const rc = await c('/auth/request-code', { method: 'POST', body: { email: 'nouveau@test.tn' } });
+  assert.equal(rc.data.exists, false, 'adresse inconnue : création de compte');
   await c('/auth/verify', { method: 'POST', body: { email: 'nouveau@test.tn', code: rc.data.demoCode } });
   let me = (await c('/me')).data.user;
   assert.equal(me.profileComplete, false);
@@ -528,6 +529,15 @@ test('Lot 15 : inscription complète, numéro tunisien, numéro sur l\'annonce, 
   assert.equal(await bad('20000000'), 'phone_fake');
   assert.equal(await bad('+216 81 234 567'), 'phone_prefix');
   assert.equal(await bad('22000093'), 'phone_taken'); // déjà pris par un autre compte (test Lot 13)
+  // Numéros étrangers : avec indicatif ; sans « + », un numéro long est refusé avec un conseil
+  assert.equal(await bad('0612345678'), 'phone_intl_plus');
+  assert.equal(await bad('+33 1'), 'phone_intl_length');
+  assert.equal(await bad('+33 00 00 00 00'), 'phone_fake');
+  // Numéro facultatif : prénom + nom + wilaya suffisent
+  const nophone = await c('/me', { method: 'PATCH', body: { firstName: 'Sami', lastName: 'Trabelsi', governorate: 'sfax', phone: '' } });
+  assert.equal(nophone.data.user.profileComplete, true); assert.equal(nophone.data.user.phone, '');
+  const fr = await c('/me', { method: 'PATCH', body: { phone: '0033 7 81 23 45 67' } });
+  assert.equal(fr.data.user?.phone, '+33781234567', JSON.stringify(fr));
   assert.equal((await c('/me', { method: 'PATCH', body: { firstName: 'z.e.b.i', lastName: 'X' } })).data.error, 'bad_words');
   const ok = await c('/me', { method: 'PATCH', body: { firstName: 'Sami', lastName: 'Trabelsi', address: 'Rue de Marseille, Tunis', governorate: 'sfax', phone: '+216 98 12 34 56' } });
   me = ok.data.user;
@@ -628,4 +638,28 @@ test('Lot 15 : Rjab répond dans la langue du message, cerveau modifiable dans /
   assert.ok(faq.data.items.length >= 20);
   const html = await (await fetch('http://localhost:3999/aide')).text();
   assert.match(html, /FAQPage/);
+});
+
+test('Admin : repartir à zéro (démo puis tout), la démo ne revient plus', async () => {
+  const { one: one_, q: q_ } = await import('../src/db.js');
+  await q_(`INSERT INTO users(phone, display_name, governorate) VALUES ('+21620000001','Amine','tunis') ON CONFLICT (phone) DO NOTHING`);
+  const demo = await one_(`SELECT id FROM users WHERE phone='+21620000001'`);
+  await q_(`INSERT INTO listings(user_id,title,description,price,category,governorate) VALUES ($1,'Démo','Annonce de démonstration pour le test.',10,'home','tunis')`, [demo.id]);
+  const adm = client();
+  const rc = await adm('/auth/request-code', { method: 'POST', body: { email: 'admin@test.tn' } });
+  await adm('/auth/verify', { method: 'POST', body: { email: 'admin@test.tn', code: rc.data.demoCode } });
+  assert.equal((await client()('/admin/reset')).status, 401);
+  assert.equal(rc.data.exists, true, 'adresse connue : connexion');
+  const info = (await adm('/admin/reset')).data;
+  assert.ok(info.demo.users >= 1 && info.demo.listings >= 1);
+  assert.equal((await adm('/admin/reset', { method: 'POST', body: { scope: 'demo', confirm: 'oui' } })).data.error, 'confirm_needed');
+  const r = await adm('/admin/reset', { method: 'POST', body: { scope: 'demo', confirm: 'EFFACER' } });
+  assert.equal(r.data.ok, true); assert.ok(r.data.users >= 1);
+  assert.equal(await one_(`SELECT id FROM users WHERE phone='+21620000001'`), null);
+  const all = await adm('/admin/reset', { method: 'POST', body: { scope: 'all', confirm: 'EFFACER' } });
+  assert.equal(all.data.ok, true);
+  assert.equal((await one_('SELECT count(*)::int n FROM listings')).n, 0);
+  assert.equal((await one_(`SELECT count(*)::int n FROM users WHERE role<>'admin'`)).n, 0);
+  assert.equal((await adm('/me')).status, 200, 'l\'admin reste connecté');
+  assert.equal((await one_(`SELECT value FROM settings WHERE key='demo_seed'`)).value, 'off');
 });

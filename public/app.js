@@ -740,16 +740,17 @@ route(/^\/login$/, async (app, _m, params) => {
     $('#f1').onsubmit = async (e) => {
       e.preventDefault();
       if (mode === 'email') email = $('#em').value.trim(); else { phone = $('#ph').value; country = localStorage.cc = $('#cc').value; }
-      try { const r = await api('/auth/request-code', { method: 'POST', body: body() }); step2(r.demoCode); }
+      try { const r = await api('/auth/request-code', { method: 'POST', body: body() }); step2(r.demoCode, r.exists); }
       catch (err) { $('#e1').textContent = err.code === 'bad_phone' ? t('badPhone') : err.code === 'bad_email' ? t('badEmail') : err.status === 429 ? t('tooMany') : t('errorGeneric'); }
     };
   };
-  const step2 = (demo) => {
-    mount(app, html`<div class="page"><h1>${t('code')}</h1>
+  const step2 = (demo, exists) => {
+    mount(app, html`<div class="page"><h1>${exists ? t('welcomeBack') : t('newAccount')}</h1>
+      <p class="${exists ? 'mut' : 'safety'}">${exists ? t('welcomeBackHint') : t('newAccountHint')}</p>
       <p class="mut">${mode === 'email' ? t('codeSentEmail') + ' ' : ''}<b dir="ltr">${mode === 'email' ? email : ''}</b></p>
       ${demo ? html`<div class="safety">${t('demoCode')} <b dir="ltr">${demo}</b></div>` : ''}
       <form id="f2"><input id="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="\\d{6}" dir="ltr" style="font-size:28px;letter-spacing:8px;text-align:center;margin-top:16px" required>
-      <div class="err" id="e2"></div><button class="btn">${t('verify')}</button>
+      <div class="err" id="e2"></div><button class="btn">${exists ? t('verify') : t('createAccount')}</button>
       <button type="button" class="btn ghost" id="chg">${mode === 'email' ? t('changeEmail') : t('changeNumber')}</button></form></div>`);
     $('#code').focus();
     $('#chg').onclick = step1;
@@ -772,19 +773,17 @@ route(/^\/me$/, async (app, _m, params) => {
   const firstTime = !u.profileComplete;
   const nat = (u.phone || '').startsWith('+216') ? u.phone.slice(4).replace(/^(\d{2})(\d{3})(\d{3})$/, '$1 $2 $3') : (u.phone || '');
   mount(app, html`<div class="page">
-    <h1>${firstTime ? t('welcomeTitle') : t('profileTitle')}</h1>
-    ${firstTime ? html`<p class="mut">${t('welcomeHint')}</p>` : ''}
+    <h1>${firstTime ? (u.isNew ? t('welcomeTitle') : t('completeTitle')) : t('profileTitle')}</h1>
+    ${firstTime ? html`<p class="mut">${u.isNew ? t('welcomeHint') : t('completeHint')}</p>` : ''}
     <form id="pf" novalidate>
       <div class="row2"><div><label for="fn">${t('firstName')} *</label><input id="fn" autocomplete="given-name" maxlength="40" value="${u.firstName || (firstTime ? (u.displayName || '').split(' ')[0] : '')}" required></div>
         <div><label for="ln">${t('lastName')} *</label><input id="ln" autocomplete="family-name" maxlength="40" value="${u.lastName || ''}" required></div></div>
-      <label for="ad">${t('address')}</label><input id="ad" autocomplete="street-address" maxlength="200" value="${u.address || ''}">
-      <p class="mut hint">${t('addressHint')}</p>
       <label for="gv">${t('yourGov')} *</label><select id="gv" name="governorate" required><option value=""></option>
       ${state.meta.governorates.map((g) => html`<option value="${g.id}" ${raw(u.governorate === g.id ? 'selected' : '')}>${g[state.lang]}</option>`)}</select>
-      <label for="tel">${t('phone')} *</label>
-      <div class="telrow" dir="ltr"><span>🇹🇳 +216</span><input id="tel" type="tel" inputmode="tel" autocomplete="tel-national" maxlength="16" placeholder="XX XXX XXX" value="${nat}" ${raw(u.phoneLocked ? 'readonly' : '')} required></div>
+      <label for="tel">${t('phone')} <span class="mut">(${t('optional')})</span></label>
+      <div dir="ltr"><input id="tel" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="${t('phonePh')}" value="${nat}" ${raw(u.phoneLocked ? 'readonly' : '')}></div>
       <p class="mut hint" id="telh">${u.phoneLocked ? t('phoneLocked') : t('phoneHint')}</p>
-      <div class="err" id="pe"></div><button class="btn">${firstTime ? t('createAccount') : t('save')}</button></form>
+      <div class="err" id="pe"></div><button class="btn">${firstTime && u.isNew ? t('createAccount') : t('save')}</button></form>
     ${firstTime ? '' : html`
     <div class="invite"><b>🎁 ${t('inviteTitle')}</b><p class="mut">${t('inviteHint')}</p><p id="invn" class="mut"></p>
       <div class="row"><button class="btn small wa" id="invwa">WhatsApp</button><button class="btn ghost small" id="invcp">🔗 ${t('copyLink')}</button></div></div>
@@ -806,19 +805,21 @@ ${u.hasPhone ? html`<div class="toggle"><div><b>${t('whatsappSetting')}</b><p cl
     <button class="btn ghost" id="del" style="color:#FF6B6B">${t('deleteAccount')}</button>
     <div class="footer-links"><a href="/legal/cgu">${t('terms')}</a><a href="/legal/privacy">${t('privacy')}</a></div>`}
   </div>`);
-  // Numéro mobile tunisien vérifié pendant la saisie (le serveur vérifie aussi).
+  // Numéro facultatif, vérifié pendant la saisie (le serveur vérifie aussi) : mobile tunisien à 8 chiffres, ou numéro étranger avec indicatif (+33…).
   const telCheck = () => {
-    const d = $('#tel').value.replace(/[\s.\-()]/g, '').replace(/^(\+|00)?216(?=\d{8}$)/, '');
-    const h = $('#telh'); if (u.phoneLocked || !d) { h.className = 'mut hint'; h.textContent = u.phoneLocked ? t('phoneLocked') : t('phoneHint'); return; }
-    const err = !/^\d+$/.test(d) ? 'bad_phone' : d.length !== 8 ? 'phone_length' : /^[37]/.test(d) ? 'phone_landline' : !/^[2459]/.test(d) ? 'phone_prefix' : null;
-    h.className = 'hint ' + (err ? 'ko' : 'ok'); h.textContent = err ? t('err_' + err) : '✓ ' + t('phoneOk');
+    const v = $('#tel').value.replace(/[\s.\-()\/]/g, ''), intl = /^(\+|00)/.test(v);
+    const d = v.replace(/^(\+|00)/, ''), tn = !intl || d.startsWith('216'), n = tn ? d.replace(/^216(?=\d{8}$)/, '') : d;
+    const h = $('#telh'); if (u.phoneLocked || !v) { h.className = 'mut hint'; h.textContent = u.phoneLocked ? t('phoneLocked') : t('phoneHint'); return; }
+    const err = !/^\d+$/.test(d) ? 'bad_phone' : !tn ? (d[0] === '0' || d.length < 8 || d.length > 15 ? 'phone_intl_length' : null)
+      : n.length > 8 && !intl ? 'phone_intl_plus' : n.length !== 8 ? 'phone_length' : /^[37]/.test(n) ? 'phone_landline' : !/^[2459]/.test(n) ? 'phone_prefix' : null;
+    h.className = 'hint ' + (err ? 'ko' : 'ok'); h.textContent = err ? t('err_' + err) : '✓ ' + t(tn ? 'phoneOk' : 'phoneOkIntl');
   };
   $('#tel').oninput = telCheck; telCheck();
   $('#pf').onsubmit = async (e) => {
     e.preventDefault();
-    if (!$('#fn').value.trim() || !$('#ln').value.trim() || !$('#gv').value || !$('#tel').value.trim()) { $('#pe').textContent = t('fillRequired'); return; }
+    if (!$('#fn').value.trim() || !$('#ln').value.trim() || !$('#gv').value) { $('#pe').textContent = t('fillRequired'); return; }
     try {
-      const body = { firstName: $('#fn').value.trim(), lastName: $('#ln').value.trim(), address: $('#ad').value.trim(), governorate: $('#gv').value };
+      const body = { firstName: $('#fn').value.trim(), lastName: $('#ln').value.trim(), governorate: $('#gv').value };
       if (!u.phoneLocked) body.phone = $('#tel').value;
       const r = await api('/me', { method: 'PATCH', body });
       state.user = r.user; toast(t('saved'));
@@ -1235,6 +1236,22 @@ route(/^\/c\/(\d+)$/, async (app, m) => {
 });
 
 // ---------- Administration (réservée aux comptes admin, en français) ----------
+// Carte « Repartir à zéro » : efface la démo, ou tout sauf les comptes admin. Irréversible : il faut taper EFFACER.
+async function resetCard(box) {
+  const r = await api('/admin/reset');
+  mount(box, html`<h2>🧹 Repartir à zéro (avant la mise en production)</h2>
+    <p class="mut">Irréversible. Les réglages, les mots interdits et le cerveau de Rjab sont gardés. Après ça, les annonces de démonstration ne reviennent plus.</p>
+    <label class="radio"><input type="radio" name="rs" value="demo" checked> <span><b>Seulement la démo</b> : ${r.demo.listings} annonce(s) et ${r.demo.users} vendeur(s) fictifs.</span></label>
+    <label class="radio"><input type="radio" name="rs" value="all"> <span><b>Tout</b> : ${r.all.listings} annonce(s), ${r.all.messages} message(s), favoris, alertes, et ${r.all.users} compte(s) non admin.</span></label>
+    <form id="rsf" class="adm-search"><input name="c" autocomplete="off" placeholder="Tape EFFACER pour confirmer"><button class="btn small" style="background:#B8000F">Effacer</button></form><p class="err" id="rse"></p>`);
+  box.querySelector('#rsf').onsubmit = async (e) => {
+    e.preventDefault();
+    const scope = box.querySelector('[name=rs]:checked').value, c = e.target.c.value.trim();
+    if (c !== 'EFFACER') { box.querySelector('#rse').textContent = 'Tape EFFACER en majuscules.'; return; }
+    try { const x = await api('/admin/reset', { method: 'POST', body: { scope, confirm: c } }); toast(`C'est fait : ${x.listings} annonce(s) et ${x.users} compte(s) retirés.`); resetCard(box); }
+    catch (err) { box.querySelector('#rse').textContent = 'Erreur : ' + (err.code || err.message); }
+  };
+}
 const ADM_TABS = [['dash', '📊 Tableau de bord'], ['reports', '🚩 Signalements'], ['listings', '📦 Annonces'], ['photos', '🖼 Photos'], ['users', '👥 Comptes'], ['words', '🤬 Mots interdits'], ['log', '📜 Journal'], ['brain', '🧠 Cerveau de Rjab'], ['rjab', '🎓 École de Rjab']];
 const ADM_ACT = { brain_add: '🧠 Mot ajouté au cerveau', brain_del: '🧠 Mot retiré du cerveau', brain_import: '🧠 Import de mots', brain_reply: '🧠 Réponse de Rjab modifiée', good_add: '✅ Mot autorisé', good_del: 'Mot autorisé retiré', ban: '⛔ Banni', unban: '✅ Débanni / réactivé', suspend: '⏸ Suspendu', verify: '☑️ Vérifié', unverify: 'Vérification retirée', hide: '🙈 Annonce masquée', fix: '↩️ Renvoyée au vendeur pour correction', fixed: '✏️ Corrigée par le vendeur', word_add: '🤬 Mot interdit ajouté', word_del: 'Mot interdit retiré', restore: '👁 Annonce remise en ligne', delete: '🗑 Annonce supprimée', dismiss: '👌 Signalement classé' };
 const ST_LABEL = { fix: 'À corriger', active: 'En ligne', sold: 'Vendue', hidden: 'Masquée', expired: 'Expirée', deleted: 'Supprimée', suspended: 'Suspendue (compte banni)' };
@@ -1411,7 +1428,9 @@ route(/^\/admin$/, async (app) => {
         ${k(s.reports, 'signalements à traiter', '/admin?t=reports')}${k(s.blocked, 'comptes bloqués', '/admin?t=users&f=blocked')}</div>
       <div class="adm-card"><h2>14 derniers jours</h2><div class="adm-chart">${days.map((d) => html`<div class="bar" title="${d.d} : ${d.u} inscrits, ${d.l} annonces">
         <i class="u" style="height:${Math.round(d.u / max * 100)}%"></i><i class="l" style="height:${Math.round(d.l / max * 100)}%"></i><small>${d.d.slice(0, 2)}</small></div>`)}</div>
-        <p class="mut small"><i class="dot u"></i> nouveaux comptes &nbsp; <i class="dot l"></i> nouvelles annonces</p></div></div>`);
+        <p class="mut small"><i class="dot u"></i> nouveaux comptes &nbsp; <i class="dot l"></i> nouvelles annonces</p></div>
+      <div class="adm-card danger" id="reset"><h2>🧹 Repartir à zéro (avant la mise en production)</h2><div class="loader"></div></div></div>`);
+    resetCard($('#reset'));
   } else if (tab === 'users') {
     const qv = sp.get('q') || '', f = sp.get('f') || 'all';
     const { users, more } = await api(`/admin/users?q=${encodeURIComponent(qv)}&f=${f}`);
