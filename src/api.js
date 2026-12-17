@@ -22,7 +22,7 @@ import { guessIntent, logMiss, loadLearned, TEACHABLE, matchFaq, learnFromRephra
 import { smallTalk, hello, flavor } from './rjab-voice.js';
 import { findBadWord, addBadWord, delBadWord, customWords, addGoodWord, delGoodWord, goodWords } from './profanity.js';
 import { waConfigured, startCheck } from './whatsapp.js';
-import { normalizePhone, normalizeTnMobile, normalizeMobile, hashCode, createSession, destroySession, requireUser, requireAdmin } from './auth.js';
+import { normalizePhone, normalizeMobile, hashCode, createSession, destroySession, requireUser, requireAdmin } from './auth.js';
 
 export const api = express.Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 12 * 1024 * 1024, files: 1 } });
@@ -47,6 +47,7 @@ function loginId(b) {
   if (b.email !== undefined) { const e = normalizeEmail(b.email); return e ? { kind: 'email', id: e } : null; }
   const p = normalizePhone(b.phone, b.country); return p ? { kind: 'phone', id: p } : null;
 }
+const userByLogin = (li) => one(`SELECT * FROM users WHERE ${li.kind === 'email' ? 'lower(email)' : 'phone'}=$1`, [li.id]);
 api.post('/auth/request-code', limiter(5, 15), wrap(async (req, res) => {
   if (req.body.email === undefined && !smsOn()) return bad(res, 'sms_disabled');
   const li = loginId(req.body);
@@ -58,7 +59,7 @@ api.post('/auth/request-code', limiter(5, 15), wrap(async (req, res) => {
   if (li.kind === 'email') await sendMail(li.id, `Swikna : ton code ${code}`, `Ahla ! Ton code de connexion Swikna est ${code}.\nIl est valable 10 minutes. Ne le partage avec personne.\n\nSi ce n'est pas toi, ignore simplement ce message.`);
   else await sendSms(li.id, `Swikna : ton code est ${code}. Ne le partage avec personne.`);
   // Un seul formulaire : si l'adresse a déjà un compte, le code sert à se connecter ; sinon, à créer le compte.
-  const exists = !!(await one(`SELECT 1 FROM users WHERE ${li.kind === 'email' ? 'lower(email)' : 'phone'}=$1`, [li.id]));
+  const exists = !!(await userByLogin(li));
   res.json({ ok: true, exists, ...(process.env.DEMO_SHOW_CODE === 'true' ? { demoCode: code } : {}) });
 }));
 
@@ -71,8 +72,7 @@ api.post('/auth/verify', limiter(10, 15), wrap(async (req, res) => {
   const ok = crypto.timingSafeEqual(Buffer.from(otp.code_hash), Buffer.from(hashCode(li.id, code)));
   if (!ok) { await q('UPDATE otp_codes SET attempts=attempts+1 WHERE id=$1', [otp.id]); return bad(res, 'bad_code'); }
   await q('DELETE FROM otp_codes WHERE phone=$1', [li.id]);
-  const col = li.kind === 'email' ? 'lower(email)' : 'phone';
-  let user = await one(`SELECT * FROM users WHERE ${col}=$1`, [li.id]);
+  let user = await userByLogin(li);
   if (!user) {
     const admins = li.kind === 'email' ? (process.env.ADMIN_EMAILS || '').split(',').map(normalizeEmail).filter(Boolean)
       : (process.env.ADMIN_PHONES || '').split(',').map((p) => normalizePhone(p)).filter(Boolean);
@@ -1213,12 +1213,13 @@ api.post('/admin/reset', requireUser, requireAdmin, limiter(5, 3600), wrap(async
   if (req.body.confirm !== 'EFFACER') return bad(res, 'confirm_needed');
   let users, listings;
   if (scope === 'demo') {
-    listings = (await one(`WITH d AS (DELETE FROM listings WHERE user_id IN (SELECT id FROM users WHERE ${DEMO_USERS}) RETURNING 1) SELECT count(*)::int n FROM d`)).n;
-    users = (await one(`WITH d AS (DELETE FROM users WHERE ${DEMO_USERS} RETURNING 1) SELECT count(*)::int n FROM d`)).n;
+    listings = (await q(`DELETE FROM listings WHERE user_id IN (SELECT id FROM users WHERE ${DEMO_USERS})`)).rowCount;
+    users = (await q(`DELETE FROM users WHERE ${DEMO_USERS}`)).rowCount;
   } else {
-    listings = (await one(`WITH d AS (DELETE FROM listings RETURNING 1) SELECT count(*)::int n FROM d`)).n;
-    for (const t of ['messages', 'conversations', 'favorites', 'saved_searches', 'reviews', 'reports', 'follows', 'interest_events', 'user_blocks']) await q(`DELETE FROM ${t}`);
-    users = (await one(`WITH d AS (DELETE FROM users WHERE role<>'admin' AND id<>$1 RETURNING 1) SELECT count(*)::int n FROM d`, [req.user.id])).n;
+    listings = (await q('DELETE FROM listings')).rowCount;
+    // Une seule requête (et une seule transaction) pour vider les tables liées, y compris les lignes des admins.
+    await q(['messages', 'conversations', 'favorites', 'saved_searches', 'reviews', 'reports', 'follows', 'interest_events', 'user_blocks'].map((t) => `DELETE FROM ${t}`).join(';'));
+    users = (await q(`DELETE FROM users WHERE role<>'admin' AND id<>$1`, [req.user.id])).rowCount;
   }
   await q(`INSERT INTO settings(key, value) VALUES ('demo_seed','off') ON CONFLICT (key) DO UPDATE SET value='off'`);
   await alog(req, 'reset', 'site', null, `${scope} : ${listings} annonce(s), ${users} compte(s)`);

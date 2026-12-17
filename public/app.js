@@ -1,4 +1,5 @@
 import { STRINGS } from './i18n.js';
+import { normalizeMobile } from './phone.js';
 
 // ---------- Outils ----------
 const $ = (s, r = document) => r.querySelector(s);
@@ -771,21 +772,22 @@ route(/^\/me$/, async (app, _m, params) => {
   if (!state.user) return needLogin(app, '/me');
   const u = state.user;
   const firstTime = !u.profileComplete;
+  const view = !firstTime ? 'profile' : u.isNew ? 'welcome' : 'complete'; // titre et texte : profileTitle, welcomeTitle/Hint, completeTitle/Hint
   const nat = (u.phone || '').startsWith('+216') ? u.phone.slice(4).replace(/^(\d{2})(\d{3})(\d{3})$/, '$1 $2 $3') : (u.phone || '');
   mount(app, html`<div class="page">
-    <h1>${firstTime ? (u.isNew ? t('welcomeTitle') : t('completeTitle')) : t('profileTitle')}</h1>
-    ${firstTime ? html`<p class="mut">${u.isNew ? t('welcomeHint') : t('completeHint')}</p>` : ''}
+    <h1>${t(view + 'Title')}</h1>
+    ${firstTime ? html`<p class="mut">${t(view + 'Hint')}</p>` : ''}
     <form id="pf" novalidate>
       <div class="row2"><div><label for="fn">${t('firstName')} *</label><input id="fn" autocomplete="given-name" maxlength="40" value="${u.firstName || (firstTime ? (u.displayName || '').split(' ')[0] : '')}" required></div>
         <div><label for="ln">${t('lastName')} *</label><input id="ln" autocomplete="family-name" maxlength="40" value="${u.lastName || ''}" required></div></div>
       <label for="gv">${t('yourGov')} *</label><select id="gv" name="governorate" required><option value=""></option>
       ${state.meta.governorates.map((g) => html`<option value="${g.id}" ${raw(u.governorate === g.id ? 'selected' : '')}>${g[state.lang]}</option>`)}</select>
       <label for="tel">${t('phone')} <span class="mut">(${t('optional')})</span></label>
-      <div dir="ltr"><input id="tel" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="${t('phonePh')}" value="${nat}" ${raw(u.phoneLocked ? 'readonly' : '')}></div>
+      <input id="tel" type="tel" dir="ltr" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="${t('phonePh')}" value="${nat}" ${raw(u.phoneLocked ? 'readonly' : '')}>
       <p class="mut hint" id="telh">${u.phoneLocked ? t('phoneLocked') : t('phoneHint')}</p>
       ${state.meta.waVerify && !u.phoneLocked ? (u.phoneVerified ? html`<p class="hint ok">✅ ${t('waVerified')}</p>`
         : html`<div class="wabox"><p class="mut">${t('waWhy')}</p><button type="button" class="btn small wa" id="wav">${t('waVerify')}</button><p class="mut hint" id="wah"></p></div>`) : ''}
-      <div class="err" id="pe"></div><button class="btn">${firstTime && u.isNew ? t('createAccount') : t('save')}</button></form>
+      <div class="err" id="pe"></div><button class="btn">${view === 'welcome' ? t('createAccount') : t('save')}</button></form>
     ${firstTime ? '' : html`
     <div class="invite"><b>🎁 ${t('inviteTitle')}</b><p class="mut">${t('inviteHint')}</p><p id="invn" class="mut"></p>
       <div class="row"><button class="btn small wa" id="invwa">WhatsApp</button><button class="btn ghost small" id="invcp">🔗 ${t('copyLink')}</button></div></div>
@@ -807,14 +809,12 @@ ${u.hasPhone ? html`<div class="toggle"><div><b>${t('whatsappSetting')}</b><p cl
     <button class="btn ghost" id="del" style="color:#FF6B6B">${t('deleteAccount')}</button>
     <div class="footer-links"><a href="/legal/cgu">${t('terms')}</a><a href="/legal/privacy">${t('privacy')}</a></div>`}
   </div>`);
-  // Numéro facultatif, vérifié pendant la saisie (le serveur vérifie aussi) : mobile tunisien à 8 chiffres, ou numéro étranger avec indicatif (+33…).
+  // Numéro facultatif, vérifié pendant la saisie avec les mêmes règles que le serveur (phone.js).
   const telCheck = () => {
-    const v = $('#tel').value.replace(/[\s.\-()\/]/g, ''), intl = /^(\+|00)/.test(v);
-    const d = v.replace(/^(\+|00)/, ''), tn = !intl || d.startsWith('216'), n = tn ? d.replace(/^216(?=\d{8}$)/, '') : d;
-    const h = $('#telh'); if (u.phoneLocked || !v) { h.className = 'mut hint'; h.textContent = u.phoneLocked ? t('phoneLocked') : t('phoneHint'); return; }
-    const err = !/^\d+$/.test(d) ? 'bad_phone' : !tn ? (d[0] === '0' || d.length < 8 || d.length > 15 ? 'phone_intl_length' : null)
-      : n.length > 8 && !intl ? 'phone_intl_plus' : n.length !== 8 ? 'phone_length' : /^[37]/.test(n) ? 'phone_landline' : !/^[2459]/.test(n) ? 'phone_prefix' : null;
-    h.className = 'hint ' + (err ? 'ko' : 'ok'); h.textContent = err ? t('err_' + err) : '✓ ' + t(tn ? 'phoneOk' : 'phoneOkIntl');
+    const v = $('#tel').value.trim(), h = $('#telh');
+    if (u.phoneLocked || !v) { h.className = 'mut hint'; h.textContent = u.phoneLocked ? t('phoneLocked') : t('phoneHint'); return; }
+    const r = normalizeMobile(v);
+    h.className = 'hint ' + (r.error ? 'ko' : 'ok'); h.textContent = r.error ? t('err_' + r.error) : '✓ ' + t(r.phone.startsWith('+216') ? 'phoneOk' : 'phoneOkIntl');
   };
   $('#tel').oninput = telCheck; telCheck();
   // Vérification par WhatsApp : on ouvre WhatsApp avec le code, puis on attend que Meta nous transmette le message.
@@ -1445,7 +1445,7 @@ route(/^\/admin$/, async (app) => {
       <div class="adm-card"><h2>14 derniers jours</h2><div class="adm-chart">${days.map((d) => html`<div class="bar" title="${d.d} : ${d.u} inscrits, ${d.l} annonces">
         <i class="u" style="height:${Math.round(d.u / max * 100)}%"></i><i class="l" style="height:${Math.round(d.l / max * 100)}%"></i><small>${d.d.slice(0, 2)}</small></div>`)}</div>
         <p class="mut small"><i class="dot u"></i> nouveaux comptes &nbsp; <i class="dot l"></i> nouvelles annonces</p></div>
-      <div class="adm-card danger" id="reset"><h2>🧹 Repartir à zéro (avant la mise en production)</h2><div class="loader"></div></div></div>`);
+      <div class="adm-card danger" id="reset"><div class="loader"></div></div></div>`);
     resetCard($('#reset'));
   } else if (tab === 'users') {
     const qv = sp.get('q') || '', f = sp.get('f') || 'all';

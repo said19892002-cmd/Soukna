@@ -29,10 +29,10 @@ const svg = (title, [a, b], n) => Buffer.from(`<svg xmlns="http://www.w3.org/200
   <text x="540" y="860" font-family="sans-serif" font-size="36" fill="#fff" opacity=".7" text-anchor="middle">Photo de démonstration ${n + 1}</text></svg>`);
 
 await migrate();
-const existing = await one('SELECT count(*)::int n FROM listings');
 // Après « Repartir à zéro » dans l'admin, on ne recrée plus jamais la démo (sauf --force).
 const off = await one(`SELECT 1 FROM settings WHERE key='demo_seed' AND value='off'`);
 if (off && !process.argv.includes('--force')) { console.log('Démo désactivée (site en production), rien à faire.'); process.exit(0); }
+const existing = await one('SELECT count(*)::int n FROM listings');
 if (existing.n > 0 && !process.argv.includes('--force')) { console.log('Des annonces existent déjà, rien à faire.'); process.exit(0); }
 const sellers = [];
 for (const [i, name] of ['Amine', 'Salma', 'Yassine', 'Ines'].entries()) {
