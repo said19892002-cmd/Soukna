@@ -253,3 +253,11 @@ CREATE TABLE IF NOT EXISTS user_blocks (
   user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE, blocked_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (user_id, blocked_id)
 );
+
+-- Vérification du numéro par WhatsApp (gratuit : c'est le membre qui nous écrit, lien wa.me pré-rempli avec un code)
+ALTER TABLE users ADD COLUMN IF NOT EXISTS phone_verified_at TIMESTAMPTZ;
+CREATE TABLE IF NOT EXISTS phone_checks (
+  code       TEXT PRIMARY KEY,
+  user_id    BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);

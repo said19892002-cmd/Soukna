@@ -828,3 +828,5 @@ input:focus, select:focus, textarea:focus { border-color: var(--blue); box-shado
 .adm-card.danger { border: 1.5px solid #FCA5A5; background: #FFF7F7; }
 label.radio { display: flex; gap: 10px; align-items: flex-start; margin: 8px 0; font-weight: 400; cursor: pointer; }
 label.radio input { width: auto; margin-top: 4px; flex: none; }
+.wabox { margin: 6px 0 4px; padding: 10px 12px; border-radius: 14px; background: #F0FDF4; border: 1px solid #BBF7D0; }
+.wabox p { margin: 0 0 8px; font-size: 13.5px; } .wabox .hint { margin: 6px 0 0; }
