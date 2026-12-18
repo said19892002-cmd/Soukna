@@ -691,7 +691,7 @@ async function rjabInner(text, uiLang, user, pref, ctx) {
   if (!ctx.force) {
     const fq = matchFaq(text);
     // Jamais quand la phrase parle d'un objet (« iPhone avec livraison » reste une recherche).
-    const asks = /\?|(?<![\p{L}\d])(comment|kifech|kifeh|kifach|how|est[- ]ce|pourquoi|3lech|3leh|why|wach|famma|fama|c'?est quoi|what|can i|puis[- ]je|je peux|nnajjem|nejjem|n9der|كيفاش|علاش|فما|هل|شنوة|كيف|لماذا|ماذا)(?![\p{L}\d])/iu.test(text);
+    const asks = /\?|(?<![\p{L}\d])(comment|kifech|kifeh|kifach|how|est[- ]ce|pourquoi|3lech|3leh|why|wach|famma|fama|c'?est quoi|what|can i|puis[- ]je|je peux|nnajjem|nejjem|n9der|كيفاش|علاش|فما|هل|شنوة|كيف|لماذا|ماذا|ach|achno?u?a|chnowa|wayn|wa?yn|win|ki w?a9t|wi9tech|wa9tech|quand|when|anhi|ayna|9addech|9ada?sh|should i|do i need|a quelle heure|quelle heure|what time)(?![\p{L}\d])/iu.test(text);
     const pq = fq ? parseQuery(text) : {};
     // « famma echange iphone » reste une recherche (objet précis) ; « vous livrez à Sfax ? » est une question.
     const product = fq && ((!asks && pq.category) || (['exchange', 'delivery'].includes(fq.topic.id) && pq.sub));

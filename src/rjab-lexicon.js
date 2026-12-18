@@ -62,4 +62,20 @@ export const SYN_EXTRA = {
   matela: 'matelas', fotey: 'fauteuil', kostim: 'costume', trikou: 'tricot', serwel: 'pantalon', chlaka: 'sandale', chlakat: 'sandale',
   kelb: 'chien', kleb: 'chien', qattous: 'chat', gattous: 'chat', gtates: 'chat', dejej: 'poule', kanari: 'canari',
   'كلب': 'chien', 'قطوس': 'chat', 'ثلاجة': 'frigo', 'فريجيدار': 'frigo', 'بشكليطة': 'velo', 'دراجة': 'velo', 'تلفون': 'telephone', 'تليفون': 'telephone', 'هاتف': 'telephone',
+  // Lot 16 : vocabulaire bébé, musique, cuisine, voiture, sport, beauté
+  '9alouz': 'poussette', 'bercau': 'lit bebe', 'bercaou': 'lit bebe', 'berceau': 'lit bebe', 'coussette': 'poussette',
+  'ma7fadha': 'couche', 'ma7fadhet': 'couche', 'yapron': 'bavoir', 'zarbia bb': 'tapis bebe', 'korzi bb': 'chaise bebe',
+  'gitara': 'guitare', 'qitara': 'guitare', 'violin': 'violon', 'bateria musique': 'batterie', 'synthi': 'synthetiseur',
+  'tanjra': 'marmite', 'brad': 'theiere', 'mechwi': 'barbecue', 'mi9la': 'poele', 'me3ya': 'passoire', 'me3jina': 'petrin',
+  'batterie karhba': 'batterie', 'bougies karhba': 'bougies', 'pare choc': 'pare-choc', 'phares': 'phare', 'retroviseur': 'retroviseur',
+  'jantta': 'jante', 'pneuwet': 'pneus', 'kartable': 'cartable', 'echarpe': 'echarpe',
+  'maquina qahwa': 'machine a cafe', 'cafetiere italienne': 'cafetiere', 'moulin cafe': 'moulin a cafe',
+  'reflex': 'appareil photo', 'drone dji': 'drone', 'manette ps': 'manette',
+  'coll7a': 'colle', 'sob7a': 'bureau', 'knapes': 'canape', 'knapez': 'canape',
+  'bain': 'baignoire', 'lavabo': 'lavabo', 'robinet': 'robinet', 'wc': 'toilettes',
+  'treteau': 'treteau', 'escabeau': 'escabeau', 'perceuse': 'perceuse', 'meuleuse': 'meuleuse',
+  // arabe
+  'عربة': 'poussette', 'سرير طفل': 'lit bebe', 'كرسي طفل': 'chaise bebe', 'حفاضات': 'couches',
+  'قيتارة': 'guitare', 'كمان': 'violon', 'مكنسة': 'aspirateur', 'براد': 'theiere', 'طنجرة': 'marmite',
+  'بطارية': 'batterie', 'فرامل': 'freins', 'عجلات': 'pneus',
 };
