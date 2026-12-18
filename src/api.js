@@ -1315,7 +1315,7 @@ api.get('/admin/stats', requireUser, requireAdmin, wrap(async (_req, res) => {
   res.json({ stats: s, days });
 }));
 
-const USER_COLS = `u.id, u.display_name, u.email, u.phone, u.governorate, u.role, u.banned, u.verified, u.suspended_until, u.mod_note, u.created_at,
+const USER_COLS = `u.id, u.display_name, u.email, u.phone, u.governorate, u.role, u.banned, u.verified, u.suspended_until, u.mod_note, u.created_at, u.phone_verified_at,
   (SELECT count(*)::int FROM listings l WHERE l.user_id=u.id AND l.status<>'deleted') listings,
   (SELECT count(*)::int FROM reports r JOIN listings l ON l.id=r.listing_id WHERE l.user_id=u.id) reports,
   (SELECT max(created_at) FROM sessions s WHERE s.user_id=u.id) last_login`;
@@ -1367,6 +1367,11 @@ api.post('/admin/users/:id', requireUser, requireAdmin, wrap(async (req, res) =>
     await q('DELETE FROM sessions WHERE user_id=$1', [id]);
   } else if (action === 'verify' || action === 'unverify') {
     await q('UPDATE users SET verified=$2 WHERE id=$1', [id, action === 'verify']);
+  } else if (action === 'wa_reset') {
+    // Retirer la vérification WhatsApp : le ✅ disparaît, le numéro reste, le membre peut tout refaire depuis son profil.
+    // Possible aussi sur un compte admin (utile pour tester le parcours soi-même).
+    await q('UPDATE users SET phone_verified_at=NULL WHERE id=$1', [id]);
+    await q('DELETE FROM phone_checks WHERE user_id=$1', [id]);
   } else return bad(res, 'bad_action');
   await alog(req, action, 'user', id, [action === 'suspend' ? `${Math.min(365, Math.max(1, Number(req.body.days) || 7))} j` : '', reason].filter(Boolean).join(' · '));
   res.json({ ok: true });

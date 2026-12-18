@@ -725,6 +725,24 @@ test('Vérification du numéro par WhatsApp (le membre nous écrit)', async () =
     const me = (await c('/me')).data.user;
     assert.equal(me.phone, '+33781112233'); assert.equal(me.phoneVerified, true);
     // Changer de numéro enlève la vérification
+    // L'admin retire la vérification WhatsApp : le ✅ disparaît, le numéro reste, on peut recommencer
+    const { one: one_ } = await import('../src/db.js');
+    const a = client();
+    const ra = await a('/auth/request-code', { method: 'POST', body: { email: 'admin@test.tn' } });
+    await a('/auth/verify', { method: 'POST', body: { email: 'admin@test.tn', code: ra.data.demoCode } });
+    assert.equal((await c(`/admin/users/${me.id}`, { method: 'POST', body: { action: 'wa_reset' } })).status, 403, 'réservé aux admins');
+    assert.ok((await a('/admin/users/' + me.id)).data.user.phone_verified_at);
+    await c('/me/phone/whatsapp', { method: 'POST' }); // un code en attente, effacé lui aussi
+    assert.equal((await a(`/admin/users/${me.id}`, { method: 'POST', body: { action: 'wa_reset', reason: 'test' } })).status, 200);
+    const me2 = (await c('/me')).data.user;
+    assert.equal(me2.phoneVerified, false); assert.equal(me2.phone, '+33781112233');
+    assert.equal((await one_('SELECT count(*)::int n FROM phone_checks WHERE user_id=$1', [me.id])).n, 0);
+    assert.equal((await a('/admin/users/' + me.id)).data.user.phone_verified_at, null);
+    assert.ok((await a('/admin/log')).data.log.some((g) => g.action === 'wa_reset' && g.target_id === me.id));
+    const st2 = await c('/me/phone/whatsapp', { method: 'POST' });
+    assert.equal((await send(msg('33781112233', 'Code ' + st2.data.code))).status, 200);
+    await new Promise((r) => setTimeout(r, 300));
+    assert.equal((await c('/me')).data.user.phoneVerified, true, 'il peut refaire la vérification');
     const ch = await c('/me', { method: 'PATCH', body: { phone: '+33 7 81 11 22 44' } });
     assert.equal(ch.data.user.phoneVerified, false);
   } finally { for (const k of ['WA_NUMBER', 'WA_VERIFY_TOKEN', 'WA_APP_SECRET']) delete process.env[k]; }
