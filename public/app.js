@@ -1280,7 +1280,7 @@ async function resetCard(box) {
   };
 }
 const ADM_TABS = [['dash', '📊 Tableau de bord'], ['reports', '🚩 Signalements'], ['listings', '📦 Annonces'], ['photos', '🖼 Photos'], ['users', '👥 Comptes'], ['words', '🤬 Mots interdits'], ['log', '📜 Journal'], ['brain', '🧠 Cerveau de Rjab'], ['rjab', '🎓 École de Rjab']];
-const ADM_ACT = { brain_add: '🧠 Mot ajouté au cerveau', brain_del: '🧠 Mot retiré du cerveau', brain_import: '🧠 Import de mots', brain_reply: '🧠 Réponse de Rjab modifiée', good_add: '✅ Mot autorisé', good_del: 'Mot autorisé retiré', ban: '⛔ Banni', unban: '✅ Débanni / réactivé', suspend: '⏸ Suspendu', verify: '☑️ Vérifié', unverify: 'Vérification retirée', hide: '🙈 Annonce masquée', fix: '↩️ Renvoyée au vendeur pour correction', fixed: '✏️ Corrigée par le vendeur', word_add: '🤬 Mot interdit ajouté', word_del: 'Mot interdit retiré', restore: '👁 Annonce remise en ligne', delete: '🗑 Annonce supprimée', dismiss: '👌 Signalement classé' };
+const ADM_ACT = { brain_add: '🧠 Mot ajouté au cerveau', brain_del: '🧠 Mot retiré du cerveau', brain_import: '🧠 Import de mots', brain_reply: '🧠 Réponse de Rjab modifiée', good_add: '✅ Mot autorisé', good_del: 'Mot autorisé retiré', ban: '⛔ Banni', unban: '✅ Débanni / réactivé', suspend: '⏸ Suspendu', verify: '☑️ Vérifié', unverify: 'Vérification retirée', wa_reset: '📵 Vérification WhatsApp retirée', hide: '🙈 Annonce masquée', fix: '↩️ Renvoyée au vendeur pour correction', fixed: '✏️ Corrigée par le vendeur', word_add: '🤬 Mot interdit ajouté', word_del: 'Mot interdit retiré', restore: '👁 Annonce remise en ligne', delete: '🗑 Annonce supprimée', dismiss: '👌 Signalement classé' };
 const ST_LABEL = { fix: 'À corriger', active: 'En ligne', sold: 'Vendue', hidden: 'Masquée', expired: 'Expirée', deleted: 'Supprimée', suspended: 'Suspendue (compte banni)' };
 const dt = (d) => d ? new Date(d).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—';
 const userState = (u) => u.banned ? html`<span class="tag bad">Banni</span>` : u.suspended_until && new Date(u.suspended_until) > new Date() ? html`<span class="tag warn">Suspendu jusqu'au ${dt(u.suspended_until)}</span>` : html`<span class="tag ok">Actif</span>`;
@@ -1414,7 +1414,7 @@ route(/^\/admin\/u\/(\d+)$/, async (app, m) => {
     <div class="adm-card"><div class="adm-u"><span class="avatar">${(u.display_name || '?')[0].toUpperCase()}</span><div>
       <h2>${u.display_name || 'Sans nom'} <span class="mut">#${u.id}</span> ${u.verified ? html`<span class="tag blue">☑️ Vérifié</span>` : ''} ${isAdm ? html`<span class="tag">Admin</span>` : ''}</h2>
       <div>${userState(u)}</div></div></div>
-      <dl class="adm-dl"><dt>E-mail</dt><dd>${u.email || '—'}</dd><dt>Téléphone</dt><dd>${u.phone || '—'}</dd><dt>Gouvernorat</dt><dd>${u.governorate || '—'}</dd>
+      <dl class="adm-dl"><dt>E-mail</dt><dd>${u.email || '—'}</dd><dt>Téléphone</dt><dd>${u.phone || '—'}${u.phone_verified_at ? html` <span class="tag ok">✅ WhatsApp</span>` : ''}</dd>${u.phone_verified_at ? html`<dt>Vérifié par WhatsApp le</dt><dd>${dt(u.phone_verified_at)}</dd>` : ''}<dt>Gouvernorat</dt><dd>${u.governorate || '—'}</dd>
         <dt>Inscrit le</dt><dd>${dt(u.created_at)}</dd><dt>Dernière connexion</dt><dd>${dt(u.last_login)}</dd><dt>Invité par</dt><dd>${u.invited_by_name || '—'}</dd>
         <dt>Annonces</dt><dd>${u.listings}</dd><dt>Signalements reçus</dt><dd>${u.reports}</dd>${u.mod_note ? html`<dt>Dernière raison</dt><dd>${u.mod_note}</dd>` : ''}</dl>
       ${isAdm ? html`<p class="mut">Compte administrateur : on ne peut pas le suspendre ni le bannir.</p>` : html`<div class="adm-actions">
@@ -1423,7 +1423,9 @@ route(/^\/admin\/u\/(\d+)$/, async (app, m) => {
           <select id="days"><option value="1">1 jour</option><option value="3">3 jours</option><option value="7" selected>7 jours</option><option value="30">30 jours</option></select>
           <button class="btn ghost small" data-ua="suspend">⏸ Suspendre</button><button class="btn small danger" data-ua="ban">⛔ Bannir</button>`}
           <button class="btn ghost small" data-ua="${u.verified ? 'unverify' : 'verify'}">${u.verified ? 'Retirer « Vérifié »' : '☑️ Marquer vérifié'}</button></div>
-        <p class="mut small">Bannir = déconnexion immédiate et toutes ses annonces sont cachées (elles reviennent si tu le réactives). Suspendre = il ne peut plus se connecter pendant la durée choisie.</p></div>`}</div>
+        <p class="mut small">Bannir = déconnexion immédiate et toutes ses annonces sont cachées (elles reviennent si tu le réactives). Suspendre = il ne peut plus se connecter pendant la durée choisie.</p></div>`}
+      ${u.phone_verified_at ? html`<div class="adm-actions"><div class="row wrap"><button class="btn ghost small" data-ua="wa_reset">📵 Retirer la vérification WhatsApp</button></div>
+        <p class="mut small">Le ✅ disparaît de son profil, son numéro reste, et il peut refaire « Vérifier avec WhatsApp » depuis le début.</p></div>` : ''}</div>
     <h2>Annonces (${listings.length})</h2>
     ${listings.length ? html`<div class="adm-list">${listings.map((l) => admLRow(l))}</div>` : html`<p class="mut">Aucune annonce.</p>`}
     ${reports.length ? html`<h2>Signalements sur ses annonces</h2><div class="adm-list">${reports.map((r) => html`<div class="adm-row"><b>${r.title}</b><span>« ${r.reason} »</span><span class="mut">${r.status === 'open' ? 'À traiter' : 'Traité'} · ${dt(r.created_at)}</span></div>`)}</div>` : ''}
@@ -1433,6 +1435,7 @@ route(/^\/admin\/u\/(\d+)$/, async (app, m) => {
     const a = b.dataset.ua, reason = $('#reason')?.value.trim() || '';
     if ((a === 'ban' || a === 'suspend') && !reason) return toast('Écris une raison avant');
     if (a === 'ban' && !confirmBox('Bannir ce compte ?')) return;
+    if (a === 'wa_reset' && !confirmBox('Retirer la vérification WhatsApp de ce compte ?')) return;
     admAct('/admin/users/' + u.id, { action: a, reason, days: $('#days')?.value }, ADM_ACT[a]);
   });
   bindLActions(app);
