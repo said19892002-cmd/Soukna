@@ -16,6 +16,17 @@ const html = (strs, ...vals) => raw(strs.reduce((out, s, i) => {
 }, ''));
 const mount = (el, tpl) => { el.innerHTML = tpl.s; };
 
+// Visage de Rjab : un portrait tiré au hasard à chaque visite (jamais deux fois de suite le même).
+const RJAB_FACES = 12;
+const RJAB_IMG = (() => {
+  let last = 0;
+  try { last = Number(localStorage.rjabFace) || 0; } catch {}
+  let n = 1 + Math.floor(Math.random() * RJAB_FACES);
+  if (n === last) n = (n % RJAB_FACES) + 1;
+  try { localStorage.rjabFace = n; } catch {}
+  return `/icons/rjab-${n}.webp`;
+})();
+
 const state = { user: null, meta: null, lang: localStorage.lang || (/^ar/.test(navigator.language) ? 'ar' : /^en/.test(navigator.language) ? 'en' : 'fr'), unread: 0 };
 const t = (k) => STRINGS[state.lang][k] ?? STRINGS.fr[k] ?? k;
 const catName = (id) => state.meta.categories.find((c) => c.id === id)?.[state.lang] || '';
@@ -940,7 +951,7 @@ function specTpl(d) {
   const row = (title, chips) => html`<div class="specrow"><small>${title}</small><div class="chips wrap">${chips}</div></div>`;
   if (d.subcategory === 'cars') {
     const engines = sp.engines.filter((e) => !d.attrs.fuel || e.fuel === d.attrs.fuel);
-    return html`<div class="specbox"><img src="/icons/rjab.webp" alt=""><div><b>${sp.name}</b> <span class="mut">· ${sp.from} – ${sp.to > new Date().getFullYear() ? t('today') : sp.to} · ${optName(fld('body'), sp.body)}</span>
+    return html`<div class="specbox"><img src="${RJAB_IMG}" alt=""><div><b>${sp.name}</b> <span class="mut">· ${sp.from} – ${sp.to > new Date().getFullYear() ? t('today') : sp.to} · ${optName(fld('body'), sp.body)}</span>
       ${sp.fuels.length > 1 ? row(fld('fuel')[state.lang], sp.fuels.map((f) => chip('fuel', f, optName(fld('fuel'), f)))) : ''}
       ${row(t('pickEngine'), engines.map((e) => html`<button type="button" data-engine="${e.label}" data-fuel="${e.fuel}" class="${d.attrs.version === e.label ? 'on' : ''}">${e.label} <small>${optName(fld('fuel'), e.fuel)}</small></button>`))}
       ${sp.gearbox.length > 1 ? row(fld('gearbox')[state.lang], sp.gearbox.map((g) => chip('gearbox', g, optName(fld('gearbox'), g)))) : ''}
@@ -949,7 +960,7 @@ function specTpl(d) {
     </div></div>`;
   }
   if (d.subcategory === 'smartphones') {
-    return html`<div class="specbox"><img src="/icons/rjab.webp" alt=""><div><b>${sp.name}</b> <span class="mut">· ${t('releasedIn')} ${sp.year}</span>
+    return html`<div class="specbox"><img src="${RJAB_IMG}" alt=""><div><b>${sp.name}</b> <span class="mut">· ${t('releasedIn')} ${sp.year}</span>
       ${sp.storage.length ? row(fld('storage')[state.lang], sp.storage.map((v) => chip('storage', v, optName(fld('storage'), v)))) : ''}
       ${sp.ram.length > 1 ? row(fld('ram')[state.lang], sp.ram.map((v) => chip('ram', v, optName(fld('ram'), v)))) : ''}
       ${(() => { const auto = specAuto(d, sp); return auto.length ? html`<div class="row"><span class="mut">${t('specSuggest')} <b>${auto.map(([k, v]) => `${fld(k)[state.lang]} : ${attrValue(fld(k), v)}`).join(' · ')}</b></span><button type="button" class="btn small" id="specapply">${t('apply')}</button></div>` : ''; })()}
@@ -1084,7 +1095,7 @@ route(/^\/sell$/, async (app, _m, params) => {
         if (sub && sub !== d.subcategory) parts.push(subName(g.category, sub));
         for (const [k, v] of newAttrs) { const fl = fields.find((x) => x.id === k); parts.push(attrValue(fl, v)); }
         if (!parts.length) { box.innerHTML = ''; return; }
-        mount(box, html`<div class="guessbox"><img src="/icons/rjab.webp" alt=""><span>${t('rjabGuess')} <b>${parts.join(' · ')}</b></span><button type="button" class="btn small" id="gap">${t('apply')}</button></div>`);
+        mount(box, html`<div class="guessbox"><img src="${RJAB_IMG}" alt=""><span>${t('rjabGuess')} <b>${parts.join(' · ')}</b></span><button type="button" class="btn small" id="gap">${t('apply')}</button></div>`);
         $('#gap').onclick = () => {
           save();
           if (!sameCat) { d.category = g.category; d.subcategory = ''; d.attrs = {}; }
@@ -1161,8 +1172,8 @@ route(/^\/sell$/, async (app, _m, params) => {
     if (!['jobs', 'realestate'].includes(d.category) && !d.condition) tips.push(t('tipCond'));
     const checks = [d.photos.length >= 3, d.price !== '' && d.price != null, d.description.trim().length >= 60, ...fields.filter((f) => f.filter).map((f) => !empty(f.id))];
     const score = Math.round(checks.filter(Boolean).length / checks.length * 100);
-    if (!found.length && !missing.length && !tips.length) { mount(box, html`<div class="rjabcheck ok"><img src="/icons/rjab.webp" alt=""><div><b>${t('rjabAllGood')}</b></div></div>`); return; }
-    mount(box, html`<div class="rjabcheck"><img src="/icons/rjab.webp" alt=""><div><b>${t('rjabCheck')}</b> <span class="mut">· ${t('scoreLabel')} ${score} %</span>
+    if (!found.length && !missing.length && !tips.length) { mount(box, html`<div class="rjabcheck ok"><img src="${RJAB_IMG}" alt=""><div><b>${t('rjabAllGood')}</b></div></div>`); return; }
+    mount(box, html`<div class="rjabcheck"><img src="${RJAB_IMG}" alt=""><div><b>${t('rjabCheck')}</b> <span class="mut">· ${t('scoreLabel')} ${score} %</span>
       <div class="meter"><i style="width:${score}%"></i></div>
       ${found.length ? html`<p>${t('rjabFound')} <b>${found.map(([k, v]) => { const f = fields.find((x) => x.id === k); return `${f[state.lang]} : ${attrValue(f, v)}`; }).join(' · ')}</b>. ${t('rjabAddQ')}</p>
         <div class="row"><button type="button" class="btn small" id="rjy">${t('yesAdd')}</button><button type="button" class="btn ghost small" id="rjn">${t('noThanks')}</button></div>` : ''}
@@ -1571,7 +1582,7 @@ function attachSuggest(input) {
       if (my !== seq || !input.isConnected) return;
       if (!suggestions.length) return close();
       mount(box, html`${suggestions.map((sg, i) => html`<button type="button" data-i="${i}">
-        ${sg.type === 'smart' ? html`<img src="/icons/rjab.webp" alt=""><span><b>${sg.label}</b><small>${smartLabel(sg.filters)}</small></span>`
+        ${sg.type === 'smart' ? html`<img src="${RJAB_IMG}" alt=""><span><b>${sg.label}</b><small>${smartLabel(sg.filters)}</small></span>`
           : sg.type === 'category' ? html`${catIcon(sg.id)}<span>${catName(sg.id)}</span>` : html`${icon('search')}<span>${sg.label}</span>`}</button>`)}`);
       box.hidden = false;
       box.querySelectorAll('button').forEach((b) => b.onclick = () => {
@@ -1648,7 +1659,7 @@ function renderRjabFab(path) {
   if (!fab) {
     fab = document.createElement('div'); fab.id = 'rjabfab';
     fab.innerHTML = html`<div class="rj-tip" hidden><button type="button" class="rj-tip-x" aria-label="${t('close')}">✕</button><span></span></div>
-      <button type="button" class="rj-fab" aria-label="Rjab eSamsar"><img src="/icons/rjab.webp" alt=""></button>`.s;
+      <button type="button" class="rj-fab" aria-label="Rjab eSamsar"><img src="${RJAB_IMG}" alt=""></button>`.s;
     document.body.appendChild(fab);
     fab.querySelector('.rj-fab').onclick = () => { hideTip(); openRjab(fab.dataset.ask || ''); };
     fab.querySelector('.rj-tip span').onclick = () => { hideTip(); openRjab(fab.dataset.ask || ''); };
@@ -1682,7 +1693,7 @@ function rjabWelcome() {
   return list[Math.floor(Math.random() * list.length)].trim();
 }
 function openRjab(prefill = '') {
-  const el = sheet(html`<div class="rjab-head"><img src="/icons/rjab.webp" alt=""><div><b>Rjab eSamsar</b><small>${t('rjabTag')}</small></div><button class="ibtn" data-close aria-label="${t('back')}" style="margin-inline-start:auto;background:none">✕</button></div>
+  const el = sheet(html`<div class="rjab-head"><img src="${RJAB_IMG}" alt=""><div><b>Rjab eSamsar</b><small>${t('rjabTag')}</small></div><button class="ibtn" data-close aria-label="${t('back')}" style="margin-inline-start:auto;background:none">✕</button></div>
     <div class="rjab-chat" id="rchat"><div class="bubble">${rjabWelcome()}</div>
       <div class="chips" style="flex-wrap:wrap">${t('rjabExamples').split('|').map((x) => html`<button type="button" data-ex="${x}">${x}</button>`)}</div></div>
     <form id="rform" class="rjab-form"><input id="rin" autocomplete="off" maxlength="300" placeholder="${t('rjabPh')}" aria-label="${t('rjabPh')}"><button aria-label="${t('send')}">${icon('send', 'flip')}</button></form>`);
