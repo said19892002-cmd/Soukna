@@ -1,6 +1,7 @@
 // La voix de 3am Rjab : poli, bien élevé, chaleureux, un peu blagueur, généreux en conseils,
 // toujours un peu différent, mais phrases courtes et utiles. Il reste dans son rôle (Swikna).
 import { say, variants } from './rjab-replies.js';
+import { pickWisdom } from './rjab-wisdom.js';
 const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ًͯ-ٰٟ]/g, '').replace(/[!?.,;:]+/g, ' ').replace(/\s+/g, ' ').trim();
 
 function hourTunis() {
@@ -22,6 +23,12 @@ export function flavor(lang, convo = null) {
   if (convo && !convo.canFlavor()) return '';
   if (Math.random() > (convo ? 0.5 : 0.35)) return '';
   convo?.markFlavor();
+  // Une fois sur trois, Rjab glisse une « sagesse » utile (sécurité, prix, timing)
+  // au lieu de sa petite phrase habituelle, et retient laquelle pour ne pas se répéter.
+  if (Math.random() < 0.33) {
+    const w = pickWisdom(lang, convo?.m?.lastWisdom || null);
+    if (w) { if (convo?.m) convo.m.lastWisdom = w.id; return ' ' + w.text; }
+  }
   return ' ' + say('flavor', lang, {}, convo);
 }
 
