@@ -261,3 +261,21 @@ CREATE TABLE IF NOT EXISTS phone_checks (
   user_id    BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Signalement d'un message privé par la personne qui l'a reçu. Personne ne lit les conversations :
+-- seul le message signalé est copié ici (texte figé, même si l'auteur l'efface ensuite) pour que l'équipe puisse juger.
+-- Effacé avec le compte de l'auteur ; les signalements traités sont purgés après 90 jours.
+CREATE TABLE IF NOT EXISTS message_reports (
+  id              BIGSERIAL PRIMARY KEY,
+  message_id      BIGINT REFERENCES messages(id) ON DELETE SET NULL,
+  conversation_id BIGINT REFERENCES conversations(id) ON DELETE SET NULL,
+  sender_id       BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  reporter_id     BIGINT REFERENCES users(id) ON DELETE SET NULL,
+  body            TEXT NOT NULL,
+  reason          TEXT,
+  status          TEXT NOT NULL DEFAULT 'open',    -- open | done
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+  done_at         TIMESTAMPTZ
+);
+CREATE UNIQUE INDEX IF NOT EXISTS message_reports_once ON message_reports(message_id, reporter_id);
+CREATE INDEX IF NOT EXISTS message_reports_open ON message_reports(status, created_at DESC);

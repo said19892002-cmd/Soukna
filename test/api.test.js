@@ -444,6 +444,44 @@ test('filtre anti-grossièretés : annonces, messages, noms, liste de l\'admin',
   assert.equal((await s('/listings', { method: 'POST', body: body('Vélo zorglub', 'Bon vélo pour la ville, peu servi.') })).status, 200);
 });
 
+test('messages privés : insultes bloquées avant l\'envoi, signalement d\'un message reçu, onglet admin', async () => {
+  const s = client(), b = client(), x = client(); await login(s, '22000081'); await login(b, '22000082'); await login(x, '22000083');
+  const pid = await photo(s);
+  const l = await s('/listings', { method: 'POST', body: { title: 'Lampe de bureau', description: 'Lampe de bureau LED, très bon état, câble neuf.', price: 40, category: 'home', governorate: 'tunis', photos: [pid] } });
+  const cid = (await b('/conversations', { method: 'POST', body: { listingId: l.data.id } })).data.id;
+  // Écritures déguisées, derja latine / arabe / français : refusées et jamais enregistrées
+  for (const bad of ['ya 9a7ba', 'z e b i', 'يا قحبة', 'espèce de salope', 'k@hba']) {
+    const r = await b(`/conversations/${cid}/messages`, { method: 'POST', body: { body: bad } });
+    assert.equal(r.status, 400, bad); assert.equal(r.data.error, 'bad_words', bad);
+  }
+  assert.equal((await pool.query('SELECT count(*)::int n FROM messages WHERE conversation_id=$1', [cid])).rows[0].n, 0);
+  // Mots normaux qui ressemblent : acceptés
+  const ok = await b(`/conversations/${cid}/messages`, { method: 'POST', body: { body: 'Salam, la lampe marche avec une ampoule Nike ? Je passe à Kosovo street demain' } });
+  assert.equal(ok.status, 200);
+  const rude = await s(`/conversations/${cid}/messages`, { method: 'POST', body: { body: 'Arrête de me déranger, imbécile' } });
+  assert.equal(rude.status, 200);
+  const mid = rude.data.message.id;
+  // On ne signale ni son propre message, ni celui d'une conversation qui n'est pas la sienne
+  assert.equal((await s(`/conversations/${cid}/messages/${mid}/report`, { method: 'POST', body: {} })).status, 404);
+  assert.equal((await x(`/conversations/${cid}/messages/${mid}/report`, { method: 'POST', body: {} })).status, 404);
+  assert.equal((await b(`/conversations/${cid}/messages/${mid}/report`, { method: 'POST', body: { reason: 'insulte' } })).status, 200);
+  assert.equal((await b(`/conversations/${cid}/messages/${mid}/report`, { method: 'POST', body: {} })).status, 200); // 2e appui : pas de doublon
+  // L'auteur efface son message : la copie signalée reste pour l'équipe
+  await s(`/conversations/${cid}/messages/${mid}`, { method: 'DELETE' });
+  const a = client();
+  const rc = await a('/auth/request-code', { method: 'POST', body: { email: 'admin@test.tn' } });
+  await a('/auth/verify', { method: 'POST', body: { email: 'admin@test.tn', code: rc.data.demoCode } });
+  assert.equal((await s('/admin/reports')).status, 403);
+  const rep = await a('/admin/reports');
+  const mine = rep.data.messages.filter((r) => r.conversation_id === cid);
+  assert.equal(mine.length, 1);
+  assert.equal(mine[0].body, 'Arrête de me déranger, imbécile'); assert.equal(mine[0].reason, 'insulte');
+  assert.ok(!rep.data.messages.some((r) => r.body.includes('Salam')), 'les messages non signalés ne sont jamais montrés');
+  assert.equal((await a(`/admin/users/${mine[0].sender_id}`)).data.msgReports.length, 1);
+  assert.equal((await a(`/admin/message-reports/${mine[0].id}`, { method: 'POST', body: {} })).status, 200);
+  assert.ok(!(await a('/admin/reports')).data.messages.some((r) => r.id === mine[0].id));
+});
+
 test('suppression par les membres : message, conversation, annonce', async () => {
   const s = client(), b = client(); await login(s, '22000073'); await login(b, '22000074');
   const pid = await photo(s);
