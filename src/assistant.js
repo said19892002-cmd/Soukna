@@ -159,7 +159,9 @@ export function detectLangInfo(text) {
   }
   // Chiffres-lettres de la derja : 3ala, 7aja, 9addech, l9it, ba7bou7… (mais pas « 3g », « 128go », « golf 7 »).
   const arabizi = /[a-z][2379][a-z]|(?<![a-z\d])[379][a-z]{2,}|(?<![a-z\d])[a-z]{2,}[379](?![a-z\d])/.test(t.replace(/\b(4g|3g|5g|ps[2-5]|mp[34]|\d+(go|gb|tb|mo|km|cv|ch|l))\b/g, ' '));
-  const tn = (t.match(TN_WORDS) || []).length, fr = (t.match(FR_WORDS) || []).length, en = (t.match(EN_WORDS) || []).length;
+  // Lettres allongées (« behii », « barchaaa », « ahlaaa ») : on compte aussi la version raccourcie pour la derja.
+  const short = t.replace(/([a-z])\1+/g, '$1');
+  const tn = Math.max((t.match(TN_WORDS) || []).length, (short.match(TN_WORDS) || []).length), fr = (t.match(FR_WORDS) || []).length, en = (t.match(EN_WORDS) || []).length;
   if (arabizi && fr < 3 && en < 3) return { lang: 'tn', sure: true };
   if (en >= 2 && en > tn && en > fr) return { lang: 'en', sure: true };
   if (en >= 1 && !tn && !fr && EN_STRONG.test(t)) return { lang: 'en', sure: true };

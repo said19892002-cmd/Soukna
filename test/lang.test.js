@@ -1,7 +1,7 @@
 // Examen de langue de 3am Rjab : il répond dans la langue du message, derja par défaut.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { detectLangInfo, chooseLang } from '../src/assistant.js';
+import { detectLangInfo, chooseLang, detectLang } from '../src/assistant.js';
 import { say, REPLIES, LANGS } from '../src/rjab-replies.js';
 
 const CASES = {
@@ -52,4 +52,9 @@ test('Chaque phrase de Rjab existe dans les 5 langues, avec les mêmes {variable
     for (const l of LANGS) assert.ok(say(key, l, {}).length > 0, key + l);
   }
   assert.deepEqual(miss, []);
+});
+
+test('lettres allongées en derja : « Rjab il behii » reste en tounsi', () => {
+  for (const t of ['Rjab il behii', 'behiii', 'ya rjab barchaaa']) assert.equal(detectLang(t, 'fr'), 'tn', t);
+  assert.equal(detectLang('belle voiture', 'fr'), 'fr');
 });

@@ -1894,6 +1894,23 @@ function openRjab(prefill = '') {
   el.querySelectorAll('[data-ex]').forEach((b) => b.onclick = () => ask(b.dataset.ex));
   el.querySelector('#rform').onsubmit = (e) => { e.preventDefault(); ask(input.value); input.style.height = ''; };
   chatbox(input);
+  // Clavier du téléphone : la fenêtre prend la hauteur visible (au-dessus du clavier), le champ reste à l'écran.
+  const panel = input.closest('.sheet');
+  if (panel) {
+    panel.classList.add('rjab-sheet');
+    const vv = window.visualViewport;
+    if (vv) {
+      // iPhone : le fond fixe ne remonte pas avec le clavier, on le cale sur la partie visible de l'écran.
+      const bg = panel.parentElement;
+      const fit = () => {
+        if (!panel.isConnected) { vv.removeEventListener('resize', fit); vv.removeEventListener('scroll', fit); return; }
+        panel.style.setProperty('--vvh', Math.round(vv.height * 0.94) + 'px');
+        bg.style.height = Math.round(vv.height) + 'px'; bg.style.top = Math.round(vv.offsetTop) + 'px'; bg.style.bottom = 'auto';
+        if (document.activeElement === input) chat.scrollTop = chat.scrollHeight;
+      };
+      vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); fit();
+    }
+  }
   if (prefill) ask(prefill); else setTimeout(() => input.focus(), 300);
 }
 
