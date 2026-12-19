@@ -911,6 +911,9 @@ test('Rjab × Groq : derja tunisienne, pas marocaine', async () => {
   assert.equal(G.tounsify('Wakha, kayn bzaf dyal tomobilat daba, bghit wa7da 3afak. Fin ?', 'tn'),
     'Behi, famma barcha mta3 tomobilat tawa, n7eb wa7da 3aychek. Win ?');
   assert.equal(G.tounsify('واخا، كاين بزاف ديال الطوموبيلات دابا', 'ar'), 'باهي، فما برشا متاع الطوموبيلات توا');
+  assert.equal(G.tounsify('Ma na9darech, ama t9der tchouf w y9der yjik. N9dar n3awnek, n9darsh.', 'tn'),
+    'Manajamich, ama tajem tchouf w yajem yjik. Najem n3awnek, manajamich.', 'najem pas n9dar');
+  assert.equal(G.tounsify('ما نقدرش، تقدر', 'ar'), 'ما نجمش، تنجم');
   assert.equal(G.tounsify('C\'est la fin, kayn', 'fr'), 'C\'est la fin, kayn', 'jamais en français');
   assert.equal(G.tounsify('يمكنك أن تقدر السعر', 'msa'), 'يمكنك أن تقدر السعر', 'jamais en arabe littéraire');
   const m = G.groqMessages('salam', 'tn', '');
