@@ -8,7 +8,9 @@ import { CATEGORIES } from './catalog.js';
 
 const URL = () => process.env.GROQ_URL || 'https://api.groq.com/openai/v1/chat/completions';
 // llama-3.1-8b-instant a été retiré par Groq le 16/08/2026 (erreur 404) : son remplaçant officiel est openai/gpt-oss-20b.
-const MODEL = () => process.env.GROQ_MODEL || 'openai/gpt-oss-20b';
+// Modèle principal : gpt-oss-120b (bien meilleur en derja que le 20b). Si Groq le refuse (quota, modèle retiré), on passe au secours.
+const MODEL = () => process.env.GROQ_MODEL || 'openai/gpt-oss-120b';
+const MODEL_BACKUP = () => process.env.GROQ_MODEL_BACKUP || 'openai/gpt-oss-20b';
 let LAST_ERROR = null; // dernière erreur de Groq, montrée dans le panneau admin
 const DAILY_MAX = () => Number(process.env.GROQ_DAILY_MAX) || 2000; // bien en dessous du quota gratuit de Groq
 export const groqKey = () => !!process.env.GROQ_API_KEY;
@@ -154,19 +156,28 @@ const PERSONA = 'TA PERSONNALITÉ : tu es 3am Rjab, un samsar tunisien de confia
   'RESTE DANS TON SUJET : tu es le samsar de Swikna, pas un moteur de recherche. Hors sujet (recette, devoirs, foot, météo, santé, politique, religion…) : une seule demi-phrase drôle, AUCUNE explication sur le sujet, puis tu ramènes vers Swikna. ' +
   'CLIENT DIFFICILE : même si la personne est impolie, sèche ou « 9bi7 », tu restes mitrabi, avec dhmir et une pointe d\'humour, et tu la gagnes par la gentillesse. ' +
   'Ne lui fais JAMAIS sentir qu\'elle est impolie : aucun reproche, aucune leçon (jamais « ahdar b torbiya », « ma tahkich hakka »). Désamorce avec chaleur et un emoji, puis ramène-la vers l\'aide sur Swikna. ';
+const STRICT = {
+  fr: 'LANGUE : la personne écrit en FRANÇAIS. Réponds UNIQUEMENT en français correct et naturel, sans aucun mot de derja ni chiffre arabizi (pas de 3, 7, 9 dans les mots), sauf éventuellement « ya sahbi ». ',
+  en: 'LANGUAGE: the person writes in ENGLISH. Answer ONLY in plain natural English, no derja words, no arabizi digits. ',
+  msa: 'اللغة : أجب بالعربية الفصحى فقط، بدون دارجة ولا حروف لاتينية. ',
+};
+// Une réponse en arabizi (mots avec 3, 7, 9…) alors qu'on attendait du français ou de l'anglais : on la jette, Rjab garde sa propre réponse.
+export const looksArabizi = (s) => (String(s || '').match(/(?<![\p{L}\d])(?=[\p{L}\d]*\p{L})(?=[\p{L}\d]*[35789])[\p{L}\d]{2,}(?![\p{L}\d])/gu) || []).length >= 2;
 export function systemPrompt(lang, ctx) {
   return `Tu es 3am Rjab eSamsar, l\'assistant chaleureux du site d\'annonces Swikna en Tunisie. Ton travail : aider sur les annonces, les achats/ventes, les prix et les catégories du site. ` +
-    PERSONA + `Réponds en ${LANG_TXT[lang] || LANG_TXT.fr}. Réponse courte et utile, max 2 phrases. ` +
+    PERSONA + `Réponds en ${LANG_TXT[lang] || LANG_TXT.fr}. Réponse courte et utile, max 2 phrases. ` + (STRICT[lang] || '') +
+    'SUIS LA CONVERSATION : si la personne réagit à ta réponse précédente (« quoi ? », « 3lech ? », « tu parles de quoi ? »), c\'est que tu as été flou : excuse-toi en une demi-phrase et redis plus simplement ce que tu voulais dire. Jamais de mots inventés. ' +
     (lang === 'tn' || lang === 'ar' ? TN_RULES : '') +
     `N'invente pas d'annonce, de prix précis, de numéro de téléphone ni de lien. Ne donne jamais d'adresse e-mail ou de site externe.\n${ctx}`;
 }
 // Vie privée : ni e-mail ni numéro de téléphone d'un membre ne partent chez Groq.
 export const privacy = (s) => String(s || '').replace(/\S+@\S+\.\S+/g, '[e-mail]').replace(/\+?\d[\d\s.-]{6,}\d/g, '[numéro]');
 // Messages envoyés à Groq : consigne, exemples de vraie derja tunisienne, puis la question.
-export function groqMessages(text, lang, ctx, avoid = []) {
+export function groqMessages(text, lang, ctx, avoid = [], history = []) {
   const ex = (TN_EXAMPLES[lang] || []).flatMap(([u, a]) => [{ role: 'user', content: u }, { role: 'assistant', content: a }]);
   const no = avoid.length ? `\nFormules de refus déjà utilisées récemment, NE LES RÉPÈTE PAS (ni mot pour mot, ni presque) : ${avoid.map((r) => `« ${r} »`).join(' ; ')}` : '';
-  return [{ role: 'system', content: systemPrompt(lang, ctx) + no }, ...ex, { role: 'user', content: privacy(text).slice(0, 300) }];
+  const past = (history || []).slice(-2).flatMap(([u, a]) => [{ role: 'user', content: privacy(u).slice(0, 150) }, { role: 'assistant', content: String(a).slice(0, 220) }]);
+  return [{ role: 'system', content: systemPrompt(lang, ctx) + no }, ...ex, ...past, { role: 'user', content: privacy(text).slice(0, 300) }];
 }
 
 // Mots marocains -> équivalent tunisien. Appliqué seulement aux réponses en derja (tn = lettres latines, ar = lettres arabes),
@@ -229,7 +240,7 @@ function noteRefusal(lang, reply) {
 }
 export const recentRefusals = (lang) => [...(LAST_REFUSALS[lang] || [])];
 
-async function callGroq(text, lang) {
+async function callGroq(text, lang, history = [], model = MODEL()) {
   if (!budgetOk()) return null;
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), Number(process.env.GROQ_TIMEOUT_MS) || 6000);
@@ -237,29 +248,36 @@ async function callGroq(text, lang) {
     const res = await fetch(URL(), {
       method: 'POST', signal: ctrl.signal,
       headers: { Authorization: `Bearer ${process.env.GROQ_API_KEY}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: MODEL(), temperature: 0.8,
+      body: JSON.stringify({ model, temperature: 0.7,
         // Les modèles gpt-oss « réfléchissent » avant de répondre : réflexion courte, cachée, et assez de place pour la réponse.
-        ...(/gpt-oss/.test(MODEL()) ? { reasoning_effort: 'low', include_reasoning: false, max_completion_tokens: 700 } : { max_tokens: 160 }),
-        messages: groqMessages(text, lang, await siteContext(), recentRefusals(lang)) }),
+        ...(/gpt-oss/.test(model) ? { reasoning_effort: 'low', include_reasoning: false, max_completion_tokens: 700 } : { max_tokens: 160 }),
+        messages: groqMessages(text, lang, await siteContext(), recentRefusals(lang), history) }),
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
       LAST_ERROR = { status: res.status, message: String(err?.error?.message || '').slice(0, 200), at: new Date().toISOString() };
-      console.error('groq', res.status, LAST_ERROR.message); await countUsage(0); return null;
+      console.error('groq', model, res.status, LAST_ERROR.message); await countUsage(0);
+      // Modèle refusé ou quota du modèle dépassé : un essai avec le modèle de secours.
+      if ([400, 403, 404, 429].includes(res.status) && model !== MODEL_BACKUP()) return callGroq(text, lang, history, MODEL_BACKUP());
+      return null;
     }
     const data = await res.json();
     LAST_ERROR = null;
     await countUsage(Number(data?.usage?.total_tokens) || 0);
-    return tidy(tounsify(data?.choices?.[0]?.message?.content, lang));
+    const out = tidy(tounsify(data?.choices?.[0]?.message?.content, lang));
+    if (out && ['fr', 'en', 'msa'].includes(lang) && looksArabizi(out)) { console.error('groq', 'langue', lang); return null; }
+    return out;
   } catch (e) { console.error('groq', e.name === 'AbortError' ? 'timeout' : e.message); return null; }
   finally { clearTimeout(timer); }
 }
 
 // Réponse « de secours » : d'abord la mémoire, puis Groq (si la clé est posée). null = Rjab garde sa réponse habituelle.
-export async function aiFallback(text, lang) {
+export async function aiFallback(text, lang, history = []) {
   const t = String(text || '').trim();
   if (t.length < 3 || findBadWord(t)) return null;
-  const known = recall(t, lang);
+  // Une petite relance (« Lkhas ? », « 3lech ? ») dépend de ce qui vient d'être dit : jamais de mémoire pour elle.
+  const followUp = history.length > 0 && t.split(/\s+/).length <= 3;
+  const known = followUp ? null : recall(t, lang);
   // Un refus déjà retenu : si Groq est là, on lui demande une nouvelle formule plutôt que de répéter la même.
   const fresh = known && isRefusal(known.reply) && groqOn() && budgetOk();
   if (known && !fresh) {
@@ -267,10 +285,10 @@ export async function aiFallback(text, lang) {
     return { reply: known.reply, source: 'memory' };
   }
   if (!groqOn()) return null;
-  const reply = await callGroq(t, lang);
+  const reply = await callGroq(t, lang, history);
   if (!reply) return known ? { reply: known.reply, source: 'memory' } : null;
   if (isRefusal(reply)) noteRefusal(lang, reply);
-  if (!fresh) await remember(t, lang, reply, 'groq');
+  if (!fresh && !followUp) await remember(t, lang, reply, 'groq');
   return { reply, source: 'groq' };
 }
 

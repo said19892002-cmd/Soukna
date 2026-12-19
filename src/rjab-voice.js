@@ -59,6 +59,12 @@ export function smallTalk(text, lang, name = '', convo = null) {
   const short = s.trim().split(' ').length <= 7;
   const nc = nameCall(text, lang, convo);
   if (nc) return nc;
+  // « Tu te souviens de quoi ? » : il dit honnêtement ce qu'il retient (le sujet en cours, 30 minutes), rien d'autre.
+  if (/ (tu te souviens|tu te rappelles?|tu te souviens de quoi|tu retiens quoi|you remember|do you remember|tetfakker|tetfakar|tfakart?ni|techfa|tchfa|t9ayed|تتفكر|تتذكر|شنوة تتفكر) /.test(s))
+    return m?.tw ? say('talk.memory', lang, { what: m.tw }, convo) : say('talk.memoryNone', lang, {}, convo);
+  // « Tu parles de quoi ? », « quoi ?! », « chnowa t9oul ? » juste après une réponse de Rjab : il s'excuse et redit simplement.
+  if (m?.n > 0 && / (tu parles? de quoi( la)?|de quoi tu parles?|c ?est quoi (ca|ça)|quoi|hein|comment ca|what|what do you mean|chnowa t9oul|chnoua t9oul|chtet9oul|ch t9oul|ach t9oul|chnowa|chnoua|chnia|chniya|ma fhemtekch|mafhemtekch|ma fhemtech|ma fhemt chay|شنوة تقول|شنوة|ما فهمتكش|ماذا تقصد) $/.test(s.replace(/ la /, ' ')))
+    return say('talk.huh', lang, {}, convo);
   if (/ (a?s+a?l[ae]+m[ouw]*|slm) .*(3alaykom|alaykom|3likom|alikom|aleykoum|3alikom|alaikum|(?:3|a)?l[aeiy]*k[ou]+m)|السلام عليكم|سلام عليكم/.test(s)) return L('talk.salam');
   if (!short) return null;
   if (/^ (ok|okay|okey|oki|behi|bahi|behy|d accord|daccord|daccor|dac|mrigel|mriguel|c bon|cbon|c est bon|tamam|ewa|eyy|ey|oui|iyeh|ih|yes|ah ok|ok merci|parfait|nickel|top|zouz|5ater|بهي|باهي|مريقل|اي|حسنا|نعم|طيب) ((ya )?(rjab|3am rjab|khouya|sa7bi|barcha|merci|yaychek))? ?$/.test(s) || /^ (ok|d acord|behi|mrigel|c bon|oui) $/.test(s.replace(/(.)\1+/g, '$1'))) return L('talk.ok');

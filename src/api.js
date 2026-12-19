@@ -598,7 +598,7 @@ export async function rjabAnswer(text, uiLang, user, pref, extra = {}) {
   // Rjab hybride : ses règles n'ont pas suffi → sa mémoire des réponses Groq, puis Groq lui-même (si la clé est posée).
   let ai = null;
   if (missed && !extra.noLog && !r.setLang) {
-    ai = await aiFallback(text, ctx.lang);
+    ai = await aiFallback(text, ctx.lang, convo.m.last);
     if (ai) { r.reply = ai.reply; r.links = []; r.listings = []; }
   }
   if (missed && !extra.noLog && process.env.NODE_ENV !== 'test') logMiss(text, ctx.lang);

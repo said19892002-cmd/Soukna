@@ -904,10 +904,10 @@ test('Panneau Rjab × Groq : interrupteur, tokens, session d\'apprentissage', as
 
 test('Groq refuse (modèle retiré) : erreur visible, session arrêtée après 3 échecs, réglages gpt-oss', async () => {
   const { createServer } = await import('node:http');
-  let calls = 0, body = null;
+  let calls = 0, body = null; const models = [];
   const fake = createServer((req, res) => {
     let b = ''; req.on('data', (d) => (b += d)); req.on('end', () => {
-      calls++; body = JSON.parse(b); res.statusCode = 404; res.setHeader('Content-Type', 'application/json');
+      calls++; body = JSON.parse(b); models.push(body.model); res.statusCode = 404; res.setHeader('Content-Type', 'application/json');
       res.end(JSON.stringify({ error: { message: 'The model does not exist' } }));
     });
   }).listen(4013);
@@ -922,7 +922,8 @@ test('Groq refuse (modèle retiré) : erreur visible, session arrêtée après 3
     await a('/admin/groq/learn-batch', { method: 'POST' });
     for (let i = 0; i < 50 && (await a('/admin/groq/stats')).data.job.running; i++) await new Promise((x) => setTimeout(x, 50));
     const s = (await a('/admin/groq/stats')).data;
-    assert.equal(calls, 3, 'arrêt après 3 refus'); assert.equal(s.job.stopped, 'groq_error'); assert.equal(s.job.learned, 0);
+    assert.equal(calls, 6, 'arrêt après 3 refus (modèle principal puis secours à chaque fois)');
+    assert.deepEqual(models.slice(0, 2), ['openai/gpt-oss-120b', 'openai/gpt-oss-20b'], 'secours si le modèle principal est refusé'); assert.equal(s.job.stopped, 'groq_error'); assert.equal(s.job.learned, 0);
     assert.equal(s.lastError.status, 404); assert.match(s.lastError.message, /model/);
     assert.equal(body.model, 'openai/gpt-oss-20b'); assert.equal(body.reasoning_effort, 'low'); assert.equal(body.include_reasoning, false);
   } finally {
@@ -990,4 +991,27 @@ test('👍 / 👎 sous les réponses de Rjab : anonyme, stats admin, candidates,
   await a(`/admin/rjab/votes/${s.downs[0].id}/seen`, { method: 'POST' });
   s = (await a('/admin/rjab/votes')).data;
   assert.equal(s.downs.length, 4); assert.equal(s.candidates.length, 0);
+});
+
+test('Rjab × Groq suit la conversation, répond dans la bonne langue, et Rjab dit ce dont il se souvient', async () => {
+  const G = await import('../src/rjab-groq.js');
+  // Les 2 derniers échanges partent chez Groq, avant la question.
+  const m = G.groqMessages('Lkhas ?', 'tn', '', [], [['Winhom emoji ?', 'Tnajem t7ot emoji fi i3lanek 😄']]);
+  assert.deepEqual(m.slice(-3).map((x) => x.role), ['user', 'assistant', 'user']);
+  assert.equal(m.at(-3).content, 'Winhom emoji ?'); assert.equal(m.at(-1).content, 'Lkhas ?');
+  assert.match(G.groqMessages('Tu te souviens ?', 'fr', '')[0].content, /UNIQUEMENT en français/);
+  assert.match(G.groqMessages('x', 'tn', '')[0].content, /SUIS LA CONVERSATION/);
+  // Arabizi dans une réponse attendue en français = jetée.
+  assert.equal(G.looksArabizi('Ya sahbi, 3andna barcha 3ibara m3a Swikna: t9der tban'), true);
+  assert.equal(G.looksArabizi('Bien sûr ya sahbi, je cherche une Golf 7 de 2019 pour toi.'), false);
+  // Mémoire de conversation renvoyée par le navigateur.
+  const c = client();
+  let r = await c('/assistant', { method: 'POST', body: { text: 'n7eb karhba fi sfax', lang: 'fr' } });
+  const last = JSON.parse(r.data.memo).last;
+  assert.equal(last.length, 1); assert.equal(last[0][0], 'n7eb karhba fi sfax');
+  r = await c('/assistant', { method: 'POST', body: { text: 'Tu te souviens de quoi ?', lang: 'fr', memo: r.data.memo } });
+  assert.equal(r.data.intent, 'talk'); assert.match(r.data.reply, /Voitures|karhba/i); assert.match(r.data.reply, /30 minutes/);
+  r = await c('/assistant', { method: 'POST', body: { text: 'Tu parle de quoi la ?', lang: 'fr', memo: r.data.memo } });
+  assert.equal(r.data.intent, 'talk'); assert.match(r.data.reply, /clair|mal exprimé/);
+  assert.equal(JSON.parse(r.data.memo).last.length, 2, '2 échanges au plus');
 });
