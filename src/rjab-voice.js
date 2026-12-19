@@ -38,7 +38,7 @@ export function smallTalk(text, lang, name = '', convo = null) {
   const L = (key) => say(key, lang, { name }, convo);
   const m = convo?.m;
   const short = s.trim().split(' ').length <= 7;
-  if (/ (salam|salem|salamou|salemou|assalamu|asalamu|assalam|slm) .*(3alaykom|alaykom|3likom|alikom|aleykoum|3alikom|alaikum)|السلام عليكم|سلام عليكم/.test(s)) return L('talk.salam');
+  if (/ (a?s+a?l[ae]+m[ouw]*|slm) .*(3alaykom|alaykom|3likom|alikom|aleykoum|3alikom|alaikum|(?:3|a)?l[aeiy]*k[ou]+m)|السلام عليكم|سلام عليكم/.test(s)) return L('talk.salam');
   if (!short) return null;
   if (/^ (ok|okay|okey|oki|behi|bahi|behy|d accord|daccord|daccor|dac|mrigel|mriguel|c bon|cbon|c est bon|tamam|ewa|eyy|ey|oui|iyeh|ih|yes|ah ok|ok merci|parfait|nickel|top|zouz|5ater|بهي|باهي|مريقل|اي|حسنا|نعم|طيب) ((ya )?(rjab|3am rjab|khouya|sa7bi|barcha|merci|yaychek))? ?$/.test(s) || /^ (ok|d acord|behi|mrigel|c bon|oui) $/.test(s.replace(/(.)\1+/g, '$1'))) return L('talk.ok');
   if (/ (labes|labess|cv|ca va|chnahwalek|chnahwelek|chniya a7welek|chnia ahwalek|a7welek|a7walek|ahwalek|ahwelek|7alek|halek|kifech 7alek|kif 7alek|labes 3lik|labess 3lik|kifek|cava|how are you|كيفك|لاباس|شنحوالك|كيف حالك|كيف الحال|كيف حالكم|اخبارك|أخبارك|شنية احوالك) /.test(s)) { if (m && m.how++ >= 1) return L('talk.how2'); return L('talk.how'); }
