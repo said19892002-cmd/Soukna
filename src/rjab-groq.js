@@ -7,7 +7,9 @@ import { findBadWord } from './profanity.js';
 import { CATEGORIES } from './catalog.js';
 
 const URL = () => process.env.GROQ_URL || 'https://api.groq.com/openai/v1/chat/completions';
-const MODEL = () => process.env.GROQ_MODEL || 'llama-3.1-8b-instant';
+// llama-3.1-8b-instant a été retiré par Groq le 16/08/2026 (erreur 404) : son remplaçant officiel est openai/gpt-oss-20b.
+const MODEL = () => process.env.GROQ_MODEL || 'openai/gpt-oss-20b';
+let LAST_ERROR = null; // dernière erreur de Groq, montrée dans le panneau admin
 const DAILY_MAX = () => Number(process.env.GROQ_DAILY_MAX) || 2000; // bien en dessous du quota gratuit de Groq
 export const groqKey = () => !!process.env.GROQ_API_KEY;
 // Interrupteur de l'admin (table settings, clé groq_enabled '1'/'0') : OFF = Rjab répond seul, avec ses règles et sa mémoire.
@@ -108,11 +110,18 @@ async function callGroq(text, lang) {
     const res = await fetch(URL(), {
       method: 'POST', signal: ctrl.signal,
       headers: { Authorization: `Bearer ${process.env.GROQ_API_KEY}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: MODEL(), temperature: 0.4, max_tokens: 160,
+      body: JSON.stringify({ model: MODEL(), temperature: 0.4,
+        // Les modèles gpt-oss « réfléchissent » avant de répondre : réflexion courte, cachée, et assez de place pour la réponse.
+        ...(/gpt-oss/.test(MODEL()) ? { reasoning_effort: 'low', include_reasoning: false, max_completion_tokens: 700 } : { max_tokens: 160 }),
         messages: [{ role: 'system', content: systemPrompt(lang, await siteContext()) }, { role: 'user', content: String(text).slice(0, 300) }] }),
     });
-    if (!res.ok) { console.error('groq', res.status); await countUsage(0); return null; }
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      LAST_ERROR = { status: res.status, message: String(err?.error?.message || '').slice(0, 200), at: new Date().toISOString() };
+      console.error('groq', res.status, LAST_ERROR.message); await countUsage(0); return null;
+    }
     const data = await res.json();
+    LAST_ERROR = null;
     await countUsage(Number(data?.usage?.total_tokens) || 0);
     return tidy(data?.choices?.[0]?.message?.content);
   } catch (e) { console.error('groq', e.name === 'AbortError' ? 'timeout' : e.message); return null; }
@@ -162,12 +171,16 @@ export async function startBatch() {
   if (JOB.running) return { error: 'running' };
   if (!groqKey()) return { error: 'no_key' };
   const list = await pendingMisses();
-  Object.assign(JOB, { running: true, total: list.length, done: 0, learned: 0, failed: 0, started: new Date().toISOString(), finished: null });
+  Object.assign(JOB, { stopped: null, running: true, total: list.length, done: 0, learned: 0, failed: 0, started: new Date().toISOString(), finished: null });
   const pause = Number(process.env.GROQ_BATCH_PAUSE_MS ?? 2500);
   (async () => {
+    let fails = 0;
     for (const m of list) {
-      if (!budgetOk()) { JOB.failed += list.length - JOB.done; break; }
+      if (!budgetOk()) { JOB.failed += list.length - JOB.done; JOB.stopped = 'budget'; break; }
+      // Groq refuse (clé, modèle, quota) 3 fois de suite : on arrête au lieu de gaspiller les 50 phrases.
+      if (fails >= 3 && LAST_ERROR) { JOB.failed += list.length - JOB.done; JOB.stopped = 'groq_error'; break; }
       const reply = await callGroq(m.text, m.lang);
+      fails = reply ? 0 : fails + 1;
       if (reply && await remember(m.text, m.lang, reply, 'groq_batch')) {
         JOB.learned++;
         await q(`UPDATE rjab_misses SET handled=true WHERE lower(text)=$1`, [m.text]).catch(() => {});
@@ -182,5 +195,5 @@ export async function startBatch() {
 export const aiStatus = () => {
   rollDay();
   return { on: groqOn(), hasKey: groqKey(), enabled: ENABLED, model: MODEL(), usedToday: USAGE.dayCalls, tokensToday: USAGE.dayTokens,
-    dailyMax: DAILY_MAX(), tokens: USAGE.tokens, calls: USAGE.calls, remembered: MEMORY.length };
+    dailyMax: DAILY_MAX(), tokens: USAGE.tokens, calls: USAGE.calls, remembered: MEMORY.length, lastError: LAST_ERROR };
 };

@@ -1412,6 +1412,7 @@ async function groqPage(app) {
           <span class="groq-badge ${s.on ? 'on' : 'off'}">${s.on ? '● ACTIVÉ' : s.hasKey ? '● COUPÉ' : '● PAS DE CLÉ'}</span></div>
           ${s.hasKey ? html`<button class="btn ${s.enabled ? 'ghost' : ''}" id="gtg">${s.enabled ? '⏸ Couper Groq' : '⚡ Activer Groq'}</button>` : ''}</div>
         <p class="mut">${!s.hasKey ? 'La clé GROQ_API_KEY n\'est pas posée dans Render : Rjab répond seul.' : s.enabled ? `Quand Rjab ne comprend pas, il demande à Groq (${s.model}) puis retient la réponse.` : 'Rjab se débrouille seul : ses règles et tout ce qu\'il a déjà appris. Aucun appel à Groq.'}</p>
+        ${s.lastError ? html`<p class="groq-err">⚠️ Groq a refusé le dernier appel (erreur ${s.lastError.status}${s.lastError.message ? ` : ${s.lastError.message}` : ''}).</p>` : ''}
       </div>
       <div class="adm-kpis">
         <div class="adm-kpi"><b>${n(s.tokens)}</b><span>tokens consommés depuis le début</span></div>
@@ -1426,7 +1427,7 @@ async function groqPage(app) {
         <b>🎓 Session d'apprentissage</b>
         <p class="mut">Rjab envoie à Groq les phrases qu'il n'a pas comprises (${n(s.pending)} en attente, ${s.batchMax} au plus par session) et retient chaque réponse : la prochaine fois, il répondra seul. Compte environ 2 à 3 minutes.</p>
         ${j.running ? html`<div class="groq-bar big"><i style="width:${raw(jp + '%')}"></i></div><p>⏳ ${j.done}/${j.total} phrases… ${j.learned} apprises</p>`
-          : html`${j.finished ? html`<p class="groq-done">✅ Dernière session : <b>${j.learned} phrase(s) apprise(s)</b>${j.failed ? ` · ${j.failed} sans réponse utilisable` : ''}</p>` : ''}
+          : html`${j.finished ? html`<p class="groq-done">✅ Dernière session : <b>${j.learned} phrase(s) apprise(s)</b>${j.failed ? ` · ${j.failed} sans réponse utilisable` : ''}${j.stopped === 'groq_error' ? ' · arrêtée car Groq refuse les appels' : j.stopped === 'budget' ? ' · arrêtée : plafond du jour atteint' : ''}</p>` : ''}
             <button class="btn" id="gbt" ${raw(!s.hasKey || !s.pending ? 'disabled' : '')}>🍽 Lancer une session d'apprentissage</button>
             ${!s.pending ? html`<p class="mut">Aucune phrase en attente 👌</p>` : ''}`}
         <p class="mut">Les réponses apprises se relisent et se retirent dans l'<a href="/admin?t=rjab">École de Rjab</a>.</p>

@@ -871,3 +871,4 @@ label.radio input { width: auto; margin-top: 4px; flex: none; }
 .groq-bar.big { height: 14px; margin: 10px 0 6px; }
 .groq-bar i { display: block; height: 100%; background: var(--blue, #1D4ED8); border-radius: inherit; transition: width .4s; }
 .groq-done { color: #166534; }
+.groq-err { color: #B91C1C; font-weight: 600; }
