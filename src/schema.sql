@@ -300,3 +300,7 @@ CREATE TABLE IF NOT EXISTS rjab_votes (
 CREATE INDEX IF NOT EXISTS rjab_votes_idx ON rjab_votes(created_at DESC);
 ALTER TABLE rjab_ai_answers ADD COLUMN IF NOT EXISTS up INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE rjab_ai_answers ADD COLUMN IF NOT EXISTS down INTEGER NOT NULL DEFAULT 0;
+-- Correction de l'admin sur une réponse (source 'admin') : sa note (« mot marocain », « hors sujet »…).
+ALTER TABLE rjab_ai_answers ADD COLUMN IF NOT EXISTS note TEXT;
+-- Mots corrigés par l'admin : « mauvais mot » → « bon mot », appliqué tout de suite à toutes les réponses de Rjab.
+CREATE TABLE IF NOT EXISTS rjab_fixes (bad TEXT PRIMARY KEY, good TEXT NOT NULL DEFAULT '', note TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT now());

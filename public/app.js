@@ -1608,6 +1608,7 @@ route(/^\/admin$/, async (app) => {
   const IL = { sell: 'Vendre / publier', price: 'Prix (combien ça vaut)', alertCreate: 'Créer une alerte', favorites: 'Mes favoris', alerts: 'Mes alertes', messages: 'Mes messages', mine: 'Mes annonces', reco: 'Propositions', help: 'Aide', title: 'Aide au titre' };
   const school = async () => {
     const [{ misses, learned, intents }, ai, vt] = await Promise.all([api('/admin/rjab'), api('/admin/rjab/ai').catch(() => ({ status: {}, answers: [] })), api('/admin/rjab/votes').catch(() => ({ week: {}, bySource: [], downs: [], candidates: [] }))]);
+    const fx = await api('/admin/rjab/fixes').catch(() => ({ fixes: [] }));
     const SRC = { rules: 'règles de Rjab', memory: 'mémoire Groq', groq: 'Groq en direct' };
     const sel = (id) => html`<select data-int="${id}"><option value="">Il voulait…</option>${intents.map((i) => html`<option value="${i}">${IL[i] || i}</option>`)}</select>`;
     mount(box, html`<h1>🎓 École de 3am Rjab</h1>
@@ -1623,12 +1624,32 @@ route(/^\/admin$/, async (app) => {
       ${vt.candidates.length ? html`<h3>⭐ Candidates à garder (${vt.candidates.length})</h3><p class="mut">Réponses Groq avec au moins 3 👍 et aucun 👎. « Garder » = Rjab la garde pour de bon.</p>
         ${vt.candidates.map((a) => html`<div class="seller" style="display:block"><b>« ${a.text} »</b> <span class="mut">${a.lang} · ${a.up} 👍</span><p>${a.reply}</p><button class="btn small" data-keep="${a.id}">Garder</button> <button class="btn ghost small" data-aidel="${a.id}">Retirer</button></div>`)}` : ''}
       <h3>👎 À relire (${vt.downs.length})</h3>
-      ${vt.downs.length ? vt.downs.map((d) => html`<div class="seller" style="display:block"><b>« ${d.text} »</b> <span class="mut">${d.lang || ''} · ${SRC[d.source] || d.source}${d.intent ? ' · ' + d.intent : ''}</span><p>${d.reply}</p><button class="btn ghost small" data-seen="${d.id}">Vu</button></div>`) : html`<p class="mut">Aucun 👎 à relire 👌</p>`}
+      ${vt.downs.length ? vt.downs.map((d) => html`<div class="seller" style="display:block"><b>« ${d.text} »</b> <span class="mut">${d.lang || ''} · ${SRC[d.source] || d.source}${d.intent ? ' · ' + d.intent : ''}</span><p>${d.reply}</p><button class="btn small" data-fixv="${d.id}">✏️ Corriger</button> <button class="btn ghost small" data-seen="${d.id}">Vu</button></div>`) : html`<p class="mut">Aucun 👎 à relire 👌</p>`}
+      <h2>✏️ Corriger Rjab en direct</h2>
+      <p class="mut">Tu as vu une mauvaise réponse ? Écris la phrase du visiteur et la bonne réponse : Rjab la dira à la place dès maintenant. Dans la fenêtre de Rjab, tu as aussi un bouton ✏️ Corriger sous chaque réponse (visible seulement par toi).</p>
+      <div class="rjfix-new"></div><button class="btn small" id="fxnew">Corriger une phrase</button>
+      <h3>Mots faux → bons mots (${fx.fixes.length})</h3>
+      <p class="mut">Rjab remplace le mot partout, tout de suite, et Groq est prévenu. Laisse « bon mot » vide pour que le mot disparaisse.</p>
+      <div class="row"><input id="fxb" placeholder="mot faux (ex : t9alib)" maxlength="40"><input id="fxg" placeholder="bon mot (ex : tlawej)" maxlength="60"><input id="fxo" placeholder="note (facultatif)" maxlength="200"><button class="btn small" id="fxadd">Ajouter</button></div>
+      ${fx.fixes.map((f) => html`<div class="row" style="justify-content:space-between"><span>« ${f.bad} » → ${f.good ? html`« ${f.good} »` : html`<i>enlevé</i>`}${f.note ? html` <span class="mut">· ${f.note}</span>` : ''}</span><button class="btn ghost small" data-fxdel="${f.bad}">Supprimer</button></div>`)}
       <h2>🧠 Réponses apprises de Groq (${ai.answers.length})</h2>
       <p class="mut">${ai.status.on ? `Groq branché (${ai.status.model}) : ${ai.status.usedToday}/${ai.status.dailyMax} questions aujourd'hui.` : 'Groq pas encore branché (clé GROQ_API_KEY à poser dans Render).'} Quand Rjab ne comprend pas, il demande à Groq puis retient la réponse : la fois suivante il répond seul. Retire une réponse qui ne te plaît pas.</p>
-      ${ai.answers.map((a) => html`<div class="seller" style="display:block"><b>« ${a.text} »</b> <span class="mut">${a.lang} · ×${a.hits}</span><p>${a.reply}</p>${a.up || a.down ? html`<span class="mut">${a.up} 👍 · ${a.down} 👎${a.source === 'groq_live' ? ' · ⭐ gardée' : ''} </span>` : ''}<button class="btn ghost small" data-aidel="${a.id}">Retirer</button></div>`)}`);
+      ${ai.answers.map((a) => html`<div class="seller" style="display:block"><b>« ${a.text} »</b> <span class="mut">${a.lang} · ×${a.hits}</span><p>${a.reply}</p>${a.up || a.down ? html`<span class="mut">${a.up} 👍 · ${a.down} 👎${a.source === 'groq_live' ? ' · ⭐ gardée' : ''} </span>` : ''}${a.source === 'admin' ? html`<span class="mut">✏️ corrigée par toi${a.note ? ' : ' + a.note : ''} </span>` : ''}<button class="btn small" data-fixa="${a.id}">✏️ Corriger</button> <button class="btn ghost small" data-aidel="${a.id}">Retirer</button></div>`)}`);
     box.querySelectorAll('[data-keep]').forEach((b) => b.onclick = async () => { await api('/admin/rjab/ai/' + b.dataset.keep + '/keep', { method: 'POST' }); toast('Rjab la garde ⭐'); school(); });
     box.querySelectorAll('[data-seen]').forEach((b) => b.onclick = async () => { await api('/admin/rjab/votes/' + b.dataset.seen + '/seen', { method: 'POST' }); school(); });
+    box.querySelectorAll('[data-fixv]').forEach((b) => b.onclick = () => { const d = vt.downs.find((x) => String(x.id) === b.dataset.fixv); fixForm(b.parentElement, { text: d.text, lang: d.lang || 'tn', reply: d.reply, voteId: d.id }, school); });
+    box.querySelectorAll('[data-fixa]').forEach((b) => b.onclick = () => { const a = ai.answers.find((x) => String(x.id) === b.dataset.fixa); fixForm(b.parentElement, { text: a.text, lang: a.lang, reply: a.reply }, school); });
+    $('#fxnew').onclick = () => {
+      const host = box.querySelector('.rjfix-new');
+      if (host.querySelector('.fxq')) return;
+      host.innerHTML = html`<div class="row"><input class="fxq" maxlength="200" placeholder="Phrase du visiteur (ex : chnowa t9alib ?)"><select class="fxl"><option value="tn">derja (lettres latines)</option><option value="ar">derja (lettres arabes)</option><option value="fr">français</option><option value="en">anglais</option><option value="msa">arabe littéraire</option></select><button type="button" class="btn small fxgo">Suivant</button></div>`.s;
+      host.querySelector('.fxgo').onclick = () => { const q = host.querySelector('.fxq').value.trim(); if (!q) return toast('Écris la phrase'); fixForm(host, { text: q, lang: host.querySelector('.fxl').value, reply: '' }, school); };
+    };
+    $('#fxadd').onclick = async () => {
+      const b = $('#fxb').value.trim(); if (b.length < 2) return toast('Écris le mot faux');
+      await api('/admin/rjab/fixes', { method: 'POST', body: { bad: b, good: $('#fxg').value.trim(), note: $('#fxo').value.trim() } }); toast('Mot corrigé ✔'); school();
+    };
+    box.querySelectorAll('[data-fxdel]').forEach((b) => b.onclick = async () => { await api('/admin/rjab/fixes/' + encodeURIComponent(b.dataset.fxdel), { method: 'DELETE' }); school(); });
     box.querySelectorAll('[data-aidel]').forEach((b) => b.onclick = async () => { await api('/admin/rjab/ai/' + b.dataset.aidel, { method: 'DELETE' }); toast('Réponse retirée'); school(); });
     box.querySelectorAll('[data-teach]').forEach((b) => b.onclick = async () => {
       const m = misses.find((x) => String(x.id) === b.dataset.teach); const v = box.querySelector(`[data-int="${m.id}"]`).value; if (!v) return toast('Choisis ce qu\'il voulait');
@@ -1807,6 +1828,23 @@ function chatbox(ta) {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); ta.form.requestSubmit(); ta.style.height = ''; }
   });
 }
+// Admin : corriger une réponse de Rjab sur place (note + réponse de remplacement, ou juste « ne plus la dire »).
+function fixForm(host, { text, lang, reply, voteId }, done) {
+  if (host.querySelector('.rjfix')) return;
+  host.insertAdjacentHTML('beforeend', html`<div class="rjfix"><p class="mut">Phrase : « ${text} » · ${lang || ''}</p>
+    <input class="fxn" maxlength="200" placeholder="Note (ex : mot marocain, hors sujet, trop long…)">
+    <textarea class="fxr" rows="3" maxlength="600" placeholder="La bonne réponse que Rjab dira à la place (vide = il ne la redit plus, c'est tout)">${reply || ''}</textarea>
+    <div class="row"><button type="button" class="btn small fxs">Enregistrer</button><button type="button" class="btn ghost small fxc">Annuler</button></div></div>`.s);
+  const f = host.querySelector('.rjfix');
+  f.querySelector('.fxc').onclick = () => f.remove();
+  f.querySelector('.fxs').onclick = async () => {
+    const r = f.querySelector('.fxr').value.trim();
+    try {
+      await api('/admin/rjab/fix', { method: 'POST', body: { text, lang, reply: r === (reply || '').trim() ? '' : r, note: f.querySelector('.fxn').value.trim(), voteId } });
+      toast(r && r !== (reply || '').trim() ? 'Corrigé ✔ Rjab dira ta réponse' : 'Bloquée ✔ Rjab ne la redira plus'); f.remove(); done?.();
+    } catch { toast('Erreur, réessaie'); }
+  };
+}
 function openRjab(prefill = '') {
   const el = sheet(html`<div class="rjab-head"><img src="${RJAB_IMG}" alt=""><div><b>Rjab eSamsar</b><small>${t('rjabTag')}</small></div><button class="ibtn" data-close aria-label="${t('back')}" style="margin-inline-start:auto;background:none">✕</button></div>
     <div class="rjab-chat" id="rchat"><div class="bubble">${rjabWelcome()}</div>
@@ -1837,10 +1875,12 @@ function openRjab(prefill = '') {
       ${r.listings.length ? html`<div class="hrow rj-row">${r.listings.map((l) => cardTpl(l))}</div>` : ''}
       ${r.links && r.links.length ? html`<div class="row rj-actions">${r.links.map((k) => html`<a class="btn ghost small" href="${k.href}">${k.label}</a>`)}</div>` : ''}
       ${r.query ? html`<div class="row rj-actions"><a class="btn small" href="/search?${r.query}" data-close>${t('seeAll')}</a><button class="btn ghost small" data-alertq="${r.query}">🔔 ${t('createAlert')}</button></div>` : ''}
-      <div class="rj-vote" data-vid="${++voteSeq}"><button type="button" data-v="1" aria-label="${VOTE_TXT[state.lang]?.up || VOTE_TXT.fr.up}">👍</button><button type="button" data-v="-1" aria-label="${VOTE_TXT[state.lang]?.down || VOTE_TXT.fr.down}">👎</button></div>`.s);
+      <div class="rj-vote" data-vid="${++voteSeq}"><button type="button" data-v="1" aria-label="${VOTE_TXT[state.lang]?.up || VOTE_TXT.fr.up}">👍</button><button type="button" data-v="-1" aria-label="${VOTE_TXT[state.lang]?.down || VOTE_TXT.fr.down}">👎</button>${state.user?.role === 'admin' ? html`<button type="button" class="rj-fixbtn" aria-label="Corriger (admin)">✏️ Corriger</button>` : ''}</div>`.s);
     // 👍 / 👎 : un seul vote par réponse, anonyme ; Rjab dit juste merci dans la langue de sa réponse.
     const vbox = chat.querySelector(`.rj-vote[data-vid="${voteSeq}"]`);
-    vbox.querySelectorAll('button').forEach((b) => b.onclick = () => {
+    const fb = vbox.querySelector('.rj-fixbtn');
+    if (fb) { fb.onclick = () => { const host = document.createElement('div'); vbox.after(host); fixForm(host, { text, lang: r.lang, reply: r.reply }, () => host.remove()); }; fb.remove(); vbox.appendChild(fb); }
+    vbox.querySelectorAll('[data-v]').forEach((b) => b.onclick = () => {
       api('/assistant/vote', { method: 'POST', body: { text, reply: r.reply, lang: r.lang, intent: r.intent, source: r.ai || 'rules', vote: Number(b.dataset.v) } }).catch(() => {});
       vbox.textContent = (VOTE_TXT[r.lang] || VOTE_TXT.fr).thanks; vbox.classList.add('done');
     });

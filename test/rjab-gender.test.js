@@ -42,7 +42,7 @@ test('« ya sahbi » pas à chaque réponse, et pas toujours le même', () => {
   assert.equal(paceCalls('Sa77a ya sahbi! 🙌', 'M', c2), 'Sa77a! 🙌', 'pas deux réponses de suite');
   const c3 = new Convo(c2.end({ text: 'y', intent: 'talk', reply: 'z' }));
   const b = paceCalls('Sa77a ya sahbi! 🙌', 'M', c3);
-  assert.notEqual(b.match(/ya (\S+?)!/)[1], c.m.cw, 'appel différent du précédent');
+  assert.notEqual(b.match(/ya (.+?)!/)[1], c.m.cw, 'appel différent du précédent');
 });
 test('« chercher » en tounsi : tlawej, jamais t9alib', () => {
   assert.equal(tounsify('Chnowa t9alib 3lih ?', 'tn'), 'Chnowa tlawej 3lih ?');

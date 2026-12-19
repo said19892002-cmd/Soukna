@@ -59,7 +59,8 @@ let MEMORY = [];
 export async function loadAiMemory() {
   try { await loadSettings(); } catch (e) { console.error('groq settings', e.message); }
   try {
-    const rows = await many(`SELECT id::int, key, lang, reply FROM rjab_ai_answers WHERE enabled ORDER BY id DESC LIMIT 5000`);
+    await loadFixes();
+    const rows = await many(`SELECT id::int, key, lang, reply, source FROM rjab_ai_answers WHERE enabled ORDER BY id DESC LIMIT 5000`);
     // Réponses déjà apprises avec des mots marocains : corrigées une fois pour toutes en base.
     for (const r of rows) {
       const fixed = tounsify(r.reply, r.lang);
@@ -68,6 +69,51 @@ export async function loadAiMemory() {
     MEMORY = rows.map((r) => ({ ...r, f: features(r.key) }));
   } catch (e) { console.error('rjab ia', e.message); }
 }
+
+// Réponse corrigée par l'admin pour cette phrase exacte : elle passe avant tout (règles comprises).
+export function adminAnswer(text, lang) {
+  const key = aiKey(text);
+  return key ? MEMORY.find((m) => m.key === key && m.lang === lang && m.source === 'admin') || null : null;
+}
+// Admin : « Corriger » une réponse. La nouvelle réponse remplace l'ancienne pour de bon (plus jamais redite), avec sa note.
+export async function fixAnswer({ text, lang, reply, note }) {
+  const t = String(text || '').trim().slice(0, 200), r = String(reply || '').trim().slice(0, 600), l = String(lang || 'tn').slice(0, 4);
+  if (!t || !aiKey(t)) return null;
+  if (!r) { // pas de nouvelle réponse : on bloque seulement l'ancienne
+    await q(`UPDATE rjab_ai_answers SET enabled=false, note=$3 WHERE key=$1 AND lang=$2`, [aiKey(t), l, String(note || '').slice(0, 200) || null]);
+    await loadAiMemory(); return { blocked: true };
+  }
+  const row = (await many(`INSERT INTO rjab_ai_answers(key, text, lang, reply, source, note) VALUES ($1,$2,$3,$4,'admin',$5)
+    ON CONFLICT (key, lang) DO UPDATE SET reply=EXCLUDED.reply, source='admin', note=EXCLUDED.note, enabled=true, up=0, down=0 RETURNING id::int`,
+    [aiKey(t), t, l, r, String(note || '').slice(0, 200) || null]))[0];
+  await loadAiMemory(); return { id: row.id };
+}
+
+// Mots corrigés par l'admin (« t9alib » → « tlawej ») : appliqués à toutes les réponses, et dits à Groq.
+let FIXES = [];
+const FIX_L = '[\\p{L}\\d]';
+export async function loadFixes() {
+  try {
+    const rows = await many(`SELECT bad, good, note FROM rjab_fixes ORDER BY created_at DESC LIMIT 300`);
+    FIXES = rows.map((r) => ({ ...r, re: new RegExp(`(?<!${FIX_L})${r.bad.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?!${FIX_L})`, 'giu') }));
+  } catch (e) { console.error('rjab fixes', e.message); }
+}
+export const listFixes = () => FIXES.map(({ bad, good, note }) => ({ bad, good, note }));
+export function applyFixes(s) {
+  let t = String(s || '');
+  if (!FIXES.length) return t;
+  for (const f of FIXES) t = t.replace(f.re, (m) => (f.good && m[0] !== m[0].toLowerCase() ? f.good[0].toUpperCase() + f.good.slice(1) : f.good));
+  return f2(t);
+}
+const f2 = (t) => t.replace(/ {2,}/g, ' ').replace(/ ([,!?.])/g, (m, p) => (p === ',' || p === '.' ? p : m)).trim();
+export async function addFix(bad, good, note) {
+  const b = String(bad || '').trim().toLowerCase().slice(0, 40), g = String(good || '').trim().slice(0, 60);
+  if (b.length < 2) return false;
+  await q(`INSERT INTO rjab_fixes(bad, good, note) VALUES ($1,$2,$3) ON CONFLICT (bad) DO UPDATE SET good=EXCLUDED.good, note=EXCLUDED.note`, [b, g, String(note || '').slice(0, 200) || null]);
+  await loadFixes(); return true;
+}
+export async function delFix(bad) { await q(`DELETE FROM rjab_fixes WHERE bad=$1`, [String(bad || '').toLowerCase()]); await loadFixes(); }
+const fixesPrompt = () => (FIXES.length ? 'MOTS CORRIGÉS PAR L\'ÉQUIPE (à respecter absolument) : ' + FIXES.slice(0, 30).map((f) => f.good ? `« ${f.bad} » → dis « ${f.good} »` : `jamais « ${f.bad} »`).join(' ; ') + '. ' : '');
 
 function recall(text, lang) {
   const key = aiKey(text);
@@ -168,7 +214,7 @@ const STRICT = {
 export const looksArabizi = (s) => (String(s || '').match(/(?<![\p{L}\d])(?=[\p{L}\d]*\p{L})(?=[\p{L}\d]*[35789])[\p{L}\d]{2,}(?![\p{L}\d])/gu) || []).length >= 2;
 export function systemPrompt(lang, ctx, gender = null) {
   return `Tu es 3am Rjab eSamsar, l\'assistant chaleureux du site d\'annonces Swikna en Tunisie. Ton travail : aider sur les annonces, les achats/ventes, les prix et les catégories du site. ` +
-    PERSONA + genderPrompt(gender, lang) + `Réponds en ${LANG_TXT[lang] || LANG_TXT.fr}. Réponse courte et utile, max 2 phrases. ` + (STRICT[lang] || '') +
+    PERSONA + genderPrompt(gender, lang) + fixesPrompt() + `Réponds en ${LANG_TXT[lang] || LANG_TXT.fr}. Réponse courte et utile, max 2 phrases. ` + (STRICT[lang] || '') +
     'SUIS LA CONVERSATION : si la personne réagit à ta réponse précédente (« quoi ? », « 3lech ? », « tu parles de quoi ? »), c\'est que tu as été flou : excuse-toi en une demi-phrase et redis plus simplement ce que tu voulais dire. Jamais de mots inventés. ' +
     (lang === 'tn' || lang === 'ar' ? TN_RULES : '') +
     `N'invente pas d'annonce, de prix précis, de numéro de téléphone ni de lien. Ne donne jamais d'adresse e-mail ou de site externe.\n${ctx}`;
@@ -289,7 +335,7 @@ export async function aiFallback(text, lang, history = [], gender = null) {
   const followUp = history.length > 0 && t.split(/\s+/).length <= 3;
   const known = followUp ? null : recall(t, lang);
   // Un refus déjà retenu : si Groq est là, on lui demande une nouvelle formule plutôt que de répéter la même.
-  const fresh = known && isRefusal(known.reply) && groqOn() && budgetOk();
+  const fresh = known && known.source !== 'admin' && isRefusal(known.reply) && groqOn() && budgetOk();
   if (known && !fresh) {
     q(`UPDATE rjab_ai_answers SET hits=hits+1, last_used=now() WHERE id=$1`, [known.id]).catch(() => {});
     return { reply: known.reply, source: 'memory' };
@@ -306,9 +352,10 @@ async function remember(t, lang, reply, source) {
   const key = aiKey(t);
   try {
     const row = (await many(`INSERT INTO rjab_ai_answers(key, text, lang, reply, source) VALUES ($1,$2,$3,$4,$5)
-      ON CONFLICT (key, lang) DO UPDATE SET reply=EXCLUDED.reply, enabled=true, source=EXCLUDED.source RETURNING id::int`, [key, t.slice(0, 200), lang, reply, source]))[0];
+      ON CONFLICT (key, lang) DO UPDATE SET reply=EXCLUDED.reply, enabled=true, source=EXCLUDED.source WHERE rjab_ai_answers.source <> 'admin' RETURNING id::int`, [key, t.slice(0, 200), lang, reply, source]))[0];
+    if (!row) return false; // la correction de l'admin reste
     MEMORY = MEMORY.filter((m) => !(m.key === key && m.lang === lang));
-    MEMORY.unshift({ id: row.id, key, lang, reply, f: features(key) });
+    MEMORY.unshift({ id: row.id, key, lang, reply, source, f: features(key) });
     return true;
   } catch (e) { console.error('rjab ia save', e.message); return false; }
 }
@@ -370,7 +417,7 @@ export async function recordVote({ text, reply, lang, intent, source, vote }) {
   if (Math.random() < 0.05) await q(`DELETE FROM rjab_votes WHERE created_at < now() - interval '90 days'`).catch(() => {});
   let forgotten = false;
   if (src !== 'rules') {
-    const row = await one1(`UPDATE rjab_ai_answers SET ${v > 0 ? 'up=up+1' : 'down=down+1'} WHERE key=$1 AND lang=$2 AND enabled AND source<>'groq_live' RETURNING id::int, up, down`, [aiKey(text), lang]);
+    const row = await one1(`UPDATE rjab_ai_answers SET ${v > 0 ? 'up=up+1' : 'down=down+1'} WHERE key=$1 AND lang=$2 AND enabled AND source NOT IN ('groq_live', 'admin') RETURNING id::int, up, down`, [aiKey(text), lang]);
     if (row && row.down >= 2 && row.down > row.up) {
       await q(`UPDATE rjab_ai_answers SET enabled=false WHERE id=$1`, [row.id]);
       MEMORY = MEMORY.filter((m) => m.id !== row.id); forgotten = true;
@@ -387,6 +434,6 @@ export async function voteStats() {
   const s = (await many(`SELECT count(*) FILTER (WHERE vote=1)::int up, count(*) FILTER (WHERE vote=-1)::int down FROM rjab_votes WHERE created_at > now() - interval '7 days'`))[0] || { up: 0, down: 0 };
   const bySource = await many(`SELECT source, count(*) FILTER (WHERE vote=1)::int up, count(*) FILTER (WHERE vote=-1)::int down FROM rjab_votes WHERE created_at > now() - interval '7 days' GROUP BY source ORDER BY source`);
   const downs = await many(`SELECT id::int, text, reply, lang, intent, source, created_at FROM rjab_votes WHERE vote=-1 AND NOT handled ORDER BY id DESC LIMIT 100`);
-  const candidates = await many(`SELECT id::int, text, lang, reply, up, down FROM rjab_ai_answers WHERE enabled AND source<>'groq_live' AND up >= $1 AND down = 0 ORDER BY up DESC LIMIT 100`, [CANDIDATE_UP]);
+  const candidates = await many(`SELECT id::int, text, lang, reply, up, down FROM rjab_ai_answers WHERE enabled AND source NOT IN ('groq_live', 'admin') AND up >= $1 AND down = 0 ORDER BY up DESC LIMIT 100`, [CANDIDATE_UP]);
   return { week: { ...s, rate: s.up + s.down ? Math.round(100 * s.up / (s.up + s.down)) : null }, bySource, downs, candidates };
 }

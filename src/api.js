@@ -22,7 +22,7 @@ import { guessIntent, logMiss, loadLearned, TEACHABLE, matchFaq, learnFromRephra
 import { smallTalk, hello, flavor, insult } from './rjab-voice.js';
 import { Convo, hash } from './rjab-memory.js';
 import { genderize, paceCalls } from './rjab-gender.js';
-import { aiFallback, aiStatus, loadAiMemory, setGroqEnabled, startBatch, batchState, pendingMisses, BATCH_MAX, recordVote, voteStats, keepAnswer } from './rjab-groq.js';
+import { aiFallback, aiStatus, loadAiMemory, setGroqEnabled, startBatch, batchState, pendingMisses, BATCH_MAX, recordVote, voteStats, keepAnswer, adminAnswer, fixAnswer, applyFixes, listFixes, addFix, delFix } from './rjab-groq.js';
 import { findBadWord, addBadWord, delBadWord, customWords, addGoodWord, delGoodWord, goodWords } from './profanity.js';
 import { waConfigured, startCheck } from './whatsapp.js';
 import { normalizePhone, normalizeMobile, hashCode, createSession, destroySession, requireUser, requireAdmin } from './auth.js';
@@ -594,9 +594,11 @@ export async function rjabAnswer(text, uiLang, user, pref, extra = {}) {
   const ctx = { prev: extra.prev ? String(extra.prev).slice(0, 1500) : '', convo };
   const L = chooseLang({ text, uiLang, pref, hist: extra.hist });
   ctx.lang = L.lang;
-  const r = await rjabInner(text, uiLang, user, L.clearPref ? '' : pref, ctx);
-  livelier(r, text, ctx);
-  const missed = ['none', 'off'].includes(ctx.intent);
+  // Réponse corrigée à la main par l'admin pour cette phrase : elle passe avant les règles et Groq.
+  const fixed = adminAnswer(text, ctx.lang);
+  const r = fixed ? { reply: fixed.reply, listings: [], links: [] } : await rjabInner(text, uiLang, user, L.clearPref ? '' : pref, ctx);
+  if (fixed) ctx.intent = 'talk'; else livelier(r, text, ctx);
+  const missed = !fixed && ['none', 'off'].includes(ctx.intent);
   // Rjab hybride : ses règles n'ont pas suffi → sa mémoire des réponses Groq, puis Groq lui-même (si la clé est posée).
   let ai = null;
   if (missed && !extra.noLog && !r.setLang) {
@@ -604,13 +606,13 @@ export async function rjabAnswer(text, uiLang, user, pref, extra = {}) {
     if (ai) { r.reply = ai.reply; r.links = []; r.listings = []; }
   }
   // Homme → « ya sahbi », femme → « ya o5ti », inconnu → sans appel genré (profil du membre).
-  if (r.reply) r.reply = paceCalls(genderize(r.reply, r.setLang || ctx.lang, user?.gender), user?.gender, convo);
+  if (r.reply) r.reply = applyFixes(paceCalls(genderize(r.reply, r.setLang || ctx.lang, user?.gender), user?.gender, convo));
   if (missed && !extra.noLog && process.env.NODE_ENV !== 'test') logMiss(text, ctx.lang);
   // La personne a reformulé une phrase ratée et cette fois Rjab a compris : il retient le lien (appris après 2 fois).
   let selfLearned = null;
   if (!missed && !extra.noLog && extra.prevMiss && !['talk', 'faq', 'lang', 'negotiate'].includes(ctx.intent) && !ctx.followUp) selfLearned = await learnFromRephrase(extra.prevMiss, ctx.intent, text);
   return { ...r, intent: r.setLang ? 'lang' : ctx.intent, lang: r.setLang || ctx.lang, detected: L.detected, ...(L.clearPref && !r.setLang ? { clearLang: true } : {}),
-    ...(ctx.learned ? { learned: ctx.learned.score } : {}), ...(ctx.faq ? { faq: ctx.faq } : {}), ...(ctx.followUp ? { followUp: true } : {}), ...(selfLearned ? { selfLearned } : {}), ...(ai ? { ai: ai.source } : {}),
+    ...(ctx.learned ? { learned: ctx.learned.score } : {}), ...(ctx.faq ? { faq: ctx.faq } : {}), ...(ctx.followUp ? { followUp: true } : {}), ...(selfLearned ? { selfLearned } : {}), ...(ai ? { ai: ai.source } : fixed ? { ai: 'admin' } : {}),
     context: !missed && ctx.searchFilters ? JSON.stringify({ t: ctx.searchBase, f: ctx.searchFilters }) : '',
     memo: convo.end({ text, intent: r.setLang ? 'lang' : ctx.intent, reply: r.reply, topic: ctx.topic, what: ctx.topicWhat }) };
 }
@@ -1187,9 +1189,24 @@ api.post('/admin/rjab/ignore', requireUser, requireAdmin, wrap(async (req, res) 
 }));
 // Rjab hybride : réponses retenues de Groq (l'admin peut retirer une mauvaise réponse).
 api.get('/admin/rjab/ai', requireUser, requireAdmin, wrap(async (_req, res) => {
-  const answers = await many(`SELECT id::int, text, lang, reply, hits, up, down, source, created_at FROM rjab_ai_answers WHERE enabled ORDER BY id DESC LIMIT 200`);
+  const answers = await many(`SELECT id::int, text, lang, reply, hits, up, down, source, note, created_at FROM rjab_ai_answers WHERE enabled ORDER BY id DESC LIMIT 200`);
   res.json({ status: aiStatus(), answers });
 }));
+// Corriger en direct : nouvelle réponse (ou blocage) pour une phrase, avec une note ; mots faux → bons mots.
+api.post('/admin/rjab/fix', requireUser, requireAdmin, wrap(async (req, res) => {
+  const b = req.body || {};
+  const out = await fixAnswer({ text: str(b.text, 200), lang: str(b.lang, 4), reply: str(b.reply, 600), note: str(b.note, 200) });
+  if (!out) return bad(res, 'bad_text');
+  if (b.voteId) await q(`UPDATE rjab_votes SET handled=true WHERE id=$1`, [Number(b.voteId) || 0]);
+  await alog(req, out.blocked ? 'rjab_ai_block' : 'rjab_ai_fix', 'rjab', out.id || null, str(b.note, 200));
+  res.json({ ok: true, ...out });
+}));
+api.get('/admin/rjab/fixes', requireUser, requireAdmin, (_req, res) => res.json({ fixes: listFixes() }));
+api.post('/admin/rjab/fixes', requireUser, requireAdmin, wrap(async (req, res) => {
+  if (!await addFix(req.body.bad, req.body.good, req.body.note)) return bad(res, 'bad_word');
+  await alog(req, 'rjab_fix_word', 'rjab', null, str(req.body.bad, 40)); res.json({ fixes: listFixes() });
+}));
+api.delete('/admin/rjab/fixes/:bad', requireUser, requireAdmin, wrap(async (req, res) => { await delFix(req.params.bad); res.json({ fixes: listFixes() }); }));
 api.get('/admin/rjab/votes', requireUser, requireAdmin, wrap(async (_req, res) => res.json(await voteStats())));
 api.post('/admin/rjab/votes/:id/seen', requireUser, requireAdmin, wrap(async (req, res) => {
   await q(`UPDATE rjab_votes SET handled=true WHERE id=$1`, [Number(req.params.id) || 0]); res.json({ ok: true });
