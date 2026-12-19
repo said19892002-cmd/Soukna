@@ -941,6 +941,8 @@ test('Rjab × Groq : derja tunisienne, pas marocaine', async () => {
   assert.equal(G.tounsify('N9adar n3awnek, mais ma n9darsh n9oullek 3la hedha.', 'tn'), 'Najam n3awnek, mais manajamich njewbek 3ala hedha.');
   assert.equal(G.tounsify('Na9dir n3awnek, ama ma na9dirich.', 'tn'), 'Najam n3awnek, ama manajamich.');
   assert.equal(G.tounsify('ما نقدرش، تقدر', 'ar'), 'ما نجمش، تنجم');
+  assert.equal(G.tounsify('Safi, ch7al 3lach ? Smahli, ila t7eb dyali.', 'tn'), 'Behi, 9adech 3lech ? Samahni, ken t7eb mte3i.', 'nouveaux mots marocains');
+  assert.equal(G.tounsify('صافي، شحال ؟ ديالي', 'ar'), 'باهي، قداش ؟ متاعي');
   assert.equal(G.tounsify('C\'est la fin, kayn', 'fr'), 'C\'est la fin, kayn', 'jamais en français');
   assert.equal(G.tounsify('يمكنك أن تقدر السعر', 'msa'), 'يمكنك أن تقدر السعر', 'jamais en arabe littéraire');
   const m = G.groqMessages('salam', 'tn', '');
@@ -948,6 +950,10 @@ test('Rjab × Groq : derja tunisienne, pas marocaine', async () => {
   assert.doesNotMatch(G.groqMessages('hello', 'en', '')[0].content, /TUNISIEN/);
   assert.match(G.groqMessages('hello', 'en', '')[0].content, /PERSONNALITÉ.*mitrabi.*dhmir.*rigolo.*maron.*rzin.*client est roi/s, 'personnalité dans toutes les langues');
   assert.match(G.groqMessages('hello', 'en', '')[0].content, /JAMAIS de grossièreté.*mère.*CLIENT DIFFICILE/s, 'zéro insulte, jamais la mère');
+  assert.match(G.groqMessages('hello', 'en', '')[0].content, /TON NOM.*Ena Rjab eSamsar, samsar Swikna.*DHAMIR.*ne mens jamais.*t'excuses sincèrement.*RESTE DANS TON SUJET/s, 'nom, morale, sujet');
+  assert.match(G.groqMessages('salam', 'tn', '')[0].content, /AVANT D'ENVOYER, RELIS/);
+  assert.equal(G.groqMessages('3ayetli 3la 22 123 456 wela ali@gmail.com', 'tn', '').at(-1).content, '3ayetli 3la [numéro] wela [e-mail]', 'rien de privé chez Groq');
+  assert.equal(G.privacy('karhba 2019 b 25000 DT'), 'karhba 2019 b 25000 DT');
   for (const bad of ['El couscous 3and ommek a7sen.', 'الكسكسي عند أمك أحسن', 'Demande à ta mère.']) assert.equal(G.tidy(bad), null, bad);
   assert.equal(G.tidy('Behi ya sahbi, a3mel alerte.'), 'Behi ya sahbi, a3mel alerte.');
 });

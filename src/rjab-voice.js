@@ -32,12 +32,33 @@ export function flavor(lang, convo = null) {
   return ' ' + say('flavor', lang, {}, convo);
 }
 
+// Son nom : on l'appelle « Rjab », « Rjouba », « Rjayib »… ou on lui demande « inti Rjab ? », « chnowa ismek ? ».
+// Il répond fièrement « Ena Rjab eSamsar, samsar Swikna », et prend les surnoms avec le sourire.
+const NAMES = /^(rjab|rjeb|rajab|rejeb|rjaab|rjoub|rjouba|rjoba|rjouuba|rjayeb|rjayib|rjayb|rjiyeb|rjiyib|rjib|rjibou|rjibo|rajboun|rajbouna|رجب|رجوبة|رجوبه|رجيب|رجيّب|رجايب|رجبون)$/;
+const CALL_W = new Set(('ya he hee hey ye yee yo eh ey si sidi 3am 3ammi ammi am oncle tonton monsieur mr m3allem inti enti enta nta inta ent ent nti int t tu es t\'es tes es-tu est-ce are you you r u wela walla wala willa ou or wala ولا والا او أو هل ' +
+  'chkoun chkon chkounek chkounik qui who ena rak raw houwa howa toi c est cest يا سي سيدي عم عمي انت إنت انتي إنتي أنت شكون من').split(' '));
+const ASK_NAME = / (chnowa|chnoua|chnou|chnia|chniya|chneya|ach|chen|ch)? ?(ismek|esmek|ismik|esmik|smitek|asmek|ismak|esmak|(?:ism|esm) (?:mte3ek|mta3ek|mtek)) (chnowa|chnoua|chnou|chnia|ach)? ?|chesmek|chismek|ch?esmik|comment tu t ?'? ?appell?es?|tu t ?'? ?appell?es? comment|c ?'? ?est quoi ton (nom|prenom)|ton (petit )?nom|what ?'? ?s your name|what is your name|your name|شنوة اسمك|شنو اسمك|اسمك شنوة|شسمك|ما اسمك|ما هو اسمك|شنية اسمك/;
+export function nameCall(text, lang, convo = null) {
+  const s = ' ' + norm(text).replace(/[؟]/g, ' ').replace(/\s+/g, ' ').trim() + ' ';
+  if (ASK_NAME.test(s) && s.trim().split(' ').length <= 8) return say('talk.name', lang, {}, convo);
+  const w = s.trim().split(' ').filter(Boolean);
+  if (!w.length || w.length > 7) return null;
+  const nm = w.filter((x) => NAMES.test(x) || NAMES.test(x.replace(/(.)\1+/g, '$1')));
+  if (!nm.length || !w.every((x) => NAMES.test(x) || NAMES.test(x.replace(/(.)\1+/g, '$1')) || CALL_W.has(x))) return null;
+  const nick = nm.find((x) => !/^(rjab|rjeb|rajab|rejeb|rjaab|رجب)$/.test(x.replace(/(.)\1+/g, '$1')));
+  if (nick) return say('talk.nick', lang, { nick: nick[0].toUpperCase() + nick.slice(1) }, convo);
+  // « Rjab ? », « ya Rjab », « hee si Rjab » : on l'appelle, il répond présent. « inti Rjab ? » : il confirme fièrement.
+  return say(w.length === nm.length || w.every((x) => nm.includes(x) || /^(ya|he|hee|hey|ye|yee|yo|eh|ey|si|sidi|3am|3ammi|ammi|am|يا|سي|سيدي|عم|عمي)$/.test(x)) ? 'talk.call' : 'talk.name', lang, {}, convo);
+}
+
 // Petites conversations : salutations, politesse, présentation… Retourne null si ce n'en est pas une.
 export function smallTalk(text, lang, name = '', convo = null) {
   const s = ' ' + norm(text) + ' ';
   const L = (key) => say(key, lang, { name }, convo);
   const m = convo?.m;
   const short = s.trim().split(' ').length <= 7;
+  const nc = nameCall(text, lang, convo);
+  if (nc) return nc;
   if (/ (a?s+a?l[ae]+m[ouw]*|slm) .*(3alaykom|alaykom|3likom|alikom|aleykoum|3alikom|alaikum|(?:3|a)?l[aeiy]*k[ou]+m)|السلام عليكم|سلام عليكم/.test(s)) return L('talk.salam');
   if (!short) return null;
   if (/^ (ok|okay|okey|oki|behi|bahi|behy|d accord|daccord|daccor|dac|mrigel|mriguel|c bon|cbon|c est bon|tamam|ewa|eyy|ey|oui|iyeh|ih|yes|ah ok|ok merci|parfait|nickel|top|zouz|5ater|بهي|باهي|مريقل|اي|حسنا|نعم|طيب) ((ya )?(rjab|3am rjab|khouya|sa7bi|barcha|merci|yaychek))? ?$/.test(s) || /^ (ok|d acord|behi|mrigel|c bon|oui) $/.test(s.replace(/(.)\1+/g, '$1'))) return L('talk.ok');

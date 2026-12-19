@@ -9,6 +9,8 @@ export const CORPUS = [
   ['kifech 7alek', { i: 'talk' }], ['labess 3lik', { i: 'talk' }],
   ['merci', { i: 'talk' }], ['yaychek', { i: 'talk' }], ['3aychek ya rjab', { i: 'talk' }], ['merci barcha', { i: 'talk' }], ['choukran', { i: 'talk' }],
   ['bislema', { i: 'talk' }], ['beslema rjab', { i: 'talk' }], ['a+', { i: 'talk' }], ['nchoufek ba3d', { i: 'talk' }],
+  ['inti rjab ?', { i: 'talk' }], ['rjouba', { i: 'talk' }], ['ya rjayib', { i: 'talk' }], ['Rjab ?', { i: 'talk' }], ['chnowa ismek', { i: 'talk' }], ['esmek chnowa', { i: 'talk' }],
+  ['comment tu t\'appelles', { i: 'talk', L: 'fr' }], ['what\'s your name', { i: 'talk' }], ['انت رجب؟', { i: 'talk' }], ['inti rjab wela rjouba wela rjayib ?', { i: 'talk' }], ['hee rjouba', { i: 'talk' }],
   ['chkoun enti ?', { i: 'talk' }], ['inti chkoun', { i: 'talk' }], ['qui es-tu', { i: 'talk' }],
   ['a3tini nokta', { i: 'talk' }], ['dha7akni', { i: 'talk' }], ['raconte une blague', { i: 'talk' }],
   ['bravo rjab', { i: 'talk' }], ['enti behi barcha', { i: 'talk' }], ['ya7mar', { i: 'talk' }],
@@ -78,7 +80,7 @@ export const CORPUS = [
   // --- Recommandations
   ['chnowa fama jdid', { i: 'reco' }], ['propose moi des annonces', { i: 'reco' }], ['a3tini 7ajet behin', { i: 'reco' }], ['chnowa tansa7ni', { i: 'reco' }], ['warrini chnowa fama', { i: 'reco' }],
   // --- Aide
-  ['Hee rjab', { i: 'reco' }], ['Ya si Rjab', { i: 'reco' }], ['Yee Rjab w5ayii', { i: 'reco' }], ['Ye becha', { i: 'reco' }], ['Sadi9i', { i: 'reco' }], ['ya sdi9i', { i: 'reco' }], ['ahla ya sahbi', { i: 'reco' }], ['ya 7bibi', { i: 'reco' }], ['ya 7aj', { i: 'reco' }], ['ya bayi', { i: 'reco' }], ['ya m3alam', { i: 'reco' }], ['ye ta7foun', { i: 'reco' }],
+  ['Hee rjab', { i: 'talk' }], ['Ya si Rjab', { i: 'talk' }], ['Yee Rjab w5ayii', { i: 'reco' }], ['Ye becha', { i: 'reco' }], ['Sadi9i', { i: 'reco' }], ['ya sdi9i', { i: 'reco' }], ['ahla ya sahbi', { i: 'reco' }], ['ya 7bibi', { i: 'reco' }], ['ya 7aj', { i: 'reco' }], ['ya bayi', { i: 'reco' }], ['ya m3alam', { i: 'reco' }], ['ye ta7foun', { i: 'reco' }],
   ['Salemou 3alyikom', { i: 'talk' }], ['Assalamou alaykoum', { i: 'talk' }], ['salam 3leykom rjab', { i: 'talk' }],
   ['Fech tnajem t3awini', { i: 'help' }], ['kifech tnajem t3awenni', { i: 'help' }], ['f chnowa tnajem t3awni', { i: 'help' }], ['Tu peux m\'aider en quoi ?', { i: 'help' }], ['how can you help', { i: 'help' }],
   ['3awenni', { i: 'help' }], ['chnowa ta3ref ta3mel', { i: 'help' }], ['kifech nesta3mlek', { i: 'help' }], ['aide', { i: 'help' }],
