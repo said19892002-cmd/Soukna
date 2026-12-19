@@ -78,7 +78,7 @@ export const CORPUS = [
   // --- Recommandations
   ['chnowa fama jdid', { i: 'reco' }], ['propose moi des annonces', { i: 'reco' }], ['a3tini 7ajet behin', { i: 'reco' }], ['chnowa tansa7ni', { i: 'reco' }], ['warrini chnowa fama', { i: 'reco' }],
   // --- Aide
-  ['Hee rjab', { i: 'reco' }], ['Ya si Rjab', { i: 'reco' }], ['Yee Rjab w5ayii', { i: 'reco' }], ['Ye becha', { i: 'reco' }],
+  ['Hee rjab', { i: 'reco' }], ['Ya si Rjab', { i: 'reco' }], ['Yee Rjab w5ayii', { i: 'reco' }], ['Ye becha', { i: 'reco' }], ['Sadi9i', { i: 'reco' }], ['ya sdi9i', { i: 'reco' }], ['ahla ya sahbi', { i: 'reco' }], ['ya 7bibi', { i: 'reco' }], ['ya 7aj', { i: 'reco' }], ['ya bayi', { i: 'reco' }], ['ya m3alam', { i: 'reco' }], ['ye ta7foun', { i: 'reco' }],
   ['Salemou 3alyikom', { i: 'talk' }], ['Assalamou alaykoum', { i: 'talk' }], ['salam 3leykom rjab', { i: 'talk' }],
   ['Fech tnajem t3awini', { i: 'help' }], ['kifech tnajem t3awenni', { i: 'help' }], ['f chnowa tnajem t3awni', { i: 'help' }], ['Tu peux m\'aider en quoi ?', { i: 'help' }], ['how can you help', { i: 'help' }],
   ['3awenni', { i: 'help' }], ['chnowa ta3ref ta3mel', { i: 'help' }], ['kifech nesta3mlek', { i: 'help' }], ['aide', { i: 'help' }],
