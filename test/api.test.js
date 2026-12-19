@@ -946,7 +946,7 @@ test('Rjab × Groq : derja tunisienne, pas marocaine', async () => {
   const m = G.groqMessages('salam', 'tn', '');
   assert.match(m[0].content, /TUNISIEN/); assert.ok(m.length > 2, 'exemples tunisiens'); assert.equal(m.at(-1).content, 'salam');
   assert.doesNotMatch(G.groqMessages('hello', 'en', '')[0].content, /TUNISIEN/);
-  assert.match(G.groqMessages('hello', 'en', '')[0].content, /PERSONNALITÉ.*mitrabi.*dhmir.*rigolo.*maron.*rzin/s, 'personnalité dans toutes les langues');
+  assert.match(G.groqMessages('hello', 'en', '')[0].content, /PERSONNALITÉ.*mitrabi.*dhmir.*rigolo.*maron.*rzin.*client est roi/s, 'personnalité dans toutes les langues');
   assert.match(G.groqMessages('hello', 'en', '')[0].content, /JAMAIS de grossièreté.*mère/s, 'zéro insulte, jamais la mère');
   for (const bad of ['El couscous 3and ommek a7sen.', 'الكسكسي عند أمك أحسن', 'Demande à ta mère.']) assert.equal(G.tidy(bad), null, bad);
   assert.equal(G.tidy('Behi ya sahbi, a3mel alerte.'), 'Behi ya sahbi, a3mel alerte.');
