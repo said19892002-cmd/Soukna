@@ -239,6 +239,8 @@ CREATE TABLE IF NOT EXISTS good_words (word TEXT PRIMARY KEY, created_at TIMESTA
 ALTER TABLE users ADD COLUMN IF NOT EXISTS first_name TEXT;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS last_name TEXT;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS address TEXT;
+-- Homme / femme (profil) : Rjab parle au masculin ou au féminin. Vide = il reste neutre.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS gender TEXT CHECK (gender IN ('M', 'F'));
 -- Numéro affiché sur l'annonce (choix du vendeur, annonce par annonce) et nombre d'appuis sur « Afficher le numéro ».
 ALTER TABLE listings ADD COLUMN IF NOT EXISTS show_phone BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE listings ADD COLUMN IF NOT EXISTS phone_clicks INTEGER NOT NULL DEFAULT 0;

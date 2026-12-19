@@ -112,6 +112,20 @@ test('connexion gratuite par e-mail : téléphone facultatif, pas de WhatsApp sa
   assert.equal(v2.data.user.id, v.data.user.id, 'même compte à la reconnexion');
 });
 
+test('profil : homme / femme, et Rjab parle au féminin à une femme', async () => {
+  const c = client();
+  const r = await c('/auth/request-code', { method: 'POST', body: { email: 'salma@exemple.tn' } });
+  await c('/auth/verify', { method: 'POST', body: { email: 'salma@exemple.tn', code: r.data.demoCode } });
+  assert.equal((await c('/me')).data.user.gender, '');
+  assert.equal((await c('/me', { method: 'PATCH', body: { gender: 'F' } })).data.user.gender, 'F');
+  assert.equal((await c('/me', { method: 'PATCH', body: { firstName: 'Salma' } })).data.user.gender, 'F', 'gardé si on ne le renvoie pas');
+  for (let i = 0; i < 8; i++) {
+    const a = await c('/assistant', { method: 'POST', body: { text: 'ya rjab', lang: 'fr', pref: 'tn' } });
+    assert.doesNotMatch(a.data.reply, /ya (sahbi|sa7bi|khouya|bacha|m3allem)\b/i, a.data.reply);
+  }
+  assert.equal((await c('/me', { method: 'PATCH', body: { gender: 'X' } })).data.user.gender, '');
+});
+
 test('publication : photo obligatoire, validation, puis annonce visible', async () => {
   assert.equal((await seller('/listings', { method: 'POST', body: { description: 'Annonce de test en très bon état, à voir sur place.', title: 'Vélo', category: 'leisure', governorate: 'tunis', photos: [] } })).status, 400);
   assert.equal((await seller('/listings', { method: 'POST', body: { description: 'Annonce de test en très bon état, à voir sur place.', title: 'Vélo', category: 'nope', governorate: 'tunis', photos: [1] } })).status, 400);

@@ -21,6 +21,7 @@ import { r2On, putPhoto, getPhoto, dropPhotoFiles } from './storage.js';
 import { guessIntent, logMiss, loadLearned, TEACHABLE, matchFaq, learnFromRephrase } from './rjab-learn.js';
 import { smallTalk, hello, flavor, insult } from './rjab-voice.js';
 import { Convo, hash } from './rjab-memory.js';
+import { genderize, paceCalls } from './rjab-gender.js';
 import { aiFallback, aiStatus, loadAiMemory, setGroqEnabled, startBatch, batchState, pendingMisses, BATCH_MAX, recordVote, voteStats, keepAnswer } from './rjab-groq.js';
 import { findBadWord, addBadWord, delBadWord, customWords, addGoodWord, delGoodWord, goodWords } from './profanity.js';
 import { waConfigured, startCheck } from './whatsapp.js';
@@ -107,7 +108,7 @@ api.post('/auth/logout', wrap(async (req, res) => { await destroySession(req, re
 export const profileComplete = (u) => !!(u && u.first_name && u.last_name && u.governorate && u.display_name);
 const publicMe = (u) => u && ({
   id: u.id, displayName: u.display_name, firstName: u.first_name || '', lastName: u.last_name || '', address: u.address || '', phone: u.phone || '',
-  phoneLocked: !!(u.phone && !u.email), profileComplete: profileComplete(u), isNew: !u.first_name && Date.now() - new Date(u.created_at) < 864e5, governorate: u.governorate, lang: u.lang,
+  phoneLocked: !!(u.phone && !u.email), profileComplete: profileComplete(u), isNew: !u.first_name && Date.now() - new Date(u.created_at) < 864e5, governorate: u.governorate, lang: u.lang, gender: u.gender || '',
   personalize: u.personalize, notify: u.notify, whatsapp: u.whatsapp, role: u.role, phoneEnd: u.phone ? u.phone.slice(-2) : null, email: u.email ? u.email.replace(/^(.).*?@/, '$1•••@') : null, hasPhone: !!u.phone, phoneVerified: !!(u.phone && u.phone_verified_at),
 });
 
@@ -138,15 +139,16 @@ api.patch('/me', requireUser, wrap(async (req, res) => {
   }
   const gov = b.governorate !== undefined ? (isGovernorate(b.governorate) ? b.governorate : null) : req.user.governorate;
   const lang = ['fr', 'ar', 'en'].includes(b.lang) ? b.lang : req.user.lang;
+  const gender = b.gender !== undefined ? (['M', 'F'].includes(b.gender) ? b.gender : null) : req.user.gender || null;
   const personalize = typeof b.personalize === 'boolean' ? b.personalize : req.user.personalize;
   const notify = typeof b.notify === 'boolean' ? b.notify : req.user.notify;
   const whatsapp = (typeof b.whatsapp === 'boolean' ? b.whatsapp : req.user.whatsapp) && !!phone; // WhatsApp seulement avec un numéro
   // Désactiver la personnalisation efface immédiatement l'historique utilisé pour le feed.
   if (!personalize) await q('DELETE FROM interest_events WHERE user_id=$1', [req.user.id]);
   // Nouveau numéro : il n'est plus vérifié.
-  const u = await one(`UPDATE users SET display_name=$2, governorate=$3, lang=$4, personalize=$5, notify=$6, whatsapp=$7, first_name=$8, last_name=$9, address=$10, phone=$11,
+  const u = await one(`UPDATE users SET display_name=$2, governorate=$3, lang=$4, personalize=$5, notify=$6, whatsapp=$7, first_name=$8, last_name=$9, address=$10, phone=$11, gender=$12,
     phone_verified_at=CASE WHEN phone IS NOT DISTINCT FROM $11 THEN phone_verified_at END WHERE id=$1 RETURNING *`,
-    [req.user.id, name, gov, lang, personalize, notify, whatsapp, first || null, last || null, address || null, phone]);
+    [req.user.id, name, gov, lang, personalize, notify, whatsapp, first || null, last || null, address || null, phone, gender]);
   // Plus de numéro : on ne l'affiche plus sur aucune annonce.
   if (!u.phone) await q('UPDATE listings SET show_phone=false WHERE user_id=$1', [u.id]);
   res.json({ user: publicMe(u) });
@@ -598,9 +600,11 @@ export async function rjabAnswer(text, uiLang, user, pref, extra = {}) {
   // Rjab hybride : ses règles n'ont pas suffi → sa mémoire des réponses Groq, puis Groq lui-même (si la clé est posée).
   let ai = null;
   if (missed && !extra.noLog && !r.setLang) {
-    ai = await aiFallback(text, ctx.lang, convo.m.last);
+    ai = await aiFallback(text, ctx.lang, convo.m.last, user?.gender);
     if (ai) { r.reply = ai.reply; r.links = []; r.listings = []; }
   }
+  // Homme → « ya sahbi », femme → « ya o5ti », inconnu → sans appel genré (profil du membre).
+  if (r.reply) r.reply = paceCalls(genderize(r.reply, r.setLang || ctx.lang, user?.gender), user?.gender, convo);
   if (missed && !extra.noLog && process.env.NODE_ENV !== 'test') logMiss(text, ctx.lang);
   // La personne a reformulé une phrase ratée et cette fois Rjab a compris : il retient le lien (appris après 2 fois).
   let selfLearned = null;

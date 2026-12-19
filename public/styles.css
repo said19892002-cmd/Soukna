@@ -879,3 +879,9 @@ label.radio input { width: auto; margin-top: 4px; flex: none; }
 .rj-vote button:hover, .rj-vote button:focus-visible { filter: none; opacity: 1; background: #F1F2F4; }
 .rj-vote.done { padding: 4px 6px; }
 [dir="rtl"] .rj-vote { margin: -4px 6px 2px 0; }
+
+/* Champs de discussion (Rjab, messages) : textarea d'une ligne, même look que l'ancien champ, sans barre noire de Chrome Android. */
+textarea.chatbox { resize: none; display: block; min-height: 52px; max-height: 120px; padding: 14px 18px; line-height: 1.4; border-radius: 26px; overflow-y: auto; scrollbar-width: none; }
+textarea.chatbox::-webkit-scrollbar { display: none; }
+.rjab-form, .chat form { align-items: flex-end; }
+textarea.chatbox:focus { outline: none; border-color: var(--blue); box-shadow: 0 0 0 3px rgba(30,79,216,.12); }
