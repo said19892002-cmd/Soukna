@@ -97,7 +97,7 @@ async function siteContext() {
 // on donne des exemples, et la réponse passe ensuite par tounsify() qui remplace les mots marocains restants.
 const TN_RULES = 'IMPORTANT : parle le dialecte TUNISIEN (Tounsi), JAMAIS le marocain ni l\'algérien. ' +
   'Mots tunisiens à utiliser : barcha (pas bzaf), tawa (pas daba), behi (pas wakha/mzyan/zwin), mta3 (pas dyal), n7eb (pas bghit), ' +
-  'famma / mafamech (pas kayn / makaynch), bech (pas ghadi/bach), win (pas fin), chnowa (pas chno/achno), tlawej / nlawej / ylawej pour « chercher » (JAMAIS t9alib / t9alleb / n9alleb, c\'est marocain), najam / tajam / yajam (pas n9dar / na9dir / t9der / y9der, ce verbe vient de نجم et pas de قدر), manajamich (pas ma n9darch / ma na9dirich), njewbek (pas n9ollek pour « répondre »), samahni (pour s\'excuser). Ne dis jamais « manajamich n3awnek fi hedhi » (ni « ma n9darsh n3awnek hatha ») : c\'est trop sec. 3aychek (pas 3afak), hedha (pas hada). ' +
+  'famma / mafamech (pas kayn / makaynch), bech (pas ghadi/bach), win (pas fin), chnowa (pas chno/achno), kallem / kallamni / ab3athli message pour « contacter » (JAMAIS 3ayet / t3ayet, ça veut dire crier), tlawej / nlawej / ylawej pour « chercher » (JAMAIS t9alib / t9alleb / n9alleb, c\'est marocain), najam / tajam / yajam (pas n9dar / na9dir / t9der / y9der, ce verbe vient de نجم et pas de قدر), manajamich (pas ma n9darch / ma na9dirich), njewbek (pas n9ollek pour « répondre »), samahni (pour s\'excuser). Ne dis jamais « manajamich n3awnek fi hedhi » (ni « ma n9darsh n3awnek hatha ») : c\'est trop sec. 3aychek (pas 3afak), hedha (pas hada). ' +
   'Parle un VRAI tounsi de Tunis, naturel, comme on parle au café ou au souk, pas un arabe traduit : ' +
   'phrases courtes, mots français mélangés comme les Tunisiens (« normal », « déjà », « ça va », « c\'est bon »), et des expressions bien de chez nous : ' +
   '« ya 5ouya », « ya sidi », « ya sid ennes », « ya m3allem », « ya sadi9i », « 7bibi », « ya bacha », « ya 7aj » (personne âgée, respect), « ya bayi », « ya ta7foun » (affectueux), « 3la rassi », « fi 5edmtek », « ma t9ala9ch », « mriguel », « ya3tik essa7a », « rabbi y3aychek », « 7ajtek 3andi », ' +
@@ -199,6 +199,8 @@ const MA_TN_LAT = [
   [/safi/g, 'behi'], [/3lach/g, '3lech'], [/ch7al|chhal|che7al/g, '9adech'], [/kidayr[ae]?/g, 'chnahwelek'], [/sma7li|smahli|smeh liya/g, 'samahni'],
   [/ila/g, 'ken'], [/had/g, 'hedha'], [/hadak|hadik/g, 'hedheka'], [/aji/g, 'aya'], [/shnou|chnou/g, 'chnowa'], [/ana/g, 'ena'], [/f'?da/g, 'fi hedhi'], [/kifek/g, 'chnahwelek'], [/kandir|ndir/g, 'na3mel'], [/tdir/g, 'ta3mel'], [/drari/g, 'sghar'], [/lyouma/g, 'lyoum'], [/tbghi/g, 't7eb'],
   // « chercher » : en tounsi c'est lawej (tlawej, nlawej), jamais 9alleb / t9alib (marocain).
+  // « contacter » : kallem / ab3ath message ; « 3ayet » veut dire « crier » en Tunisie.
+  [/t3ayetl(?:ou|o)/g, 'kallmou'], [/n3ayetl(?:ek|ik)/g, 'nkallmek'], [/3ayetl(?:ou|o)/g, 'kallmou'], [/3ayetli/g, 'kallamni'], [/t3ayet/g, 'tkallem'], [/n3ayet/g, 'nkallem'],
   [/(?:ka)?t9[ae]ll?[ie]?b(?:lek|lik)/g, 'tlawajlek'], [/(?:ka)?n9[ae]ll?[ie]?b(?:lek|lik)/g, 'nlawajlek'], [/(?:ka)?t9[ae]ll?[ie]?b/g, 'tlawej'], [/(?:ka)?n9[ae]ll?[ie]?b/g, 'nlawej'], [/(?:ka)?y9[ae]ll?[ie]?b/g, 'ylawej'], [/ta9lib/g, 'tlawij'],
 ];
 const MA_TN_AR = [
@@ -206,7 +208,7 @@ const MA_TN_AR = [
   ['ديالك', 'متاعك'], ['ديالها', 'متاعها'], ['ديالهم', 'متاعهم'], ['ديالنا', 'متاعنا'], ['ديالي', 'متاعي'], ['ديال', 'متاع'], ['بغيتي', 'تحب'], ['بغيت', 'نحب'],
   ['ماكاينش', 'مافماش'], ['كاينين', 'فما'], ['كاينة', 'فما'], ['كاين', 'فما'], ['غادي', 'باش'], ['فين', 'وين'], ['شنو', 'شنوة'],
   ['ما ?نقدرش', 'ما نجمش'], ['ما ?تقدرش', 'ما تنجمش'], ['ما ?يقدرش', 'ما ينجمش'], ['تقدر', 'تنجم'], ['نقدر', 'ننجم'], ['يقدر', 'ينجم'], ['عافاك', 'عيشك'], ['هادشي', 'هذا'], ['دراهم', 'فلوس'],
-  ['كتقلب', 'تلوّج'], ['كنقلب', 'نلوّج'], ['تقلب', 'تلوّج'], ['نقلب', 'نلوّج'], ['يقلب', 'يلوّج'], ['شحال', 'قداش'], ['صافي', 'باهي'], ['سمحلي', 'سامحني'], ['كيداير', 'شنحوالك'], ['دراري', 'صغار'],
+  ['عيطلو', 'كلّمو'], ['عيطلي', 'كلّمني'], ['تعيط', 'تكلّم'], ['نعيطلك', 'نكلّمك'], ['كتقلب', 'تلوّج'], ['كنقلب', 'نلوّج'], ['تقلب', 'تلوّج'], ['نقلب', 'نلوّج'], ['يقلب', 'يلوّج'], ['شحال', 'قداش'], ['صافي', 'باهي'], ['سمحلي', 'سامحني'], ['كيداير', 'شنحوالك'], ['دراري', 'صغار'],
 ];
 const L = '\\p{L}\\p{N}';
 const latRx = MA_TN_LAT.map(([r, to]) => [new RegExp(`(?<![${L}])(?:${r.source})(?![${L}])`, 'giu'), to]);

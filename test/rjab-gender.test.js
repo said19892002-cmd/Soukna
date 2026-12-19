@@ -50,3 +50,8 @@ test('« chercher » en tounsi : tlawej, jamais t9alib', () => {
   assert.equal(tounsify('fi 9albi', 'tn'), 'fi 9albi');
   assert.equal(tounsify('شنوة تقلب ؟', 'ar'), 'شنوة تلوّج ؟');
 });
+test('« contacter » en tounsi : kallem, jamais 3ayet (= crier)', () => {
+  assert.equal(tounsify('t3ayetlou 3al numéro', 'tn'), 'kallmou 3al numéro');
+  assert.equal(tounsify('3ayetli ki tal9a', 'tn'), 'kallamni ki tal9a');
+  assert.equal(tounsify('ama t3ayet lel vendeur', 'tn'), 'ama tkallem lel vendeur');
+});
