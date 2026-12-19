@@ -136,7 +136,12 @@ async function siteContext() {
     recent = rows.map((r) => `${r.title}${r.price ? ` (${r.price} DT)` : ''}`).join(' ; ');
   } catch { /* contexte facultatif */ }
   return `Catégories du site : ${cats}.` + (recent ? ` Annonces récentes : ${recent}.` : '') +
-    ' Sur Swikna : publier et modifier une annonce est gratuit, connexion par code e-mail, alertes de recherche, favoris, messagerie entre membres, prix en dinars (DT).';
+    ' Swikna est un SITE WEB (swikna.com), pas une application mobile. Il N\'Y A PAS d\'app Android, pas d\'app iPhone, rien sur Play Store ni App Store : ne dis JAMAIS « télécharge l\'app » ou « Nzel app ». ' +
+    ' Pour créer un compte : « Moi » en bas à droite → « Me connecter / M\'inscrire » → e-mail → code à 6 chiffres reçu par mail → remplir prénom + nom + gouvernorat (+ homme/femme). Gratuit. ' +
+    ' Pour publier une annonce : gros bouton + rouge en bas → catégorie → photos → titre → prix en DT → ville → « Publier ». Gratuit, sans limite. ' +
+    ' Les gros boutons du bas sont : Accueil, Rechercher, +, Messages, Moi. Favoris = cœur ❤️ sur une annonce (rangés dans « Moi » > « Favoris »). Alertes = la cloche 🔔. Messagerie = « Messages ». ' +
+    ' Ce qui N\'EXISTE PAS encore : paiement en ligne, livraison intégrée, Rjab au téléphone, annonces par SMS ou WhatsApp. Si on te le demande, dis que ce n\'est pas disponible plutôt que d\'inventer. ' +
+    ' Connexion par code e-mail, alertes de recherche, favoris, messagerie entre membres, prix en dinars (DT).';
 }
 
 // Les modèles confondent souvent la derja tunisienne avec la darija marocaine : on le dit clairement,
