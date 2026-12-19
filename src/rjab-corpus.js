@@ -65,7 +65,7 @@ export const CORPUS = [
   ['bkadech iphone 11', { i: 'price' }], ['b9adech el clio', { i: 'price' }], ['chhal soum karhba polo', { i: 'price' }], ['el soum mte3 frigo', { i: 'price' }],
   ['est ce que c est un bon prix', { i: 'price' }], ['قداش سوم ايفون 13', { i: 'price', L: 'ar' }], ['how much is a ps5', { i: 'price', L: 'en' }], ['yeswa 2000 ?', { i: 'price' }],
   // --- Vendre / publier
-  ['n7eb nbi3 karhbti', { i: 'sell' }], ['nheb nbi3 telifouni', { i: 'sell' }], ['kifech n7ot i3lan', { i: 'sell' }], ['comment publier une annonce', { i: 'sell' }],
+  ['n7eb nbi3 karhbti', { i: 'sell' }], ['nheb nbi3 telifouni', { i: 'sell' }], ['kifech n7ot i3lan', { i: 'faq' }], ['comment publier une annonce', { i: 'faq' }],
   ['je veux vendre mon frigo', { i: 'sell' }], ['n7eb nbi3', { i: 'sell' }], ['kifeh nbi3 fi swikna', { i: 'sell' }], ['nzid annonce', { i: 'sell' }],
   // --- Titre
   ['a3tini titre l iphone 13', { i: 'title' }], ['ktebli 3onwen l golf 7', { i: 'title' }], ['aide-moi pour le titre : clio 4', { i: 'title' }], ['chnowa nekteb fel annonce', { i: 'title' }],
@@ -151,7 +151,7 @@ export const CORPUS = [
   ['velo electrique', { i: 'search', c: 'leisure' }],
   // --- Lot 13 : phrases envoyées par le PDG et variantes (« nhabit » = publier une annonce)
   ['N7eb nhabit annonce nte3 voiture', { i: 'sell', c: 'vehicles' }], ['Non n7eb nhabit', { i: 'sell' }], ['nhabet i3lan', { i: 'sell' }],
-  ['kifech nhabit annonce', { i: 'sell', L: 'tn' }], ['n7ot karhbti lel bi3', { i: 'sell', c: 'vehicles' }], ['nheb nhabbat telifouni', { i: 'sell', c: 'phones' }],
+  ['kifech nhabit annonce', { i: 'faq', L: 'tn' }], ['n7ot karhbti lel bi3', { i: 'sell', c: 'vehicles' }], ['nheb nhabbat telifouni', { i: 'sell', c: 'phones' }],
   ['je veux deposer une annonce', { i: 'sell' }], ['habatli annonce', { i: 'sell' }], ['n7eb nensher i3lan', { i: 'sell' }],
   ['est-ce que quelqu un m a ecrit', { i: 'messages' }], ['kalemni ki tal9a dar fi sousse', { i: 'alertCreate' }], ['aatini des idees', { i: 'reco' }],
   ['chkoun ba3athli', { i: 'messages' }], ['favoriii mte3i', { i: 'favorites' }],
