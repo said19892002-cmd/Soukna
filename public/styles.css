@@ -541,6 +541,10 @@ html, body { overflow-x: clip; }
 .bubble { position: relative; }
 .bubble .mdel { position: absolute; top: -8px; inset-inline-start: -8px; width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--line); background: #fff; color: #6B7280; font-size: 11px; line-height: 1; cursor: pointer; opacity: .85; }
 .bubble.gone { font-style: italic; opacity: .6; }
+.bubble .mrep { position: absolute; top: -9px; inset-inline-end: -11px; width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--line); background: #fff; font-size: 12px; line-height: 1; cursor: pointer; opacity: .55; padding: 0; }
+.bubble .mrep:hover, .bubble .mrep:focus-visible { opacity: 1; }
+.bubble .mrep.done { opacity: 1; background: #FEE2E2; border-color: #FCA5A5; cursor: default; }
+.adm-msg { background: #FEF2F2; border-radius: 8px; padding: 6px 10px; font-size: 14px; white-space: pre-wrap; word-break: break-word; }
 .chat .head .delconv { margin-inline-start: auto; background: none; font-size: 18px; width: 40px; height: 40px; }
 .adm .pills { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
 .adm .pill { text-decoration: none; padding: 6px 12px; border-radius: 999px; background: #fff; border: 1px solid var(--line); font-size: 14px; font-weight: 600; color: var(--dark); cursor: pointer; }

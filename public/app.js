@@ -1226,13 +1226,19 @@ route(/^\/c\/(\d+)$/, async (app, m) => {
   const add = (list) => {
     for (const msg of list) {
       if (msg.id <= last) continue; last = msg.id;
-      box.insertAdjacentHTML('beforeend', html`<div class="bubble ${msg.mine ? 'mine' : ''} ${msg.deleted ? 'gone' : ''}" data-mid="${msg.id}">${msg.deleted ? html`🚫 ${t('msgDeleted')}` : msg.body}<time>${fmtTime(msg.created_at)}</time>${msg.mine && !msg.deleted ? html`<button class="mdel" data-mdel="${msg.id}" aria-label="${t('delete')}">✕</button>` : ''}</div>${msg.risky ? html`<div class="riskwarn">⚠️ ${t('riskWarn')}</div>` : ''}`.s);
+      box.insertAdjacentHTML('beforeend', html`<div class="bubble ${msg.mine ? 'mine' : ''} ${msg.deleted ? 'gone' : ''}" data-mid="${msg.id}">${msg.deleted ? html`🚫 ${t('msgDeleted')}` : msg.body}<time>${fmtTime(msg.created_at)}</time>${msg.mine && !msg.deleted ? html`<button class="mdel" data-mdel="${msg.id}" aria-label="${t('delete')}">✕</button>` : ''}${!msg.mine && !msg.deleted ? html`<button class="mrep" data-mrep="${msg.id}" aria-label="${t('reportMsg')}" title="${t('reportMsg')}">🚩</button>` : ''}</div>${msg.risky ? html`<div class="riskwarn">⚠️ ${t('riskWarn')}</div>` : ''}`.s);
     }
     box.scrollTop = box.scrollHeight;
   };
   add(first.messages);
   refreshUnread();
   box.addEventListener('click', async (e) => {
+    const r = e.target.closest('[data-mrep]');
+    if (r) {
+      if (r.disabled || !confirm(t('reportMsgQ'))) return;
+      try { await api(`/conversations/${id}/messages/${r.dataset.mrep}/report`, { method: 'POST', body: {} }); r.disabled = true; r.classList.add('done'); toast(t('reportMsgDone')); } catch { toast(t('errorGeneric')); }
+      return;
+    }
     const b = e.target.closest('[data-mdel]'); if (!b) return;
     if (!confirm(t('delMsgQ'))) return;
     try { await api(`/conversations/${id}/messages/${b.dataset.mdel}`, { method: 'DELETE' }); const el = b.closest('.bubble'); el.classList.add('gone'); el.innerHTML = `🚫 ${t('msgDeleted')}`; } catch { toast(t('errorGeneric')); }
@@ -1260,7 +1266,7 @@ route(/^\/c\/(\d+)$/, async (app, m) => {
     $('#mi').value = '';
     let r;
     try { r = await api(`/conversations/${id}/messages`, { method: 'POST', body: { body } }); } catch (err) {
-      $('#mi').value = body; return toast(err.code === 'bad_words' ? t('badWords').replace('%s', err.data?.word || '') : err.code === 'blocked' ? t('blockedShort') : t('errorGeneric'));
+      $('#mi').value = body; return toast(err.code === 'bad_words' ? t('msgRude').replace('%s', err.data?.word || '') : err.code === 'blocked' ? t('blockedShort') : t('errorGeneric'));
     }
     add([r.message]);
     askPush('message');
@@ -1290,7 +1296,7 @@ async function resetCard(box) {
   };
 }
 const ADM_TABS = [['dash', '📊 Tableau de bord'], ['reports', '🚩 Signalements'], ['listings', '📦 Annonces'], ['photos', '🖼 Photos'], ['users', '👥 Comptes'], ['words', '🤬 Mots interdits'], ['log', '📜 Journal'], ['brain', '🧠 Cerveau de Rjab'], ['rjab', '🎓 École de Rjab']];
-const ADM_ACT = { brain_add: '🧠 Mot ajouté au cerveau', brain_del: '🧠 Mot retiré du cerveau', brain_import: '🧠 Import de mots', brain_reply: '🧠 Réponse de Rjab modifiée', good_add: '✅ Mot autorisé', good_del: 'Mot autorisé retiré', ban: '⛔ Banni', unban: '✅ Débanni / réactivé', suspend: '⏸ Suspendu', verify: '☑️ Vérifié', unverify: 'Vérification retirée', wa_reset: '📵 Vérification WhatsApp retirée', hide: '🙈 Annonce masquée', fix: '↩️ Renvoyée au vendeur pour correction', fixed: '✏️ Corrigée par le vendeur', word_add: '🤬 Mot interdit ajouté', word_del: 'Mot interdit retiré', restore: '👁 Annonce remise en ligne', delete: '🗑 Annonce supprimée', dismiss: '👌 Signalement classé' };
+const ADM_ACT = { brain_add: '🧠 Mot ajouté au cerveau', brain_del: '🧠 Mot retiré du cerveau', brain_import: '🧠 Import de mots', brain_reply: '🧠 Réponse de Rjab modifiée', good_add: '✅ Mot autorisé', good_del: 'Mot autorisé retiré', ban: '⛔ Banni', unban: '✅ Débanni / réactivé', suspend: '⏸ Suspendu', verify: '☑️ Vérifié', unverify: 'Vérification retirée', wa_reset: '📵 Vérification WhatsApp retirée', hide: '🙈 Annonce masquée', fix: '↩️ Renvoyée au vendeur pour correction', fixed: '✏️ Corrigée par le vendeur', word_add: '🤬 Mot interdit ajouté', word_del: 'Mot interdit retiré', restore: '👁 Annonce remise en ligne', delete: '🗑 Annonce supprimée', dismiss: '👌 Signalement classé', msg_report_done: '💬 Signalement de message traité' };
 const ST_LABEL = { fix: 'À corriger', active: 'En ligne', sold: 'Vendue', hidden: 'Masquée', expired: 'Expirée', deleted: 'Supprimée', suspended: 'Suspendue (compte banni)' };
 const dt = (d) => d ? new Date(d).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—';
 const userState = (u) => u.banned ? html`<span class="tag bad">Banni</span>` : u.suspended_until && new Date(u.suspended_until) > new Date() ? html`<span class="tag warn">Suspendu jusqu'au ${dt(u.suspended_until)}</span>` : html`<span class="tag ok">Actif</span>`;
@@ -1417,7 +1423,7 @@ async function admAct(url, body, msg) {
 }
 route(/^\/admin\/u\/(\d+)$/, async (app, m) => {
   if (state.user?.role !== 'admin') return go('/');
-  const { user: u, listings, reports, log } = await api('/admin/users/' + m[1]);
+  const { user: u, listings, reports, log, msgReports } = await api('/admin/users/' + m[1]);
   const isAdm = u.role === 'admin';
   mount(app, html`<div class="page adm">${admHead(app, 'users')}
     <a class="linkbtn" href="/admin?t=users">← Tous les comptes</a>
@@ -1439,6 +1445,7 @@ route(/^\/admin\/u\/(\d+)$/, async (app, m) => {
     <h2>Annonces (${listings.length})</h2>
     ${listings.length ? html`<div class="adm-list">${listings.map((l) => admLRow(l))}</div>` : html`<p class="mut">Aucune annonce.</p>`}
     ${reports.length ? html`<h2>Signalements sur ses annonces</h2><div class="adm-list">${reports.map((r) => html`<div class="adm-row"><b>${r.title}</b><span>« ${r.reason} »</span><span class="mut">${r.status === 'open' ? 'À traiter' : 'Traité'} · ${dt(r.created_at)}</span></div>`)}</div>` : ''}
+    ${msgReports?.length ? html`<h2>Messages signalés (${msgReports.length})</h2><div class="adm-list">${msgReports.map((r) => html`<div class="adm-row"><span class="adm-msg">💬 « ${r.body} »</span>${r.reason ? html`<span>Raison : ${r.reason}</span>` : ''}<span class="mut">${r.status === 'open' ? 'À traiter' : 'Traité'} · ${dt(r.created_at)}</span></div>`)}</div>` : ''}
     <h2>Historique des actions</h2>
     ${log.length ? html`<div class="adm-list">${log.map((g) => html`<div class="adm-row"><span>${ADM_ACT[g.action] || g.action}${g.details ? ` · ${g.details}` : ''}</span><span class="mut">par ${g.admin || '?'} · ${dt(g.created_at)}</span></div>`)}</div>` : html`<p class="mut">Aucune action pour l'instant.</p>`}</div>`);
   app.querySelectorAll('[data-ua]').forEach((b) => b.onclick = () => {
@@ -1483,10 +1490,21 @@ route(/^\/admin$/, async (app) => {
       ${more ? html`<p class="mut">Seuls les 50 plus récents sont affichés : affine la recherche.</p>` : ''}</div>`);
     $('#usf').onsubmit = (e) => { e.preventDefault(); go(`/admin?t=users&f=${f}&q=${encodeURIComponent(e.target.q.value.trim())}`); };
   } else if (tab === 'reports') {
-    const { reports } = await api('/admin/reports');
+    const { reports, messages = [] } = await api('/admin/reports');
     mount(app, html`<div class="page adm">${admHead(app, tab)}
-      ${reports.length ? html`<div class="adm-list">${reports.map((r) => admLRow({ id: r.listing_id, title: r.title, status: r.status, user_id: r.user_id, seller_name: r.seller_name, reports: r.n }, html`<span class="adm-note">🚩 « ${r.reason} » · ${dt(r.created_at)}</span>`.s))}</div>` : html`<p class="mut">Aucun signalement en attente 👌</p>`}</div>`);
+      <h2>Annonces signalées (${reports.length})</h2>
+      ${reports.length ? html`<div class="adm-list">${reports.map((r) => admLRow({ id: r.listing_id, title: r.title, status: r.status, user_id: r.user_id, seller_name: r.seller_name, reports: r.n }, html`<span class="adm-note">🚩 « ${r.reason} » · ${dt(r.created_at)}</span>`.s))}</div>` : html`<p class="mut">Aucune annonce signalée 👌</p>`}
+      <h2>Messages signalés (${messages.length})</h2>
+      <p class="mut small">Seul le message signalé est visible ici, copié tel qu'il a été reçu : le reste de la conversation n'est jamais affiché. Les insultes connues sont déjà bloquées avant l'envoi.</p>
+      ${messages.length ? html`<div class="adm-list">${messages.map((r) => html`<div class="adm-row">
+        <span class="adm-msg">💬 « ${r.body} »</span>
+        <span>De <a href="/admin/u/${r.sender_id}"><b>${r.sender_name || '?'}</b></a> <span class="mut">#${r.sender_id}${r.n > 1 ? ` · 🚩 ${r.n} messages signalés` : ''}</span> → ${r.reporter_id ? html`<a href="/admin/u/${r.reporter_id}">${r.reporter_name || '?'}</a>` : html`<span class="mut">compte supprimé</span>`}${r.title ? html` <span class="mut">· annonce « ${r.title} »</span>` : ''}</span>
+        ${r.reason ? html`<span>Raison : ${r.reason}</span>` : ''}
+        <span class="mut">${dt(r.created_at)}</span>
+        <div class="row wrap"><a class="btn ghost small" href="/admin/u/${r.sender_id}">👤 Voir l'auteur (suspendre, bannir)</a><button class="btn small" data-mrd="${r.id}">👌 Traité</button><button class="btn ghost small" data-mword="${r.id}">🤬 Ajouter un mot interdit</button></div></div>`)}</div>` : html`<p class="mut">Aucun message signalé 👌</p>`}</div>`);
     bindLActions(app);
+    app.querySelectorAll('[data-mrd]').forEach((b) => b.onclick = () => admAct('/admin/message-reports/' + b.dataset.mrd, {}, ADM_ACT.msg_report_done));
+    app.querySelectorAll('[data-mword]').forEach((b) => b.onclick = () => go('/admin?t=words'));
   } else if (tab === 'listings') {
     const qv = sp.get('q') || '', st = sp.get('st') || '';
     const { listings } = await api(`/admin/listings?q=${encodeURIComponent(qv)}&st=${st}`);

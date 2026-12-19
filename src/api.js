@@ -1091,6 +1091,17 @@ api.post('/conversations/:id/messages', requireUser, limiter(60, 5), wrap(async 
   res.json({ message: m });
 }));
 
+// Signaler un message reçu (insulte, arnaque, harcèlement…). Seul ce message est copié pour l'équipe : le reste de la conversation n'est jamais lu.
+api.post('/conversations/:id/messages/:mid/report', requireUser, limiter(20, 60), wrap(async (req, res) => {
+  const c = await myConversation(req);
+  if (!c) return res.sendStatus(404);
+  const m = await one(`SELECT id, sender_id, body FROM messages WHERE id=$1 AND conversation_id=$2 AND sender_id<>$3 AND deleted_at IS NULL`, [Number(req.params.mid) || 0, c.id, req.user.id]);
+  if (!m) return res.sendStatus(404);
+  await q(`INSERT INTO message_reports(message_id, conversation_id, sender_id, reporter_id, body, reason) VALUES ($1,$2,$3,$4,$5,$6)
+    ON CONFLICT (message_id, reporter_id) DO NOTHING`, [m.id, c.id, m.sender_id, req.user.id, m.body, str(req.body?.reason, 300) || null]);
+  res.json({ ok: true });
+}));
+
 // Effacer un de ses messages : le texte est supprimé pour de bon, les deux voient « Message supprimé ».
 api.delete('/conversations/:id/messages/:mid', requireUser, wrap(async (req, res) => {
   const c = await myConversation(req);
@@ -1306,7 +1317,7 @@ api.post('/admin/reset', requireUser, requireAdmin, limiter(5, 3600), wrap(async
   } else {
     listings = (await q('DELETE FROM listings')).rowCount;
     // Une seule requête (et une seule transaction) pour vider les tables liées, y compris les lignes des admins.
-    await q(['messages', 'conversations', 'favorites', 'saved_searches', 'reviews', 'reports', 'follows', 'interest_events', 'user_blocks'].map((t) => `DELETE FROM ${t}`).join(';'));
+    await q(['message_reports', 'messages', 'conversations', 'favorites', 'saved_searches', 'reviews', 'reports', 'follows', 'interest_events', 'user_blocks'].map((t) => `DELETE FROM ${t}`).join(';'));
     users = (await q(`DELETE FROM users WHERE role<>'admin' AND id<>$1`, [req.user.id])).rowCount;
   }
   await q(`INSERT INTO settings(key, value) VALUES ('demo_seed','off') ON CONFLICT (key) DO UPDATE SET value='off'`);
@@ -1323,7 +1334,7 @@ api.get('/admin/stats', requireUser, requireAdmin, wrap(async (_req, res) => {
     (SELECT count(*)::int FROM listings WHERE status='active') listings,
     (SELECT count(*)::int FROM listings WHERE created_at > now() - interval '7 days' AND status<>'deleted') listings7,
     (SELECT count(*)::int FROM messages WHERE created_at > now() - interval '7 days') messages7,
-    (SELECT count(*)::int FROM reports WHERE status='open') reports,
+    (SELECT count(*)::int FROM reports WHERE status='open') + (SELECT count(*)::int FROM message_reports WHERE status='open') reports,
     (SELECT count(*)::int FROM users WHERE banned OR suspended_until > now()) blocked`);
   const days = await many(`SELECT to_char(g.day, 'DD/MM') d,
       (SELECT count(*)::int FROM users WHERE created_at::date = g.day::date) u,
@@ -1356,12 +1367,13 @@ api.get('/admin/users/:id', requireUser, requireAdmin, wrap(async (req, res) => 
   const id = Number(req.params.id) || 0;
   const user = await one(`SELECT ${USER_COLS}, (SELECT display_name FROM users i WHERE i.id=u.invited_by) invited_by_name FROM users u WHERE u.id=$1`, [id]);
   if (!user) return res.sendStatus(404);
-  const [listings, reports, log] = await Promise.all([
+  const [listings, reports, log, msgReports] = await Promise.all([
     many(`SELECT id, title, price, status, views, created_at FROM listings WHERE user_id=$1 ORDER BY created_at DESC LIMIT 100`, [id]),
     many(`SELECT r.id, r.reason, r.status, r.created_at, l.id listing_id, l.title FROM reports r JOIN listings l ON l.id=r.listing_id WHERE l.user_id=$1 ORDER BY r.created_at DESC LIMIT 50`, [id]),
     many(`SELECT g.action, g.details, g.created_at, a.display_name admin FROM admin_log g LEFT JOIN users a ON a.id=g.admin_id WHERE g.target_type='user' AND g.target_id=$1 ORDER BY g.created_at DESC LIMIT 30`, [id]),
+    many(`SELECT id, body, reason, status, created_at FROM message_reports WHERE sender_id=$1 ORDER BY created_at DESC LIMIT 50`, [id]),
   ]);
-  res.json({ user, listings, reports, log });
+  res.json({ user, listings, reports, log, msgReports });
 }));
 
 api.post('/admin/users/:id', requireUser, requireAdmin, wrap(async (req, res) => {
@@ -1397,7 +1409,19 @@ api.post('/admin/users/:id', requireUser, requireAdmin, wrap(async (req, res) =>
 api.get('/admin/reports', requireUser, requireAdmin, wrap(async (_req, res) => {
   res.json({ reports: await many(`SELECT r.id, r.reason, r.created_at, l.id AS listing_id, l.title, l.status, l.user_id, u.display_name AS seller_name,
       (SELECT count(*)::int FROM reports x WHERE x.listing_id=l.id AND x.status='open') n
-    FROM reports r JOIN listings l ON l.id=r.listing_id JOIN users u ON u.id=l.user_id WHERE r.status='open' ORDER BY r.created_at DESC LIMIT 200`) });
+    FROM reports r JOIN listings l ON l.id=r.listing_id JOIN users u ON u.id=l.user_id WHERE r.status='open' ORDER BY r.created_at DESC LIMIT 200`),
+    messages: await many(`SELECT r.id, r.body, r.reason, r.created_at, r.conversation_id, r.sender_id, s.display_name AS sender_name, r.reporter_id, p.display_name AS reporter_name,
+        (SELECT count(*)::int FROM message_reports x WHERE x.sender_id=r.sender_id) n, l.title
+      FROM message_reports r JOIN users s ON s.id=r.sender_id LEFT JOIN users p ON p.id=r.reporter_id
+      LEFT JOIN conversations c ON c.id=r.conversation_id LEFT JOIN listings l ON l.id=c.listing_id
+      WHERE r.status='open' ORDER BY r.created_at DESC LIMIT 200`) });
+}));
+// Signalement de message traité (après avoir, si besoin, suspendu l'auteur depuis sa fiche).
+api.post('/admin/message-reports/:id', requireUser, requireAdmin, wrap(async (req, res) => {
+  const r = await one(`UPDATE message_reports SET status='done', done_at=now() WHERE id=$1 AND status='open' RETURNING id, sender_id`, [Number(req.params.id) || 0]);
+  if (!r) return res.sendStatus(404);
+  await alog(req, 'msg_report_done', 'user', r.sender_id, `signalement de message #${r.id}`);
+  res.json({ ok: true });
 }));
 api.get('/admin/listings', requireUser, requireAdmin, wrap(async (req, res) => {
   const qs = str(req.query.q, 80).toLowerCase();

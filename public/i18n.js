@@ -1,6 +1,6 @@
 export const STRINGS = {
   fr: {
-    forYou: 'Pour toi', recent: 'Récent', search: 'Rechercher', sell: 'Vendre', messages: 'Messages', favorites: 'Favoris', me: 'Moi',
+    msgRude: 'Message pas envoyé : « %s » n\'est pas autorisé. Reste courtois stp 😊', reportMsg: 'Signaler ce message', reportMsgQ: 'Signaler ce message à l\'équipe Swikna ? Seul ce message lui sera transmis, pas le reste de la conversation.', reportMsgDone: 'Merci, message signalé. On va vérifier 🙏', forYou: 'Pour toi', recent: 'Récent', search: 'Rechercher', sell: 'Vendre', messages: 'Messages', favorites: 'Favoris', me: 'Moi',
     searchPh: 'Ex : karhba, iphone, dar à louer…', allCats: 'Toutes catégories', allGovs: 'Toute la Tunisie',
     priceMin: 'Prix min', priceMax: 'Prix max', sortRecent: 'Plus récentes', sortAsc: 'Prix croissant', sortDesc: 'Prix décroissant',
     noResults: 'Aucune annonce trouvée. Essaie un autre mot ou une autre ville.', dt: 'DT', priceFree: 'Prix à débattre',
@@ -39,7 +39,7 @@ export const STRINGS = {
     notifications: 'Notifications', notifHint: 'Seulement pour tes messages et les nouvelles annonces des vendeurs que tu suis. Jamais de pub.', pushBlocked: 'Notifications bloquées dans les réglages du téléphone.', listingsWord: 'annonces',
   },
   ar: {
-    forYou: 'ليك', recent: 'الجديد', search: 'لوّج', sell: 'بيع', messages: 'الرسائل', favorites: 'المفضلة', me: 'حسابي',
+    msgRude: 'الميساج ما تبعثش: « %s » موش مسموحة. خلّيك مؤدّب يعيشك 😊', reportMsg: 'بلّغ على الميساج هذا', reportMsgQ: 'تبلّغ فريق سويقنا على الميساج هذا؟ الميساج هذا برك يوصلهم، موش بقية المحادثة.', reportMsgDone: 'يعيشك، تبلّغ. باش نثبتو 🙏', forYou: 'ليك', recent: 'الجديد', search: 'لوّج', sell: 'بيع', messages: 'الرسائل', favorites: 'المفضلة', me: 'حسابي',
     searchPh: 'مثلا: كرهبة، ايفون، دار للكراء…', allCats: 'كل الأصناف', allGovs: 'كل تونس',
     priceMin: 'أقل سوم', priceMax: 'أكبر سوم', sortRecent: 'الأحدث', sortAsc: 'السوم من الأرخص', sortDesc: 'السوم من الأغلى',
     noResults: 'ما لقينا حتى إعلان. جرّب كلمة أخرى ولا مدينة أخرى.', dt: 'د.ت', priceFree: 'السوم للنقاش',
@@ -78,7 +78,7 @@ export const STRINGS = {
     notifications: 'التنبيهات', notifHint: 'كان للرسائل والإعلانات الجديدة متاع اللي تتابعهم. ما فماش إشهار.', pushBlocked: 'التنبيهات مسكّرة في إعدادات التلفون.', listingsWord: 'إعلانات',
   },
   en: {
-    forYou: 'For you', recent: 'Recent', search: 'Search', sell: 'Sell', messages: 'Messages', favorites: 'Favourites', me: 'Me',
+    msgRude: 'Message not sent: “%s” isn\'t allowed. Please stay polite 😊', reportMsg: 'Report this message', reportMsgQ: 'Report this message to the Swikna team? Only this message is sent to them, not the rest of the conversation.', reportMsgDone: 'Thanks, message reported. We\'ll check it 🙏', forYou: 'For you', recent: 'Recent', search: 'Search', sell: 'Sell', messages: 'Messages', favorites: 'Favourites', me: 'Me',
     searchPh: 'E.g. car, iPhone, flat to rent…', allCats: 'All categories', allGovs: 'All of Tunisia',
     priceMin: 'Min price', priceMax: 'Max price', sortRecent: 'Most recent', sortAsc: 'Price: low to high', sortDesc: 'Price: high to low',
     noResults: 'No listings found. Try another word or another city.', dt: 'TND', priceFree: 'Price negotiable',
