@@ -921,4 +921,5 @@ test('Rjab × Groq : derja tunisienne, pas marocaine', async () => {
   const m = G.groqMessages('salam', 'tn', '');
   assert.match(m[0].content, /TUNISIEN/); assert.ok(m.length > 2, 'exemples tunisiens'); assert.equal(m.at(-1).content, 'salam');
   assert.doesNotMatch(G.groqMessages('hello', 'en', '')[0].content, /TUNISIEN/);
+  assert.match(G.groqMessages('hello', 'en', '')[0].content, /PERSONNALITÉ.*mitrabi.*ba7bou7.*rzin/s, 'personnalité dans toutes les langues');
 });
