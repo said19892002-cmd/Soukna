@@ -827,6 +827,31 @@ test('Rjab hybride : Groq en secours, réponse retenue, rien sans clé', async (
   } finally { delete process.env.GROQ_API_KEY; delete process.env.GROQ_URL; fake.close(); }
 });
 
+test('Rjab × Groq : jamais deux fois le même refus', async () => {
+  const { createServer } = await import('node:http');
+  const bodies = []; const replies = ['Samahni ya sahbi, hedhi mouch men 5edmti 😊', 'Ya 7asra, fil 7keya hedhi manajamich n3awnek 🙏'];
+  const fake = createServer((req, res) => {
+    let b = ''; req.on('data', (d) => (b += d)); req.on('end', () => {
+      bodies.push(JSON.parse(b)); res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify({ choices: [{ message: { content: replies[(bodies.length - 1) % 2] } }] }));
+    });
+  }).listen(4013);
+  const G = await import('../src/rjab-groq.js');
+  await pool.query('TRUNCATE rjab_ai_answers'); await G.loadAiMemory();
+  const c = client();
+  try {
+    process.env.GROQ_API_KEY = 'test'; process.env.GROQ_URL = 'http://localhost:4013/';
+    const r1 = await c('/assistant', { method: 'POST', body: { text: 'blorgutz frimpak zut' } });
+    const r2 = await c('/assistant', { method: 'POST', body: { text: 'blorgutz frimpak zut' } });
+    assert.equal(bodies.length, 2, 'refus retenu mais redemandé à Groq'); assert.notEqual(r1.data.reply, r2.data.reply);
+    assert.match(bodies[1].messages[0].content, /NE LES RÉPÈTE PAS.*mouch men 5edmti/s, 'Groq connaît le refus précédent');
+    assert.match(bodies[0].messages[0].content, /UN emoji/);
+    delete process.env.GROQ_API_KEY;
+    const r3 = await c('/assistant', { method: 'POST', body: { text: 'blorgutz frimpak zut' } });
+    assert.equal(r3.data.ai, 'memory', 'sans Groq, la mémoire répond encore');
+  } finally { delete process.env.GROQ_API_KEY; delete process.env.GROQ_URL; await pool.query('TRUNCATE rjab_ai_answers'); await G.loadAiMemory(); fake.close(); }
+});
+
 test('Panneau Rjab × Groq : interrupteur, tokens, session d\'apprentissage', async () => {
   const { createServer } = await import('node:http');
   let calls = 0;

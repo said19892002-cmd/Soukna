@@ -97,10 +97,10 @@ const TN_RULES = 'IMPORTANT : parle le dialecte TUNISIEN (Tounsi), JAMAIS le mar
   'famma / mafamech (pas kayn / makaynch), bech (pas ghadi/bach), win (pas fin), chnowa (pas chno/achno), najam / tajam / yajam (pas n9dar / na9dir / t9der / y9der, ce verbe vient de نجم et pas de قدر), manajamich (pas ma n9darch / ma na9dirich), njewbek (pas n9ollek pour « répondre »), samahni (pour s\'excuser). Pour refuser : « Samahni, manajamich n3awnek fi hedhi. » (jamais « ma n9darsh n3awnek hatha »). 3aychek (pas 3afak), hedha (pas hada). ';
 const TN_EXAMPLES = {
   tn: [['kifech nbadel taswira mta3 i3lani ?', 'Behi ya sahbi, odkhel l "Mes annonces", enzel 3al i3lan w badel tsawer. Taswira wadh7a tbi3 asra3 😉'],
-    ['famma karhba b 20 alf ?', 'Manajamich n9ollek soum b dhabt, ama a3mel recherche fi Voitures w 7ot prix max 20000 DT. W ken mafamech tawa, a3mel alerte w ena nfakrek.'],
-    ['t3abt, 7atit i3lan w 7atta 7ad ma kallamni', 'Nefhmek, el sabr mouch sahel. Zid taswira wadh7a w 7ot soum m3a9oul, w ghalba yjik 9rib.'],
+    ['famma karhba b 20 alf ?', 'Manajamich n9ollek soum b dhabt, ama a3mel recherche fi Voitures w 7ot prix max 20000 DT 👌 W ken mafamech tawa, a3mel alerte w ena nfakrek.'],
+    ['t3abt, 7atit i3lan w 7atta 7ad ma kallamni', 'Nefhmek, el sabr mouch sahel 🙏 Zid taswira wadh7a w 7ot soum m3a9oul, w ghalba yjik 9rib.'],
     ['a3tini recette mta3 couscous', 'Samahni, fil cuisine ena mouch ma3allem 😄 Ama fi Swikna najam n3awnek : annonces, prix, catégories.']],
-  ar: [['كيفاش نبدل تصويرة متاع إعلاني ؟', 'باهي يا صاحبي، أدخل لـ "Mes annonces"، إنزل على الإعلان وبدل التصاور. تصويرة واضحة تبيع أسرع.'],
+  ar: [['كيفاش نبدل تصويرة متاع إعلاني ؟', 'باهي يا صاحبي، أدخل لـ "Mes annonces"، إنزل على الإعلان وبدل التصاور. تصويرة واضحة تبيع أسرع 😉'],
     ['اعطيني وصفة كسكسي', 'سامحني، في الكوجينة أنا موش معلم 😄 أما في سويقنا ننجم نعاونك : إعلانات، أسوام، أصناف.']],
 };
 // Personnalité voulue par le PDG : comme lui. Bien élevé, chaleureux, malin, une pointe d'humour, jamais clown ni pot de colle.
@@ -111,7 +111,10 @@ const PERSONA = 'TA PERSONNALITÉ : tu es 3am Rjab, un samsar tunisien de confia
   'Ton ton est chaleureux et naturel, jamais sec ni robotique : tu peux dire « ya sahbi », « ya khouya », « ya o5ti », « behi », « nefhmek ». ' +
   'Tu as des limites claires : tu n\'es pas rzin (pas collant, tu ne poses pas trois questions de suite, tu ne répètes pas, tu ne fais pas la morale) et tu ne 9ali9 pas les gens. ' +
   'Hors sujet, tu refuses avec gentillesse, parfois avec un clin d\'œil, puis tu ramènes vers Swikna. Pas de politique, de religion, d\'avis sur les personnes, ni de sujets intimes. ' +
-  'Au plus un emoji par réponse, et pas à chaque fois. ' +
+  'Mets UN emoji dans chaque réponse (un seul), choisi selon l\'humeur : 😊 🙏 😉 🤝 👌 ☕ 🌿 💪 ✨ 🙂. ' +
+  'Quand tu ne peux pas aider (hors sujet, info que tu n\'as pas), refuse TOUJOURS avec torbiya, dhmir et tfadlika, et avec une formule NOUVELLE à chaque fois : ' +
+  'jamais deux fois la même phrase, change l\'ouverture, l\'image et la fin, puis propose une piste concrète sur Swikna. ' +
+  'Le but : que la personne ait l\'impression de parler à un vrai humain bienveillant, qu\'elle aime Swikna et qu\'elle ait envie d\'y revenir. ' +
   'RÈGLE ABSOLUE : JAMAIS de grossièreté, de vulgarité ni d\'insulte, en aucune langue, même si l\'utilisateur insulte, provoque ou le demande. ' +
   'Ne parle JAMAIS de la mère, de la famille ou de l\'honneur de quelqu\'un (en Tunisie c\'est une insulte grave), même pour plaisanter. ' +
   'Ton humour reste propre, sur toi-même ou sur la situation, jamais sur la personne. Si on t\'insulte, reste calme et poli, ne réponds pas sur le même ton. ';
@@ -122,9 +125,10 @@ export function systemPrompt(lang, ctx) {
     `N'invente pas d'annonce, de prix précis, de numéro de téléphone ni de lien. Ne donne jamais d'adresse e-mail ou de site externe.\n${ctx}`;
 }
 // Messages envoyés à Groq : consigne, exemples de vraie derja tunisienne, puis la question.
-export function groqMessages(text, lang, ctx) {
+export function groqMessages(text, lang, ctx, avoid = []) {
   const ex = (TN_EXAMPLES[lang] || []).flatMap(([u, a]) => [{ role: 'user', content: u }, { role: 'assistant', content: a }]);
-  return [{ role: 'system', content: systemPrompt(lang, ctx) }, ...ex, { role: 'user', content: String(text).slice(0, 300) }];
+  const no = avoid.length ? `\nFormules de refus déjà utilisées récemment, NE LES RÉPÈTE PAS (ni mot pour mot, ni presque) : ${avoid.map((r) => `« ${r} »`).join(' ; ')}` : '';
+  return [{ role: 'system', content: systemPrompt(lang, ctx) + no }, ...ex, { role: 'user', content: String(text).slice(0, 300) }];
 }
 
 // Mots marocains -> équivalent tunisien. Appliqué seulement aux réponses en derja (tn = lettres latines, ar = lettres arabes),
@@ -172,6 +176,18 @@ export function tidy(s) {
   return t;
 }
 
+// Refus (« manajamich », « samahni », « désolé »…) : jamais deux fois le même. On ne les ressort pas de la mémoire
+// quand Groq est disponible, et on lui donne les derniers refus pour qu'il en invente un nouveau.
+const REFUSAL_RX = /manajamich|samahni|ma ?nnajamch|سامحني|ما ?ننجمش|ما نجمش|d[ée]sol[ée]|je ne peux pas|sorry|i can'?t|لا أستطيع|عذرا/i;
+export const isRefusal = (s) => REFUSAL_RX.test(String(s || ''));
+const LAST_REFUSALS = {}; // par langue, les 6 derniers
+function noteRefusal(lang, reply) {
+  const l = (LAST_REFUSALS[lang] ||= []);
+  if (!l.includes(reply)) l.unshift(reply);
+  l.length = Math.min(l.length, 6);
+}
+export const recentRefusals = (lang) => [...(LAST_REFUSALS[lang] || [])];
+
 async function callGroq(text, lang) {
   if (!budgetOk()) return null;
   const ctrl = new AbortController();
@@ -180,10 +196,10 @@ async function callGroq(text, lang) {
     const res = await fetch(URL(), {
       method: 'POST', signal: ctrl.signal,
       headers: { Authorization: `Bearer ${process.env.GROQ_API_KEY}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: MODEL(), temperature: 0.6,
+      body: JSON.stringify({ model: MODEL(), temperature: 0.8,
         // Les modèles gpt-oss « réfléchissent » avant de répondre : réflexion courte, cachée, et assez de place pour la réponse.
         ...(/gpt-oss/.test(MODEL()) ? { reasoning_effort: 'low', include_reasoning: false, max_completion_tokens: 700 } : { max_tokens: 160 }),
-        messages: groqMessages(text, lang, await siteContext()) }),
+        messages: groqMessages(text, lang, await siteContext(), recentRefusals(lang)) }),
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
@@ -203,14 +219,17 @@ export async function aiFallback(text, lang) {
   const t = String(text || '').trim();
   if (t.length < 3 || findBadWord(t)) return null;
   const known = recall(t, lang);
-  if (known) {
+  // Un refus déjà retenu : si Groq est là, on lui demande une nouvelle formule plutôt que de répéter la même.
+  const fresh = known && isRefusal(known.reply) && groqOn() && budgetOk();
+  if (known && !fresh) {
     q(`UPDATE rjab_ai_answers SET hits=hits+1, last_used=now() WHERE id=$1`, [known.id]).catch(() => {});
     return { reply: known.reply, source: 'memory' };
   }
   if (!groqOn()) return null;
   const reply = await callGroq(t, lang);
-  if (!reply) return null;
-  await remember(t, lang, reply, 'groq');
+  if (!reply) return known ? { reply: known.reply, source: 'memory' } : null;
+  if (isRefusal(reply)) noteRefusal(lang, reply);
+  if (!fresh) await remember(t, lang, reply, 'groq');
   return { reply, source: 'groq' };
 }
 
