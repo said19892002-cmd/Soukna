@@ -533,7 +533,7 @@ test('Rjab plus malin : questions sur Swikna, suite de conversation, apprend tou
   const d = await ask('ar5es', { context: b.context });
   assert.match(d.query, /sort=price_asc/);
   // Apprend tout seul après 2 reformulations
-  const miss = 'blablouti zorgamouch ' + ['ki', 'ka', 'ko', 'ku'][Math.floor(Math.random() * 4)] + Date.now().toString(36).replace(/[0-9]/g, '');
+  const miss = 'blablouti zorgamouch ' + ['ki', 'ka', 'ko', 'ku'][Math.floor(Math.random() * 4)] + Date.now().toString(36).replace(/./g, (ch) => 'qxzvjw'[parseInt(ch, 36) % 6]); // lettres sans voyelles : ne ressemble jamais à une question de la FAQ
   for (let i = 0; i < 2; i++) { assert.equal((await ask(miss)).intent, 'none'); await ask('nheb nbi3 karhbti', { prevMiss: miss }); }
   assert.equal((await ask(miss)).intent, 'sell');
   const row = await pool.query(`SELECT source FROM rjab_learned WHERE text=$1`, [miss]);
@@ -827,6 +827,31 @@ test('Rjab hybride : Groq en secours, réponse retenue, rien sans clé', async (
   } finally { delete process.env.GROQ_API_KEY; delete process.env.GROQ_URL; fake.close(); }
 });
 
+test('Rjab × Groq : jamais deux fois le même refus', async () => {
+  const { createServer } = await import('node:http');
+  const bodies = []; const replies = ['Samahni ya sahbi, hedhi mouch men 5edmti 😊', 'Ya 7asra, fil 7keya hedhi manajamich n3awnek 🙏'];
+  const fake = createServer((req, res) => {
+    let b = ''; req.on('data', (d) => (b += d)); req.on('end', () => {
+      bodies.push(JSON.parse(b)); res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify({ choices: [{ message: { content: replies[(bodies.length - 1) % 2] } }] }));
+    });
+  }).listen(4013);
+  const G = await import('../src/rjab-groq.js');
+  await pool.query('TRUNCATE rjab_ai_answers'); await G.loadAiMemory();
+  const c = client();
+  try {
+    process.env.GROQ_API_KEY = 'test'; process.env.GROQ_URL = 'http://localhost:4013/';
+    const r1 = await c('/assistant', { method: 'POST', body: { text: 'blorgutz frimpak zut' } });
+    const r2 = await c('/assistant', { method: 'POST', body: { text: 'blorgutz frimpak zut' } });
+    assert.equal(bodies.length, 2, 'refus retenu mais redemandé à Groq'); assert.notEqual(r1.data.reply, r2.data.reply);
+    assert.match(bodies[1].messages[0].content, /NE LES RÉPÈTE PAS.*mouch men 5edmti/s, 'Groq connaît le refus précédent');
+    assert.match(bodies[0].messages[0].content, /UN emoji/);
+    delete process.env.GROQ_API_KEY;
+    const r3 = await c('/assistant', { method: 'POST', body: { text: 'blorgutz frimpak zut' } });
+    assert.equal(r3.data.ai, 'memory', 'sans Groq, la mémoire répond encore');
+  } finally { delete process.env.GROQ_API_KEY; delete process.env.GROQ_URL; await pool.query('TRUNCATE rjab_ai_answers'); await G.loadAiMemory(); fake.close(); }
+});
+
 test('Panneau Rjab × Groq : interrupteur, tokens, session d\'apprentissage', async () => {
   const { createServer } = await import('node:http');
   let calls = 0;
@@ -921,4 +946,8 @@ test('Rjab × Groq : derja tunisienne, pas marocaine', async () => {
   const m = G.groqMessages('salam', 'tn', '');
   assert.match(m[0].content, /TUNISIEN/); assert.ok(m.length > 2, 'exemples tunisiens'); assert.equal(m.at(-1).content, 'salam');
   assert.doesNotMatch(G.groqMessages('hello', 'en', '')[0].content, /TUNISIEN/);
+  assert.match(G.groqMessages('hello', 'en', '')[0].content, /PERSONNALITÉ.*mitrabi.*dhmir.*rigolo.*maron.*rzin.*client est roi/s, 'personnalité dans toutes les langues');
+  assert.match(G.groqMessages('hello', 'en', '')[0].content, /JAMAIS de grossièreté.*mère.*CLIENT DIFFICILE/s, 'zéro insulte, jamais la mère');
+  for (const bad of ['El couscous 3and ommek a7sen.', 'الكسكسي عند أمك أحسن', 'Demande à ta mère.']) assert.equal(G.tidy(bad), null, bad);
+  assert.equal(G.tidy('Behi ya sahbi, a3mel alerte.'), 'Behi ya sahbi, a3mel alerte.');
 });

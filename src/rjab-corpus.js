@@ -78,6 +78,9 @@ export const CORPUS = [
   // --- Recommandations
   ['chnowa fama jdid', { i: 'reco' }], ['propose moi des annonces', { i: 'reco' }], ['a3tini 7ajet behin', { i: 'reco' }], ['chnowa tansa7ni', { i: 'reco' }], ['warrini chnowa fama', { i: 'reco' }],
   // --- Aide
+  ['Hee rjab', { i: 'reco' }], ['Ya si Rjab', { i: 'reco' }], ['Yee Rjab w5ayii', { i: 'reco' }], ['Ye becha', { i: 'reco' }],
+  ['Salemou 3alyikom', { i: 'talk' }], ['Assalamou alaykoum', { i: 'talk' }], ['salam 3leykom rjab', { i: 'talk' }],
+  ['Fech tnajem t3awini', { i: 'help' }], ['kifech tnajem t3awenni', { i: 'help' }], ['f chnowa tnajem t3awni', { i: 'help' }], ['Tu peux m\'aider en quoi ?', { i: 'help' }], ['how can you help', { i: 'help' }],
   ['3awenni', { i: 'help' }], ['chnowa ta3ref ta3mel', { i: 'help' }], ['kifech nesta3mlek', { i: 'help' }], ['aide', { i: 'help' }],
   // --- Hors sujet (poliment refusé)
   ['chnowa ta9es lyoum', { i: 'off' }], ['chkoun rba7 el match', { i: 'off' }], ['a3tini recette couscous', { i: 'off' }], ['3awenni fel devoir', { i: 'off' }], ['parle moi de politique', { i: 'off' }],
