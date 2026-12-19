@@ -9,7 +9,34 @@ import { CATEGORIES } from './catalog.js';
 const URL = () => process.env.GROQ_URL || 'https://api.groq.com/openai/v1/chat/completions';
 const MODEL = () => process.env.GROQ_MODEL || 'llama-3.1-8b-instant';
 const DAILY_MAX = () => Number(process.env.GROQ_DAILY_MAX) || 2000; // bien en dessous du quota gratuit de Groq
-export const groqOn = () => !!process.env.GROQ_API_KEY;
+export const groqKey = () => !!process.env.GROQ_API_KEY;
+// Interrupteur de l'admin (table settings, clé groq_enabled '1'/'0') : OFF = Rjab répond seul, avec ses règles et sa mémoire.
+let ENABLED = true;
+export const groqOn = () => groqKey() && ENABLED;
+export async function setGroqEnabled(on) {
+  ENABLED = !!on;
+  await q(`INSERT INTO settings(key, value) VALUES ('groq_enabled',$1) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value`, [ENABLED ? '1' : '0']);
+}
+// Compteurs gardés en base (survivent aux redémarrages) : tokens et appels depuis le début, et ceux du jour.
+const USAGE = { tokens: 0, calls: 0, day: '', dayCalls: 0, dayTokens: 0 };
+async function loadSettings() {
+  const rows = await many(`SELECT key, value FROM settings WHERE key IN ('groq_enabled','groq_tokens_used','groq_calls','groq_day')`);
+  const v = Object.fromEntries(rows.map((r) => [r.key, r.value]));
+  ENABLED = v.groq_enabled !== '0';
+  USAGE.tokens = Number(v.groq_tokens_used) || 0; USAGE.calls = Number(v.groq_calls) || 0;
+  try { const d = JSON.parse(v.groq_day || '{}'); Object.assign(USAGE, { day: d.d || '', dayCalls: d.c || 0, dayTokens: d.t || 0 }); } catch { /* ignoré */ }
+}
+const today = () => new Date().toISOString().slice(0, 10);
+function rollDay() { const d = today(); if (USAGE.day !== d) Object.assign(USAGE, { day: d, dayCalls: 0, dayTokens: 0 }); }
+async function countUsage(tokens) {
+  rollDay();
+  USAGE.calls++; USAGE.dayCalls++; USAGE.tokens += tokens; USAGE.dayTokens += tokens;
+  const set = (k, v) => q(`INSERT INTO settings(key, value) VALUES ($1,$2) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value`, [k, String(v)]);
+  try {
+    await set('groq_tokens_used', USAGE.tokens); await set('groq_calls', USAGE.calls);
+    await set('groq_day', JSON.stringify({ d: USAGE.day, c: USAGE.dayCalls, t: USAGE.dayTokens }));
+  } catch (e) { console.error('groq usage', e.message); }
+}
 
 const LANG_TXT = {
   tn: 'derja tunisienne écrite en lettres latines (arabizi, avec 3, 7, 9…)',
@@ -25,6 +52,7 @@ export const aiKey = (s) => String(s || '').toLowerCase().normalize('NFD').repla
 // Réponses déjà retenues, gardées en mémoire pour reconnaître aussi les phrases presque pareilles.
 let MEMORY = [];
 export async function loadAiMemory() {
+  try { await loadSettings(); } catch (e) { console.error('groq settings', e.message); }
   try {
     const rows = await many(`SELECT id::int, key, lang, reply FROM rjab_ai_answers WHERE enabled ORDER BY id DESC LIMIT 5000`);
     MEMORY = rows.map((r) => ({ ...r, f: features(r.key) }));
@@ -42,12 +70,7 @@ function recall(text, lang) {
   return score >= 0.9 ? best : null;
 }
 
-let day = '', used = 0;
-function budgetOk() {
-  const d = new Date().toISOString().slice(0, 10);
-  if (d !== day) { day = d; used = 0; }
-  return used < DAILY_MAX();
-}
+function budgetOk() { rollDay(); return USAGE.dayCalls < DAILY_MAX(); }
 
 async function siteContext() {
   const cats = CATEGORIES.map((c) => c.fr).join(', ');
@@ -79,7 +102,6 @@ export function tidy(s) {
 
 async function callGroq(text, lang) {
   if (!budgetOk()) return null;
-  used++;
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), Number(process.env.GROQ_TIMEOUT_MS) || 6000);
   try {
@@ -89,8 +111,9 @@ async function callGroq(text, lang) {
       body: JSON.stringify({ model: MODEL(), temperature: 0.4, max_tokens: 160,
         messages: [{ role: 'system', content: systemPrompt(lang, await siteContext()) }, { role: 'user', content: String(text).slice(0, 300) }] }),
     });
-    if (!res.ok) { console.error('groq', res.status); return null; }
+    if (!res.ok) { console.error('groq', res.status); await countUsage(0); return null; }
     const data = await res.json();
+    await countUsage(Number(data?.usage?.total_tokens) || 0);
     return tidy(data?.choices?.[0]?.message?.content);
   } catch (e) { console.error('groq', e.name === 'AbortError' ? 'timeout' : e.message); return null; }
   finally { clearTimeout(timer); }
@@ -108,13 +131,56 @@ export async function aiFallback(text, lang) {
   if (!groqOn()) return null;
   const reply = await callGroq(t, lang);
   if (!reply) return null;
-  const key = aiKey(t);
-  try {
-    const row = (await many(`INSERT INTO rjab_ai_answers(key, text, lang, reply) VALUES ($1,$2,$3,$4)
-      ON CONFLICT (key, lang) DO UPDATE SET reply=EXCLUDED.reply RETURNING id::int`, [key, t.slice(0, 200), lang, reply]))[0];
-    MEMORY.unshift({ id: row.id, key, lang, reply, f: features(key) });
-  } catch (e) { console.error('rjab ia save', e.message); }
+  await remember(t, lang, reply, 'groq');
   return { reply, source: 'groq' };
 }
 
-export const aiStatus = () => ({ on: groqOn(), model: MODEL(), usedToday: day === new Date().toISOString().slice(0, 10) ? used : 0, dailyMax: DAILY_MAX(), remembered: MEMORY.length });
+async function remember(t, lang, reply, source) {
+  const key = aiKey(t);
+  try {
+    const row = (await many(`INSERT INTO rjab_ai_answers(key, text, lang, reply, source) VALUES ($1,$2,$3,$4,$5)
+      ON CONFLICT (key, lang) DO UPDATE SET reply=EXCLUDED.reply, enabled=true, source=EXCLUDED.source RETURNING id::int`, [key, t.slice(0, 200), lang, reply, source]))[0];
+    MEMORY = MEMORY.filter((m) => !(m.key === key && m.lang === lang));
+    MEMORY.unshift({ id: row.id, key, lang, reply, f: features(key) });
+    return true;
+  } catch (e) { console.error('rjab ia save', e.message); return false; }
+}
+
+// Session d'apprentissage (bouton de l'admin) : les phrases ratées pas encore apprises partent une par une chez Groq,
+// les réponses sont retenues. 50 au plus par session, une pause entre deux appels pour rester dans le quota gratuit.
+export const BATCH_MAX = 50;
+const JOB = { running: false, total: 0, done: 0, learned: 0, failed: 0, started: null, finished: null };
+export const batchState = () => ({ ...JOB });
+export async function pendingMisses(limit = BATCH_MAX) {
+  const rows = await many(`SELECT lower(text) AS text, mode() WITHIN GROUP (ORDER BY lang) AS lang, count(*)::int n FROM rjab_misses
+    WHERE NOT handled GROUP BY lower(text) ORDER BY count(*) DESC, max(created_at) DESC LIMIT 500`);
+  const known = new Set(MEMORY.map((m) => m.key + '|' + m.lang));
+  return rows.map((r) => ({ ...r, lang: r.lang || 'fr' }))
+    .filter((r) => aiKey(r.text).length >= 3 && !known.has(aiKey(r.text) + '|' + r.lang) && !findBadWord(r.text)).slice(0, limit);
+}
+export async function startBatch() {
+  if (JOB.running) return { error: 'running' };
+  if (!groqKey()) return { error: 'no_key' };
+  const list = await pendingMisses();
+  Object.assign(JOB, { running: true, total: list.length, done: 0, learned: 0, failed: 0, started: new Date().toISOString(), finished: null });
+  const pause = Number(process.env.GROQ_BATCH_PAUSE_MS ?? 2500);
+  (async () => {
+    for (const m of list) {
+      if (!budgetOk()) { JOB.failed += list.length - JOB.done; break; }
+      const reply = await callGroq(m.text, m.lang);
+      if (reply && await remember(m.text, m.lang, reply, 'groq_batch')) {
+        JOB.learned++;
+        await q(`UPDATE rjab_misses SET handled=true WHERE lower(text)=$1`, [m.text]).catch(() => {});
+      } else JOB.failed++;
+      JOB.done++;
+      if (pause && JOB.done < list.length) await new Promise((r) => setTimeout(r, pause));
+    }
+  })().catch((e) => console.error('groq batch', e.message)).finally(() => { JOB.running = false; JOB.finished = new Date().toISOString(); });
+  return { ok: true, total: list.length };
+}
+
+export const aiStatus = () => {
+  rollDay();
+  return { on: groqOn(), hasKey: groqKey(), enabled: ENABLED, model: MODEL(), usedToday: USAGE.dayCalls, tokensToday: USAGE.dayTokens,
+    dailyMax: DAILY_MAX(), tokens: USAGE.tokens, calls: USAGE.calls, remembered: MEMORY.length };
+};

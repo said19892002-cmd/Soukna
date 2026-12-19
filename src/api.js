@@ -21,7 +21,7 @@ import { r2On, putPhoto, getPhoto, dropPhotoFiles } from './storage.js';
 import { guessIntent, logMiss, loadLearned, TEACHABLE, matchFaq, learnFromRephrase } from './rjab-learn.js';
 import { smallTalk, hello, flavor, insult } from './rjab-voice.js';
 import { Convo, hash } from './rjab-memory.js';
-import { aiFallback, aiStatus, loadAiMemory } from './rjab-groq.js';
+import { aiFallback, aiStatus, loadAiMemory, setGroqEnabled, startBatch, batchState, pendingMisses, BATCH_MAX } from './rjab-groq.js';
 import { findBadWord, addBadWord, delBadWord, customWords, addGoodWord, delGoodWord, goodWords } from './profanity.js';
 import { waConfigured, startCheck } from './whatsapp.js';
 import { normalizePhone, normalizeMobile, hashCode, createSession, destroySession, requireUser, requireAdmin } from './auth.js';
@@ -1182,6 +1182,24 @@ api.delete('/admin/rjab/ai/:id', requireUser, requireAdmin, wrap(async (req, res
   await q(`UPDATE rjab_ai_answers SET enabled=false WHERE id=$1`, [Number(req.params.id) || 0]);
   await loadAiMemory(); await alog(req, 'rjab_ai_del', 'rjab', Number(req.params.id) || null, '');
   res.json({ ok: true });
+}));
+// Panneau « Rjab × Groq » : interrupteur, compteurs, session d'apprentissage.
+async function groqStats() {
+  const c = (await many(`SELECT count(*) FILTER (WHERE source='groq')::int live, count(*) FILTER (WHERE source='groq_batch')::int batch,
+    coalesce(sum(hits),0)::int hits FROM rjab_ai_answers WHERE enabled`))[0];
+  return { ...aiStatus(), learnedLive: c.live, learnedBatch: c.batch, reused: c.hits, pending: (await pendingMisses(BATCH_MAX)).length, batchMax: BATCH_MAX, job: batchState() };
+}
+api.get('/admin/groq/stats', requireUser, requireAdmin, wrap(async (_req, res) => res.json(await groqStats())));
+api.post('/admin/groq/toggle', requireUser, requireAdmin, wrap(async (req, res) => {
+  const on = typeof req.body.on === 'boolean' ? req.body.on : !aiStatus().enabled;
+  await setGroqEnabled(on); await alog(req, on ? 'groq_on' : 'groq_off', 'rjab', null, '');
+  res.json(await groqStats());
+}));
+api.post('/admin/groq/learn-batch', requireUser, requireAdmin, wrap(async (req, res) => {
+  const r = await startBatch();
+  if (r.error) return res.status(r.error === 'running' ? 409 : 400).json({ error: r.error });
+  await alog(req, 'groq_batch', 'rjab', null, `${r.total} phrase(s)`);
+  res.json(await groqStats());
 }));
 api.delete('/admin/rjab/learned/:id', requireUser, requireAdmin, wrap(async (req, res) => {
   await q(`DELETE FROM rjab_learned WHERE id=$1`, [Number(req.params.id) || 0]);

@@ -826,3 +826,53 @@ test('Rjab hybride : Groq en secours, réponse retenue, rien sans clé', async (
     assert.equal(r.data.ai, undefined, 'réponse retirée = oubliée');
   } finally { delete process.env.GROQ_API_KEY; delete process.env.GROQ_URL; fake.close(); }
 });
+
+test('Panneau Rjab × Groq : interrupteur, tokens, session d\'apprentissage', async () => {
+  const { createServer } = await import('node:http');
+  let calls = 0;
+  const fake = createServer((req, res) => {
+    let b = ''; req.on('data', (d) => (b += d)); req.on('end', () => {
+      calls++; res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify({ choices: [{ message: { content: 'Réponse numéro ' + calls + '.' } }], usage: { total_tokens: 100 } }));
+    });
+  }).listen(4012);
+  const G = await import('../src/rjab-groq.js');
+  await pool.query('TRUNCATE rjab_ai_answers'); await pool.query('TRUNCATE rjab_misses');
+  await pool.query(`DELETE FROM settings WHERE key LIKE 'groq_%'`); await G.loadAiMemory();
+  const a = client(), c = client();
+  const ra = await a('/auth/request-code', { method: 'POST', body: { email: 'admin@test.tn' } });
+  await a('/auth/verify', { method: 'POST', body: { email: 'admin@test.tn', code: ra.data.demoCode } });
+  try {
+    assert.equal((await c('/admin/groq/stats')).status, 401);
+    let s = (await a('/admin/groq/stats')).data;
+    assert.equal(s.hasKey, false); assert.equal(s.on, false); assert.equal(s.tokens, 0);
+    assert.equal((await a('/admin/groq/learn-batch', { method: 'POST' })).status, 400, 'pas de clé, pas de session');
+    process.env.GROQ_API_KEY = 'test'; process.env.GROQ_URL = 'http://localhost:4012/'; process.env.GROQ_BATCH_PAUSE_MS = '0';
+    // OFF : Rjab n'appelle plus Groq.
+    s = (await a('/admin/groq/toggle', { method: 'POST', body: { on: false } })).data;
+    assert.equal(s.enabled, false); assert.equal(s.on, false);
+    let r = await c('/assistant', { method: 'POST', body: { text: 'zorblat kwimpo' } });
+    assert.equal(r.data.ai, undefined); assert.equal(calls, 0);
+    // ON : appel compté (tokens + appels), gardé en base.
+    s = (await a('/admin/groq/toggle', { method: 'POST', body: { on: true } })).data;
+    assert.equal(s.on, true);
+    r = await c('/assistant', { method: 'POST', body: { text: 'zorblat kwimpo' } });
+    assert.equal(r.data.ai, 'groq'); assert.equal(calls, 1);
+    s = (await a('/admin/groq/stats')).data;
+    assert.equal(s.tokens, 100); assert.equal(s.calls, 1); assert.equal(s.learnedLive, 1);
+    const L = r.data.lang;
+    assert.equal((await pool.query(`SELECT value FROM settings WHERE key='groq_tokens_used'`)).rows[0].value, '100');
+    // Session d'apprentissage : seulement les phrases ratées pas encore apprises.
+    await pool.query(`INSERT INTO rjab_misses(text, lang) VALUES ('zorblat kwimpo',$1),('flimdu sprak',$1),('Flimdu sprak',$1),('grotzi wumbel','tn')`, [L]);
+    s = (await a('/admin/groq/stats')).data; assert.equal(s.pending, 2);
+    s = (await a('/admin/groq/learn-batch', { method: 'POST' })).data; assert.equal(s.job.total, 2);
+    for (let i = 0; i < 50 && (await a('/admin/groq/stats')).data.job.running; i++) await new Promise((x) => setTimeout(x, 50));
+    s = (await a('/admin/groq/stats')).data;
+    assert.equal(s.job.learned, 2); assert.equal(s.learnedBatch, 2); assert.equal(s.pending, 0); assert.equal(s.tokens, 300); assert.equal(calls, 3);
+    r = await c('/assistant', { method: 'POST', body: { text: 'flimdu sprak' } });
+    assert.equal(r.data.ai, 'memory', 'appris pendant la session');
+  } finally {
+    delete process.env.GROQ_API_KEY; delete process.env.GROQ_URL; delete process.env.GROQ_BATCH_PAUSE_MS;
+    await pool.query(`DELETE FROM settings WHERE key LIKE 'groq_%'`); await G.loadAiMemory(); fake.close();
+  }
+});
