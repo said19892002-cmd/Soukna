@@ -1036,3 +1036,26 @@ test('« el 3jel mel chitan » n\'est plus jamais dit par Rjab', async () => {
   const { variants } = await import('../src/rjab-replies.js');
   for (const l of ['fr', 'ar', 'msa', 'en', 'tn']) for (const v of variants('flavor', l)) assert.doesNotMatch(v, /chitan|شيطان/i, v);
 });
+
+test('admin : corriger une réponse de Rjab en direct, et les mots faux', async () => {
+  const a = client(), v = client();
+  const rc = await a('/auth/request-code', { method: 'POST', body: { email: 'admin@test.tn' } });
+  await a('/auth/verify', { method: 'POST', body: { email: 'admin@test.tn', code: rc.data.demoCode } });
+  assert.equal((await v('/admin/rjab/fix', { method: 'POST', body: { text: 'x', reply: 'y' } })).status, 401);
+  // Même une phrase que les règles comprennent : la réponse de l'admin passe avant.
+  const fix = await a('/admin/rjab/fix', { method: 'POST', body: { text: 'Aslema ya Rjab', lang: 'tn', reply: 'Aslema, marhba bik fi Swikna 😊', note: 'trop long' } });
+  assert.equal(fix.status, 200);
+  const r = await v('/assistant', { method: 'POST', body: { text: 'aslema ya rjab !', lang: 'fr', pref: 'tn' } });
+  assert.equal(r.data.reply, 'Aslema, marhba bik fi Swikna 😊');
+  const list = (await a('/admin/rjab/ai')).data.answers.find((x) => x.source === 'admin');
+  assert.equal(list.note, 'trop long');
+  // Bloquer sans remplacer : elle disparaît.
+  await a('/admin/rjab/fix', { method: 'POST', body: { text: 'Aslema ya Rjab', lang: 'tn', reply: '', note: 'non' } });
+  assert.notEqual((await v('/assistant', { method: 'POST', body: { text: 'aslema ya rjab', lang: 'fr', pref: 'tn' } })).data.reply, 'Aslema, marhba bik fi Swikna 😊');
+  // Mot faux → bon mot, appliqué à toutes les réponses.
+  assert.equal((await a('/admin/rjab/fixes', { method: 'POST', body: { bad: 'Swikna', good: 'Swiknaa' } })).status, 200);
+  const r2 = await v('/assistant', { method: 'POST', body: { text: 'chnowa swikna ?', lang: 'fr', pref: 'tn' } });
+  assert.doesNotMatch(r2.data.reply, /\bSwikna\b/);
+  await a('/admin/rjab/fixes/swikna', { method: 'DELETE' });
+  assert.equal((await a('/admin/rjab/fixes')).data.fixes.length, 0);
+});
