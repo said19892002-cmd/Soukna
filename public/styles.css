@@ -872,3 +872,10 @@ label.radio input { width: auto; margin-top: 4px; flex: none; }
 .groq-bar i { display: block; height: 100%; background: var(--blue, #1D4ED8); border-radius: inherit; transition: width .4s; }
 .groq-done { color: #166534; }
 .groq-err { color: #B91C1C; font-weight: 600; }
+
+/* 👍 / 👎 sous les réponses de Rjab : discret, gris, s'allume au survol */
+.rj-vote { display: flex; gap: 2px; align-self: flex-start; margin: -4px 0 2px 6px; font-size: 12px; color: #6B7280; }
+.rj-vote button { background: none; border: 0; padding: 4px 6px; font-size: 14px; line-height: 1; cursor: pointer; filter: grayscale(1); opacity: .45; border-radius: 8px; }
+.rj-vote button:hover, .rj-vote button:focus-visible { filter: none; opacity: 1; background: #F1F2F4; }
+.rj-vote.done { padding: 4px 6px; }
+[dir="rtl"] .rj-vote { margin: -4px 6px 2px 0; }

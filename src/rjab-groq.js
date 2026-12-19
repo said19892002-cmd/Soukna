@@ -327,3 +327,38 @@ export const aiStatus = () => {
   return { on: groqOn(), hasKey: groqKey(), enabled: ENABLED, model: MODEL(), usedToday: USAGE.dayCalls, tokensToday: USAGE.dayTokens,
     dailyMax: DAILY_MAX(), tokens: USAGE.tokens, calls: USAGE.calls, remembered: MEMORY.length, lastError: LAST_ERROR };
 };
+
+// 👍 / 👎 des visiteurs. Anonyme (ni compte ni adresse), e-mails et numéros masqués, phrases grossières jamais gardées.
+// Une réponse Groq retenue en mémoire compte ses votes : si les 👎 l'emportent (2 au moins), Rjab arrête de la redire
+// (sens sûr : un plaisantin peut seulement faire oublier une réponse, jamais en faire apprendre une).
+// Une réponse Groq avec 3 👍 et aucun 👎 devient « candidate » : l'admin la garde pour de bon (source 'groq_live').
+export const CANDIDATE_UP = 3;
+export async function recordVote({ text, reply, lang, intent, source, vote }) {
+  const t = privacy(text).slice(0, 200).trim(), r = privacy(reply).slice(0, 400).trim();
+  const v = Number(vote) === 1 ? 1 : Number(vote) === -1 ? -1 : 0;
+  if (!t || !r || !v || findBadWord(t)) return { ok: false };
+  const src = ['groq', 'memory'].includes(source) ? source : 'rules';
+  await q(`INSERT INTO rjab_votes(text, reply, lang, intent, source, vote) VALUES ($1,$2,$3,$4,$5,$6)`, [t, r, String(lang || '').slice(0, 4) || null, String(intent || '').slice(0, 20) || null, src, v]);
+  if (Math.random() < 0.05) await q(`DELETE FROM rjab_votes WHERE created_at < now() - interval '90 days'`).catch(() => {});
+  let forgotten = false;
+  if (src !== 'rules') {
+    const row = await one1(`UPDATE rjab_ai_answers SET ${v > 0 ? 'up=up+1' : 'down=down+1'} WHERE key=$1 AND lang=$2 AND enabled AND source<>'groq_live' RETURNING id::int, up, down`, [aiKey(text), lang]);
+    if (row && row.down >= 2 && row.down > row.up) {
+      await q(`UPDATE rjab_ai_answers SET enabled=false WHERE id=$1`, [row.id]);
+      MEMORY = MEMORY.filter((m) => m.id !== row.id); forgotten = true;
+    }
+  }
+  return { ok: true, forgotten };
+}
+const one1 = async (sql, p) => (await many(sql, p))[0] || null;
+// Admin : garder pour de bon une réponse candidate (elle ne sera plus jamais oubliée par des 👎).
+export async function keepAnswer(id) {
+  await q(`UPDATE rjab_ai_answers SET source='groq_live', enabled=true WHERE id=$1`, [Number(id) || 0]);
+}
+export async function voteStats() {
+  const s = (await many(`SELECT count(*) FILTER (WHERE vote=1)::int up, count(*) FILTER (WHERE vote=-1)::int down FROM rjab_votes WHERE created_at > now() - interval '7 days'`))[0] || { up: 0, down: 0 };
+  const bySource = await many(`SELECT source, count(*) FILTER (WHERE vote=1)::int up, count(*) FILTER (WHERE vote=-1)::int down FROM rjab_votes WHERE created_at > now() - interval '7 days' GROUP BY source ORDER BY source`);
+  const downs = await many(`SELECT id::int, text, reply, lang, intent, source, created_at FROM rjab_votes WHERE vote=-1 AND NOT handled ORDER BY id DESC LIMIT 100`);
+  const candidates = await many(`SELECT id::int, text, lang, reply, up, down FROM rjab_ai_answers WHERE enabled AND source<>'groq_live' AND up >= $1 AND down = 0 ORDER BY up DESC LIMIT 100`, [CANDIDATE_UP]);
+  return { week: { ...s, rate: s.up + s.down ? Math.round(100 * s.up / (s.up + s.down)) : null }, bySource, downs, candidates };
+}
