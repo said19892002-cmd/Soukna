@@ -94,10 +94,11 @@ async function siteContext() {
 // on donne des exemples, et la réponse passe ensuite par tounsify() qui remplace les mots marocains restants.
 const TN_RULES = 'IMPORTANT : parle le dialecte TUNISIEN (Tounsi), JAMAIS le marocain ni l\'algérien. ' +
   'Mots tunisiens à utiliser : barcha (pas bzaf), tawa (pas daba), behi (pas wakha/mzyan/zwin), mta3 (pas dyal), n7eb (pas bghit), ' +
-  'famma / mafamech (pas kayn / makaynch), bech (pas ghadi/bach), win (pas fin), chnowa (pas chno/achno), tnajjem (pas tqder), 3aychek (pas 3afak), hedha (pas hada). ';
+  'famma / mafamech (pas kayn / makaynch), bech (pas ghadi/bach), win (pas fin), chnowa (pas chno/achno), najam / tajam / yajam (pas n9dar / na9dir / t9der / y9der, ce verbe vient de نجم et pas de قدر), manajamich (pas ma n9darch / ma na9dirich), njewbek (pas n9ollek pour « répondre »), samahni (pour s\'excuser). Pour refuser : « Samahni, manajamich n3awnek fi hedhi. » (jamais « ma n9darsh n3awnek hatha »). 3aychek (pas 3afak), hedha (pas hada). ';
 const TN_EXAMPLES = {
   tn: [['kifech nbadel taswira mta3 i3lani ?', 'Behi, odkhel l "Mes annonces", enzel 3al i3lan w badel tsawer, w taw tetbaddel.'],
-    ['famma karhba b 20 alf ?', 'Ma najjemch n9ollek soum b dhabt, ama a3mel recherche fi Voitures w 7ot prix max 20000 DT, w ken mafamech a3mel alerte.']],
+    ['famma karhba b 20 alf ?', 'Manajamich n9ollek soum b dhabt, ama a3mel recherche fi Voitures w 7ot prix max 20000 DT, w ken mafamech a3mel alerte.'],
+    ['a3tini recette mta3 couscous', 'Samahni, manajamich n3awnek fi hedhi. Najam n3awnek ken fi Swikna : annonces, prix, catégories.']],
   ar: [['كيفاش نبدل تصويرة متاع إعلاني ؟', 'باهي، أدخل لـ "Mes annonces"، إنزل على الإعلان وبدل التصاور، وتوا تتبدل.']],
 };
 export function systemPrompt(lang, ctx) {
@@ -119,14 +120,17 @@ const MA_TN_LAT = [
   [/zwina/g, 'behia'], [/zwine?/g, 'behi'], [/d[iy]+ale?k/g, 'mte3ek'], [/d[iy]+alha/g, 'mte3ha'], [/d[iy]+alhom/g, 'mte3hom'], [/d[iy]+alna/g, 'mte3na'], [/d[iy]+alkom/g, 'mte3kom'], [/d[iy]+al/g, 'mta3'],
   [/bghiti/g, 't7eb'], [/bghit/g, 'n7eb'], [/kanbghi/g, 'n7eb'], [/katbghi/g, 't7eb'], [/kifash|kifach/g, 'kifech'],
   [/a?chno|ashno/g, 'chnowa'], [/mak[a]?yn(?:ch|sh)/g, 'mafamech'], [/kayn(?:a|in)?/g, 'famma'], [/ghadi/g, 'bech'], [/bach/g, 'bech'],
-  [/fine?(?= )/g, 'win'], [/tq[e]?d[a]?r/g, 'tnajjem'], [/nq[e]?d[a]?r/g, 'nnajjem'], [/3?afak/g, '3aychek'], [/hadchi/g, 'hedha'],
+  [/fine?(?= )/g, 'win'],
+  // « pouvoir » : en tounsi c'est najam (نجم), pas n9dar (قدر). Les négations d'abord.
+  [/(?:ma ?)?na?[9q][eai]?d[aei]?r[ei]?(?:ch|sh)/g, 'manajamich'], [/(?:ma ?)?ta?[9q][eai]?d[aei]?r[ei]?(?:ch|sh)/g, 'matajamich'], [/(?:ma ?)?ya?[9q][eai]?d[aei]?r[ei]?(?:ch|sh)/g, 'mayajamich'],
+  [/n[9q]o?ull?e?k 3a?la/g, 'njewbek 3ala'], [/na?[9q][eai]?d[aei]?r/g, 'najam'], [/ta?[9q][eai]?d[aei]?r/g, 'tajam'], [/ya?[9q][eai]?d[aei]?r/g, 'yajam'], [/3?afak/g, '3aychek'], [/hadchi/g, 'hedha'],
   [/hada/g, 'hedha'], [/hadi/g, 'hedhi'], [/drahem/g, 'flous'],
 ];
 const MA_TN_AR = [
   ['بزاف', 'برشا'], ['دابا', 'توا'], ['واخا', 'باهي'], ['مزيان', 'باهي'], ['مزيانة', 'باهية'], ['زوين', 'باهي'], ['زوينة', 'باهية'],
   ['ديالك', 'متاعك'], ['ديالها', 'متاعها'], ['ديالهم', 'متاعهم'], ['ديالنا', 'متاعنا'], ['ديال', 'متاع'], ['بغيتي', 'تحب'], ['بغيت', 'نحب'],
   ['ماكاينش', 'مافماش'], ['كاينين', 'فما'], ['كاينة', 'فما'], ['كاين', 'فما'], ['غادي', 'باش'], ['فين', 'وين'], ['شنو', 'شنوة'],
-  ['تقدر', 'تنجم'], ['نقدر', 'ننجم'], ['عافاك', 'عيشك'], ['هادشي', 'هذا'], ['دراهم', 'فلوس'],
+  ['ما ?نقدرش', 'ما نجمش'], ['ما ?تقدرش', 'ما تنجمش'], ['ما ?يقدرش', 'ما ينجمش'], ['تقدر', 'تنجم'], ['نقدر', 'ننجم'], ['يقدر', 'ينجم'], ['عافاك', 'عيشك'], ['هادشي', 'هذا'], ['دراهم', 'فلوس'],
 ];
 const L = '\\p{L}\\p{N}';
 const latRx = MA_TN_LAT.map(([r, to]) => [new RegExp(`(?<![${L}])(?:${r.source})(?![${L}])`, 'giu'), to]);
