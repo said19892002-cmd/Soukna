@@ -890,3 +890,8 @@ textarea.chatbox:focus { outline: none; border-color: var(--blue); box-shadow: 0
 .rjfix { display: grid; gap: 8px; margin: 8px 0 4px; padding: 12px; border: 1px dashed #C9CED8; border-radius: 14px; background: #FAFBFC; }
 .rjfix p { margin: 0; font-size: 13px; }
 .rj-fixbtn { filter: none !important; opacity: .8 !important; font-size: 12px !important; color: var(--blue); }
+
+/* Fenêtre de Rjab sur téléphone : le champ reste collé au-dessus du clavier, seule la discussion défile. */
+.sheet.rjab-sheet { display: flex; flex-direction: column; overflow: hidden; max-height: min(88dvh, var(--vvh, 88dvh)); }
+.sheet.rjab-sheet .rjab-chat { flex: 1 1 auto; min-height: 0; max-height: none; }
+.sheet.rjab-sheet .rjab-form { flex: none; padding-top: 6px; }
