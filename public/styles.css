@@ -81,7 +81,7 @@ textarea { min-height: 120px; resize: vertical; }
 .grid > * { min-width: 0; }
 @media (min-width: 560px) { .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .card { text-decoration: none; background: var(--ink2); border-radius: 14px; overflow: hidden; display: block; position: relative; }
-.card img { width: 100%; aspect-ratio: 4/3; object-fit: cover; display: block; background: #222; }
+.card img { width: 100%; height: auto; aspect-ratio: 4/3; object-fit: cover; display: block; background: #222; }
 .card .ct { padding: 8px 10px 10px; }
 .card .ct b { display: block; font-size: 15px; }
 .card .ct span { display: block; font-size: 13px; color: var(--mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -649,7 +649,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--blue); box-shado
 .card { border-radius: var(--r); border: 1px solid rgba(16,24,40,.06); box-shadow: var(--sh-1); transition: transform .25s var(--ease), box-shadow .25s var(--ease); }
 .card:active { transform: scale(.98); }
 .card .cimg { position: relative; margin: 6px 6px 0; border-radius: 15px; overflow: hidden; background: #ECEEF2; isolation: isolate; }
-.card .cimg img { aspect-ratio: 4/3; object-fit: cover; border-radius: 0; transition: transform .6s var(--ease); }
+.card .cimg img { width: 100%; height: auto; aspect-ratio: 4/3; object-fit: cover; border-radius: 0; transition: transform .6s var(--ease); }
 .card .cimg::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,.18), transparent 28%); pointer-events: none; }
 .card .tag { z-index: 2; top: auto; bottom: 8px; border-radius: 999px; padding: 3px 10px; font-weight: 700; background: rgba(17,24,39,.72); backdrop-filter: blur(6px); }
 .cbadges { position: absolute; top: 8px; inset-inline-start: 8px; display: flex; gap: 4px; z-index: 2; }
