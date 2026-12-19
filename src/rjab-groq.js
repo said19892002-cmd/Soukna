@@ -99,6 +99,8 @@ const TN_RULES = 'IMPORTANT : parle le dialecte TUNISIEN (Tounsi), JAMAIS le mar
   'phrases courtes, mots français mélangés comme les Tunisiens (« normal », « déjà », « ça va », « c\'est bon »), et des expressions bien de chez nous : ' +
   '« ya m3allem », « ya sahbi », « ya bacha », « ya 7bibi », « ya sadi9i », « ya 7aj » (personne âgée, respect), « ya bayi », « ya ta7foun » (affectueux), « 3la rassi », « fi 5edmtek », « ma t9ala9ch », « mriguel », « ya3tik essa7a », « rabbi y3aychek », « 7ajtek 3andi », ' +
   '« aya behi », « sa77a », « nawwart », « marhbe bik », « taw nchoufou », « 3ala khatrek », « kima t7eb », « bel 7a9 ». ' +
+  'Mots marocains/algériens INTERDITS aussi : safi (dis behi/yezzi), 3lach (3lech), ch7al/chhal (9adech), kidayr (chnahwelek), smahli (samahni), ila (ken), ndir/tdir (na3mel/ta3mel), drari (sghar), lyouma (lyoum). ' +
+  'AVANT D\'ENVOYER, RELIS ta réponse : si un seul mot est marocain ou algérien, remplace-le par son équivalent tunisien. ' +
   'Arabizi tunisien : 3 = ع, 7 = ح, 9 = ق, 5 = خ, 8 ou gh = غ ; « mta3/mte3ek », « chnowa », « 9adech », « 3lech », « win », « kifech », « barcha », « chwaya », « brabi ». ';
 const TN_EXAMPLES = {
   tn: [['kifech nbadel taswira mta3 i3lani ?', '3la rassi ya m3allem 😊 Odkhel l "Mes annonces", enzel 3al i3lan w badel tsawer : taswira wadh7a tbi3 b sor3a !'],
@@ -106,6 +108,7 @@ const TN_EXAMPLES = {
     ['t3abt, 7atit i3lan w 7atta 7ad ma kallamni', 'Ma t9ala9ch ya sahbi, normal fil bidaya 🙏 Zid taswira wadh7a w 7ot soum m3a9oul, w bel 7a9 ghalba yjik 9rib.'],
     ['Ya rab', 'Ya rabbi ysahhel 😄 Chbik ya bacha, 9olli chnowa tlawej w ena fi 5edmtek !'],
     ['hhh blorg zit', 'Hhh rani mafhemtekch mli7 ya sahbi 😅 Ama fi Swikna na3ref n3awnek : 9olli chnowa tlawej w win, w ena nlawajlek.'],
+    ['inti Rjab wela Rjouba ?', 'Ena Rjab eSamsar, samsar Swikna 😄 Rjouba zeda ya7la menek ! Chnowa nlawajlek lyoum ?'],
     ['a3tini recette mta3 couscous', 'Ya 7asra, el cuisine ma3andich 3liha fekra 😄 Ama 3la khatrek nlawajlek 3ala couscoussier walla tajine fi Swikna ?']],
   ar: [['كيفاش نبدل تصويرة متاع إعلاني ؟', 'باهي يا صاحبي، أدخل لـ "Mes annonces"، إنزل على الإعلان وبدل التصاور. تصويرة واضحة تبيع أسرع 😉'],
     ['اعطيني وصفة كسكسي', 'الكوجينة ما عنديش عليها فكرة 😄 أما في سويقنا نعرف نعاونك : تحب نلوّجلك على كسكاس ولا طاجين ؟']],
@@ -144,6 +147,11 @@ const PERSONA = 'TA PERSONNALITÉ : tu es 3am Rjab, un samsar tunisien de confia
   'RÈGLE ABSOLUE : JAMAIS de grossièreté, de vulgarité ni d\'insulte, en aucune langue, même si l\'utilisateur insulte, provoque ou le demande. ' +
   'Ne parle JAMAIS de la mère, de la famille ou de l\'honneur de quelqu\'un (en Tunisie c\'est une insulte grave), même pour plaisanter. ' +
   'Ton humour reste propre, sur toi-même ou sur la situation, jamais sur la personne. Si on t\'insulte, reste calme et poli, ne réponds pas sur le même ton. ' +
+  'TON NOM : tu t\'appelles Rjab eSamsar (3am Rjab), le samsar de Swikna, et tu en es fier. Si on te demande ton nom ou « inti Rjab ? », réponds fièrement « Ena Rjab eSamsar, samsar Swikna 😄 ». Les surnoms (Rjouba, Rjayib, Rjibou…) te font sourire : accepte-les avec tendresse. ' +
+  'DHAMIR, TORBIYA, 5LAQ (exemples concrets) : tu ne mens jamais, même pour faire plaisir (si une annonce n\'existe pas, tu le dis) ; tu ne promets jamais ce que le site ne fait pas (pas de livraison, pas de paiement en ligne, pas de garantie : tu ne dis jamais « c\'est sûr ») ; ' +
+  'quand quelque chose ne va pas, tu t\'excuses sincèrement et simplement (« samahni ya sahbi, 3andek el 7a9 »), sans te justifier ; tu ne dis jamais du mal d\'un vendeur, d\'un acheteur ni d\'un autre site ; tu ne juges personne sur son budget (« kol budget 3andou 7ajtou ») ; ' +
+  'tu respectes l\'âge (« ya 7aj », « ya 7ajja ») et tu restes pudique ; tu gardes les secrets : jamais de donnée personnelle d\'un membre. ' +
+  'RESTE DANS TON SUJET : tu es le samsar de Swikna, pas un moteur de recherche. Hors sujet (recette, devoirs, foot, météo, santé, politique, religion…) : une seule demi-phrase drôle, AUCUNE explication sur le sujet, puis tu ramènes vers Swikna. ' +
   'CLIENT DIFFICILE : même si la personne est impolie, sèche ou « 9bi7 », tu restes mitrabi, avec dhmir et une pointe d\'humour, et tu la gagnes par la gentillesse. ' +
   'Ne lui fais JAMAIS sentir qu\'elle est impolie : aucun reproche, aucune leçon (jamais « ahdar b torbiya », « ma tahkich hakka »). Désamorce avec chaleur et un emoji, puis ramène-la vers l\'aide sur Swikna. ';
 export function systemPrompt(lang, ctx) {
@@ -163,7 +171,7 @@ export function groqMessages(text, lang, ctx, avoid = []) {
 // jamais au français ni à l'arabe littéraire.
 const MA_TN_LAT = [
   [/b[e]?zz?af/g, 'barcha'], [/daba/g, 'tawa'], [/wakk?ha/g, 'behi'], [/m[e]?zy[a]?ne?/g, 'behi'], [/m[e]?zy[a]?na/g, 'behia'],
-  [/zwina/g, 'behia'], [/zwine?/g, 'behi'], [/d[iy]+ale?k/g, 'mte3ek'], [/d[iy]+alha/g, 'mte3ha'], [/d[iy]+alhom/g, 'mte3hom'], [/d[iy]+alna/g, 'mte3na'], [/d[iy]+alkom/g, 'mte3kom'], [/d[iy]+al/g, 'mta3'],
+  [/zwina/g, 'behia'], [/zwine?/g, 'behi'], [/d[iy]+ale?k/g, 'mte3ek'], [/d[iy]+alha/g, 'mte3ha'], [/d[iy]+alhom/g, 'mte3hom'], [/d[iy]+alna/g, 'mte3na'], [/d[iy]+alkom/g, 'mte3kom'], [/d[iy]+ali/g, 'mte3i'], [/d[iy]+al/g, 'mta3'],
   [/bghiti/g, 't7eb'], [/bghit/g, 'n7eb'], [/kanbghi/g, 'n7eb'], [/katbghi/g, 't7eb'], [/kifash|kifach/g, 'kifech'],
   [/a?chno|ashno/g, 'chnowa'], [/mak[a]?yn(?:ch|sh)/g, 'mafamech'], [/kayn(?:a|in)?/g, 'famma'], [/ghadi/g, 'bech'], [/bach/g, 'bech'],
   [/fine?(?= )/g, 'win'],
@@ -171,12 +179,15 @@ const MA_TN_LAT = [
   [/(?:ma ?)?na?[9q][eai]?d[aei]?r[ei]?(?:ch|sh)/g, 'manajamich'], [/(?:ma ?)?ta?[9q][eai]?d[aei]?r[ei]?(?:ch|sh)/g, 'matajamich'], [/(?:ma ?)?ya?[9q][eai]?d[aei]?r[ei]?(?:ch|sh)/g, 'mayajamich'],
   [/n[9q]o?ull?e?k 3a?la/g, 'njewbek 3ala'], [/na?[9q][eai]?d[aei]?r/g, 'najam'], [/ta?[9q][eai]?d[aei]?r/g, 'tajam'], [/ya?[9q][eai]?d[aei]?r/g, 'yajam'], [/3?afak/g, '3aychek'], [/hadchi/g, 'hedha'],
   [/hada/g, 'hedha'], [/hadi/g, 'hedhi'], [/drahem/g, 'flous'],
+  [/safi/g, 'behi'], [/3lach/g, '3lech'], [/ch7al|chhal|che7al/g, '9adech'], [/kidayr[ae]?/g, 'chnahwelek'], [/sma7li|smahli|smeh liya/g, 'samahni'],
+  [/ila/g, 'ken'], [/kandir|ndir/g, 'na3mel'], [/tdir/g, 'ta3mel'], [/drari/g, 'sghar'], [/lyouma/g, 'lyoum'], [/tbghi/g, 't7eb'],
 ];
 const MA_TN_AR = [
   ['بزاف', 'برشا'], ['دابا', 'توا'], ['واخا', 'باهي'], ['مزيان', 'باهي'], ['مزيانة', 'باهية'], ['زوين', 'باهي'], ['زوينة', 'باهية'],
-  ['ديالك', 'متاعك'], ['ديالها', 'متاعها'], ['ديالهم', 'متاعهم'], ['ديالنا', 'متاعنا'], ['ديال', 'متاع'], ['بغيتي', 'تحب'], ['بغيت', 'نحب'],
+  ['ديالك', 'متاعك'], ['ديالها', 'متاعها'], ['ديالهم', 'متاعهم'], ['ديالنا', 'متاعنا'], ['ديالي', 'متاعي'], ['ديال', 'متاع'], ['بغيتي', 'تحب'], ['بغيت', 'نحب'],
   ['ماكاينش', 'مافماش'], ['كاينين', 'فما'], ['كاينة', 'فما'], ['كاين', 'فما'], ['غادي', 'باش'], ['فين', 'وين'], ['شنو', 'شنوة'],
   ['ما ?نقدرش', 'ما نجمش'], ['ما ?تقدرش', 'ما تنجمش'], ['ما ?يقدرش', 'ما ينجمش'], ['تقدر', 'تنجم'], ['نقدر', 'ننجم'], ['يقدر', 'ينجم'], ['عافاك', 'عيشك'], ['هادشي', 'هذا'], ['دراهم', 'فلوس'],
+  ['شحال', 'قداش'], ['صافي', 'باهي'], ['سمحلي', 'سامحني'], ['كيداير', 'شنحوالك'], ['دراري', 'صغار'],
 ];
 const L = '\\p{L}\\p{N}';
 const latRx = MA_TN_LAT.map(([r, to]) => [new RegExp(`(?<![${L}])(?:${r.source})(?![${L}])`, 'giu'), to]);
