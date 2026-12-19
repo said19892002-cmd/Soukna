@@ -747,3 +747,44 @@ test('Vérification du numéro par WhatsApp (le membre nous écrit)', async () =
     assert.equal(ch.data.user.phoneVerified, false);
   } finally { for (const k of ['WA_NUMBER', 'WA_VERIFY_TOKEN', 'WA_APP_SECRET']) delete process.env[k]; }
 });
+
+test('Rjab hybride : Groq en secours, réponse retenue, rien sans clé', async () => {
+  const { createServer } = await import('node:http');
+  let calls = 0, lastBody = null;
+  const fake = createServer((req, res) => {
+    let b = ''; req.on('data', (d) => (b += d)); req.on('end', () => {
+      calls++; lastBody = JSON.parse(b);
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify({ choices: [{ message: { content: 'Wa9t el sbe7 a7sen wa9t bech tchri. Appelle le 22123456 ou va sur https://x.com. Troisième phrase.' } }] }));
+    });
+  }).listen(4011);
+  await pool.query('TRUNCATE rjab_ai_answers'); await (await import('../src/rjab-groq.js')).loadAiMemory();
+  const c = client();
+  try {
+    // Sans clé : comportement habituel.
+    let r = await c('/assistant', { method: 'POST', body: { text: 'blorgutz frimpak zut' } });
+    assert.equal(r.data.intent, 'none'); assert.equal(r.data.ai, undefined); assert.equal(calls, 0);
+    process.env.GROQ_API_KEY = 'test'; process.env.GROQ_URL = 'http://localhost:4011/';
+    r = await c('/assistant', { method: 'POST', body: { text: 'blorgutz frimpak zut' } });
+    assert.equal(r.data.ai, 'groq'); assert.equal(calls, 1);
+    assert.ok(!/22123456|https?:/.test(r.data.reply), 'ni numéro ni lien'); assert.ok(!/Troisième/.test(r.data.reply), '2 phrases au plus');
+    assert.match(lastBody.messages[0].content, /Rjab eSamsar/);
+    // La 2e fois, Rjab répond seul (mémoire), même avec une ponctuation différente.
+    r = await c('/assistant', { method: 'POST', body: { text: 'Blorgutz, frimpak zut !' } });
+    assert.equal(r.data.ai, 'memory'); assert.equal(calls, 1);
+    // Une phrase comprise par les règles n'appelle jamais Groq.
+    r = await c('/assistant', { method: 'POST', body: { text: 'nheb karhba fi sfax' } });
+    assert.equal(r.data.ai, undefined); assert.equal(calls, 1);
+    // L'admin voit et retire la réponse.
+    const a = client();
+    const ra = await a('/auth/request-code', { method: 'POST', body: { email: 'admin@test.tn' } });
+    await a('/auth/verify', { method: 'POST', body: { email: 'admin@test.tn', code: ra.data.demoCode } });
+    assert.equal((await c('/admin/rjab/ai')).status, 401);
+    const l = await a('/admin/rjab/ai');
+    assert.equal(l.data.status.on, true); assert.equal(l.data.answers.length, 1);
+    await a('/admin/rjab/ai/' + l.data.answers[0].id, { method: 'DELETE' });
+    delete process.env.GROQ_API_KEY;
+    r = await c('/assistant', { method: 'POST', body: { text: 'blorgutz frimpak zut' } });
+    assert.equal(r.data.ai, undefined, 'réponse retirée = oubliée');
+  } finally { delete process.env.GROQ_API_KEY; delete process.env.GROQ_URL; fake.close(); }
+});

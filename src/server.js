@@ -74,6 +74,7 @@ await migrate();
 { const c = await many(`SELECT current_database() db, to_regclass('public.admin_log') IS NOT NULL adm, (SELECT count(*)::int FROM listings) n`); console.log(`Base à jour : ${c[0].db}, administration ${c[0].adm ? 'OK' : 'MANQUANTE'}, ${c[0].n} annonces`); }
 await import('./rjab-learn.js').then((m) => m.loadLearned());
 await import('./profanity.js').then((m) => m.loadBadWords());
+await import('./rjab-groq.js').then((m) => m.loadAiMemory());
 await import('./rjab-replies.js').then((m) => m.loadReplies());
 import('./move-photos.js').then((m) => m.movePhotosToR2()).catch((e) => console.error('R2', e.message));
 import('./backup.js').then((m) => m.startBackups());
