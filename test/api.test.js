@@ -876,3 +876,32 @@ test('Panneau Rjab × Groq : interrupteur, tokens, session d\'apprentissage', as
     await pool.query(`DELETE FROM settings WHERE key LIKE 'groq_%'`); await G.loadAiMemory(); fake.close();
   }
 });
+
+test('Groq refuse (modèle retiré) : erreur visible, session arrêtée après 3 échecs, réglages gpt-oss', async () => {
+  const { createServer } = await import('node:http');
+  let calls = 0, body = null;
+  const fake = createServer((req, res) => {
+    let b = ''; req.on('data', (d) => (b += d)); req.on('end', () => {
+      calls++; body = JSON.parse(b); res.statusCode = 404; res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify({ error: { message: 'The model does not exist' } }));
+    });
+  }).listen(4013);
+  const G = await import('../src/rjab-groq.js');
+  await pool.query('TRUNCATE rjab_ai_answers'); await pool.query('TRUNCATE rjab_misses'); await G.loadAiMemory();
+  const a = client();
+  const ra = await a('/auth/request-code', { method: 'POST', body: { email: 'admin@test.tn' } });
+  await a('/auth/verify', { method: 'POST', body: { email: 'admin@test.tn', code: ra.data.demoCode } });
+  try {
+    process.env.GROQ_API_KEY = 'test'; process.env.GROQ_URL = 'http://localhost:4013/'; process.env.GROQ_BATCH_PAUSE_MS = '0';
+    await pool.query(`INSERT INTO rjab_misses(text, lang) SELECT 'mot inconnu ' || g, 'fr' FROM generate_series(1, 8) g`);
+    await a('/admin/groq/learn-batch', { method: 'POST' });
+    for (let i = 0; i < 50 && (await a('/admin/groq/stats')).data.job.running; i++) await new Promise((x) => setTimeout(x, 50));
+    const s = (await a('/admin/groq/stats')).data;
+    assert.equal(calls, 3, 'arrêt après 3 refus'); assert.equal(s.job.stopped, 'groq_error'); assert.equal(s.job.learned, 0);
+    assert.equal(s.lastError.status, 404); assert.match(s.lastError.message, /model/);
+    assert.equal(body.model, 'openai/gpt-oss-20b'); assert.equal(body.reasoning_effort, 'low'); assert.equal(body.include_reasoning, false);
+  } finally {
+    delete process.env.GROQ_API_KEY; delete process.env.GROQ_URL; delete process.env.GROQ_BATCH_PAUSE_MS;
+    await pool.query(`DELETE FROM settings WHERE key LIKE 'groq_%'`); await pool.query('TRUNCATE rjab_misses'); await G.loadAiMemory(); fake.close();
+  }
+});
