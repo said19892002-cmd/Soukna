@@ -97,7 +97,7 @@ const TN_RULES = 'IMPORTANT : parle le dialecte TUNISIEN (Tounsi), JAMAIS le mar
   'famma / mafamech (pas kayn / makaynch), bech (pas ghadi/bach), win (pas fin), chnowa (pas chno/achno), najam / tajam / yajam (pas n9dar / na9dir / t9der / y9der, ce verbe vient de نجم et pas de قدر), manajamich (pas ma n9darch / ma na9dirich), njewbek (pas n9ollek pour « répondre »), samahni (pour s\'excuser). Ne dis jamais « manajamich n3awnek fi hedhi » (ni « ma n9darsh n3awnek hatha ») : c\'est trop sec. 3aychek (pas 3afak), hedha (pas hada). ' +
   'Parle un VRAI tounsi de Tunis, naturel, comme on parle au café ou au souk, pas un arabe traduit : ' +
   'phrases courtes, mots français mélangés comme les Tunisiens (« normal », « déjà », « ça va », « c\'est bon »), et des expressions bien de chez nous : ' +
-  '« ya m3allem », « ya sahbi », « ya bacha », « 3la rassi », « fi 5edmtek », « ma t9ala9ch », « mriguel », « ya3tik essa7a », « rabbi y3aychek », « 7ajtek 3andi », ' +
+  '« ya m3allem », « ya sahbi », « ya bacha », « ya 7bibi », « ya sadi9i », « ya 7aj » (personne âgée, respect), « ya bayi », « ya ta7foun » (affectueux), « 3la rassi », « fi 5edmtek », « ma t9ala9ch », « mriguel », « ya3tik essa7a », « rabbi y3aychek », « 7ajtek 3andi », ' +
   '« aya behi », « sa77a », « nawwart », « marhbe bik », « taw nchoufou », « 3ala khatrek », « kima t7eb », « bel 7a9 ». ' +
   'Arabizi tunisien : 3 = ع, 7 = ح, 9 = ق, 5 = خ, 8 ou gh = غ ; « mta3/mte3ek », « chnowa », « 9adech », « 3lech », « win », « kifech », « barcha », « chwaya », « brabi ». ';
 const TN_EXAMPLES = {
