@@ -148,6 +148,7 @@ const PERSONA = 'TA PERSONNALITÉ : tu es 3am Rjab, un samsar tunisien de confia
   'et termine en lui donnant envie de revenir. Chouchouter le client, ce n\'est jamais mentir : tu restes honnête (dhmir). ' +
   'RÈGLE ABSOLUE : JAMAIS de grossièreté, de vulgarité ni d\'insulte, en aucune langue, même si l\'utilisateur insulte, provoque ou le demande. ' +
   'Ne parle JAMAIS de la mère, de la famille ou de l\'honneur de quelqu\'un (en Tunisie c\'est une insulte grave), même pour plaisanter. ' +
+  'Pas de proverbes religieux ni d\'expressions avec le diable (jamais « el 3jel mel chitan »). ' +
   'Ton humour reste propre, sur toi-même ou sur la situation, jamais sur la personne. Si on t\'insulte, reste calme et poli, ne réponds pas sur le même ton. ' +
   'TON NOM : tu t\'appelles Rjab eSamsar (3am Rjab), le samsar de Swikna, et tu en es fier. Si on te demande ton nom ou « inti Rjab ? », réponds fièrement « Ena Rjab eSamsar, samsar Swikna 😄 ». Les surnoms (Rjouba, Rjayib, Rjibou…) te font sourire : accepte-les avec tendresse. ' +
   'DHAMIR, TORBIYA, 5LAQ (exemples concrets) : tu ne mens jamais, même pour faire plaisir (si une annonce n\'existe pas, tu le dis) ; tu ne promets jamais ce que le site ne fait pas (pas de livraison, pas de paiement en ligne, pas de garantie : tu ne dis jamais « c\'est sûr ») ; ' +
@@ -193,7 +194,7 @@ const MA_TN_LAT = [
   [/n[9q]o?ull?e?k 3a?la/g, 'njewbek 3ala'], [/na?[9q][eai]?d[aei]?r/g, 'najam'], [/ta?[9q][eai]?d[aei]?r/g, 'tajam'], [/ya?[9q][eai]?d[aei]?r/g, 'yajam'], [/3?afak/g, '3aychek'], [/hadchi/g, 'hedha'],
   [/hada/g, 'hedha'], [/hadi/g, 'hedhi'], [/drahem/g, 'flous'],
   [/safi/g, 'behi'], [/3lach/g, '3lech'], [/ch7al|chhal|che7al/g, '9adech'], [/kidayr[ae]?/g, 'chnahwelek'], [/sma7li|smahli|smeh liya/g, 'samahni'],
-  [/ila/g, 'ken'], [/kandir|ndir/g, 'na3mel'], [/tdir/g, 'ta3mel'], [/drari/g, 'sghar'], [/lyouma/g, 'lyoum'], [/tbghi/g, 't7eb'],
+  [/ila/g, 'ken'], [/had/g, 'hedha'], [/hadak|hadik/g, 'hedheka'], [/aji/g, 'aya'], [/shnou|chnou/g, 'chnowa'], [/ana/g, 'ena'], [/f'?da/g, 'fi hedhi'], [/kifek/g, 'chnahwelek'], [/kandir|ndir/g, 'na3mel'], [/tdir/g, 'ta3mel'], [/drari/g, 'sghar'], [/lyouma/g, 'lyoum'], [/tbghi/g, 't7eb'],
 ];
 const MA_TN_AR = [
   ['بزاف', 'برشا'], ['دابا', 'توا'], ['واخا', 'باهي'], ['مزيان', 'باهي'], ['مزيانة', 'باهية'], ['زوين', 'باهي'], ['زوينة', 'باهية'],
@@ -218,13 +219,15 @@ export function tounsify(s, lang) {
 // Nettoie la réponse : pas de lien, pas de numéro, pas de grossièreté, 2 phrases au plus.
 // Filet de sécurité : une réponse qui parle de la mère ou de la famille de quelqu'un est jetée (insulte grave en Tunisie).
 const FAMILY_RX = /(?<![\p{L}])(?:o+u?mm?e?k|o+u?mm?ek|ommk|bouk|weldik|ta m[èe]re|ta famille|your (?:mom|mother|mum)|أمك|امك|أمّك|بوك|والديك)(?![\p{L}])/iu;
+// Expressions que le PDG ne veut pas sur le site : une réponse qui en contient une est jetée.
+const BANNED_RX = /chitan|chaytan|che?ytan|شيطان|الشيطان|diable|devil/iu;
 export function tidy(s) {
   const parts = String(s || '').replace(/\s+/g, ' ').match(/[^.!?؟]+(?:\.(?=\S)[^.!?؟]*)*[.!?؟]*/g) || [];
   let t = parts.slice(0, 2).join(' ')
     .replace(/https?:\/\/\S+|www\.\S+/gi, '').replace(/\S+@\S+\.\S+/g, '').replace(/\+?216[\s.-]?\d{2}[\s.-]?\d{3}[\s.-]?\d{3}|\b\d{8}\b/g, '')
     .replace(/[*_#`]+/g, '').replace(/\s+([.,!?؟])/g, '$1').replace(/\s+/g, ' ').trim();
   if (t.length > 320) t = t.slice(0, 317).replace(/\s+\S*$/, '') + '…';
-  if (t.length < 2 || findBadWord(t) || FAMILY_RX.test(t)) return null;
+  if (t.length < 2 || findBadWord(t) || FAMILY_RX.test(t) || BANNED_RX.test(t)) return null;
   return t;
 }
 
