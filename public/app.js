@@ -452,7 +452,7 @@ const actions = {
 function cardTpl(l, extra = '') {
   const fresh = l.created_at && Date.now() - new Date(l.created_at) < 48 * 3600e3;
   return html`<a class="card" href="/annonce/${l.id}">
-    <div class="cimg"><img src="${l.photos[0] ? photo(l.photos[0], 'thumb') : ''}" alt="" width="480" height="640" loading="lazy" decoding="async">
+    <div class="cimg"><img src="${l.photos[0] ? photo(l.photos[0], 'thumb') : ''}" alt="" width="640" height="480" loading="lazy" decoding="async">
     ${l.status === 'sold' ? html`<span class="tag">${t('sold')}</span>` : l.status === 'expired' ? html`<span class="tag">${t('expired')}</span>` : l.status === 'hidden' ? html`<span class="tag">${t('hidden')}</span>` : l.status === 'fix' ? html`<span class="tag warn">${t('toFix')}</span>` : ''}
     <span class="cbadges">${fresh && l.status === 'active' ? html`<i class="b-new">${t('badgeNew')}</i>` : ''}${l.seller_verified ? html`<i class="b-ver">✓ ${t('badgeVerified')}</i>` : ''}</span>
     <span class="cfav ${l.is_fav ? 'on' : ''}" role="button" tabindex="0" data-fav="${l.id}" aria-pressed="${l.is_fav ? 'true' : 'false'}" aria-label="${t('fav')}">${icon('heart')}</span></div>

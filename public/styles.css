@@ -81,7 +81,7 @@ textarea { min-height: 120px; resize: vertical; }
 .grid > * { min-width: 0; }
 @media (min-width: 560px) { .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .card { text-decoration: none; background: var(--ink2); border-radius: 14px; overflow: hidden; display: block; position: relative; }
-.card img { width: 100%; aspect-ratio: 3/4; object-fit: cover; display: block; background: #222; }
+.card img { width: 100%; aspect-ratio: 4/3; object-fit: cover; display: block; background: #222; }
 .card .ct { padding: 8px 10px 10px; }
 .card .ct b { display: block; font-size: 15px; }
 .card .ct span { display: block; font-size: 13px; color: var(--mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -649,7 +649,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--blue); box-shado
 .card { border-radius: var(--r); border: 1px solid rgba(16,24,40,.06); box-shadow: var(--sh-1); transition: transform .25s var(--ease), box-shadow .25s var(--ease); }
 .card:active { transform: scale(.98); }
 .card .cimg { position: relative; margin: 6px 6px 0; border-radius: 15px; overflow: hidden; background: #ECEEF2; isolation: isolate; }
-.card .cimg img { aspect-ratio: 4/5; border-radius: 0; transition: transform .6s var(--ease); }
+.card .cimg img { aspect-ratio: 4/3; object-fit: cover; border-radius: 0; transition: transform .6s var(--ease); }
 .card .cimg::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,.18), transparent 28%); pointer-events: none; }
 .card .tag { z-index: 2; top: auto; bottom: 8px; border-radius: 999px; padding: 3px 10px; font-weight: 700; background: rgba(17,24,39,.72); backdrop-filter: blur(6px); }
 .cbadges { position: absolute; top: 8px; inset-inline-start: 8px; display: flex; gap: 4px; z-index: 2; }
@@ -690,7 +690,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--blue); box-shado
 @keyframes rise { from { opacity: 0; transform: translateY(14px) scale(.98); } to { opacity: 1; transform: none; } }
 /* Squelettes de chargement */
 .card.skel { pointer-events: none; }
-.card.skel .cimg { aspect-ratio: 4/5; }
+.card.skel .cimg { aspect-ratio: 4/3; }
 .card.skel .ct i { display: block; height: 12px; border-radius: 6px; margin: 4px 0; width: 55%; }
 .card.skel .ct i:nth-child(2) { width: 90%; } .card.skel .ct i:nth-child(3) { width: 40%; }
 .card.skel .cimg, .card.skel .ct i { background: linear-gradient(90deg, #ECEEF2 0%, #F7F8FA 45%, #ECEEF2 90%); background-size: 220% 100%; animation: shimmer 1.3s linear infinite; }
@@ -831,8 +831,6 @@ input:focus, select:focus, textarea:focus { border-color: var(--blue); box-shado
   .hsec { border-radius: 24px; box-shadow: var(--sh-1); padding: 22px 24px; border: 1px solid rgba(16,24,40,.04); }
   .sellcta { padding: 24px 100px 24px 28px; } [dir=rtl] .sellcta { padding: 24px 28px 24px 100px; }
   .grid { gap: 18px; }
-  .grid .card .cimg img { aspect-ratio: 4/3; }
-  .card.skel .cimg { aspect-ratio: 4/3; }
   /* Fiche annonce */
   .d-main .gallery { border-radius: 26px; box-shadow: var(--sh-2); }
   .d-body { border-radius: 24px; box-shadow: var(--sh-1); }
