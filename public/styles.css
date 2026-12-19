@@ -77,8 +77,9 @@ textarea { min-height: 120px; resize: vertical; }
 .toggle input:checked::after { inset-inline-start: 25px; }
 
 /* Grille d'annonces */
-.grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
-@media (min-width: 560px) { .grid { grid-template-columns: repeat(3, 1fr); } }
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.grid > * { min-width: 0; }
+@media (min-width: 560px) { .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .card { text-decoration: none; background: var(--ink2); border-radius: 14px; overflow: hidden; display: block; position: relative; }
 .card img { width: 100%; aspect-ratio: 3/4; object-fit: cover; display: block; background: #222; }
 .card .ct { padding: 8px 10px 10px; }
@@ -469,7 +470,7 @@ html, body { overflow-x: clip; }
   .buybox .seller { margin: 16px 0 12px; background: #F9FAFB; }
   .buybox .row { gap: 10px; }
   .d-more { grid-column: 1; min-width: 0; }
-  .d-more .grid { grid-template-columns: repeat(3, 1fr); }
+  .d-more .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   /* Pied de page */
   #foot { display: block; background: #111827; color: #D1D5DB; margin-top: 40px; }
   .f-in { max-width: 1240px; margin: 0 auto; padding: 36px 24px 28px; display: grid; grid-template-columns: 1.4fr 1fr 1fr 1fr; gap: 28px; font-size: 14px; }
@@ -479,7 +480,7 @@ html, body { overflow-x: clip; }
   .f-brand { font-size: 26px !important; font-weight: 900 !important; color: #fff !important; direction: ltr; }
   #rjabfab { bottom: 24px; }
 }
-@media (min-width: 1400px) { .hrow { grid-auto-columns: calc((100% - 5 * 16px) / 6); } .d-more .grid { grid-template-columns: repeat(4, 1fr); } }
+@media (min-width: 1400px) { .hrow { grid-auto-columns: calc((100% - 5 * 16px) / 6); } .d-more .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 
 /* ---------- Administration ---------- */
 .page.adm { max-width: 1100px; }
@@ -848,3 +849,13 @@ label.radio { display: flex; gap: 10px; align-items: flex-start; margin: 8px 0; 
 label.radio input { width: auto; margin-top: 4px; flex: none; }
 .wabox { margin: 6px 0 4px; padding: 10px 12px; border-radius: 14px; background: #F0FDF4; border: 1px solid #BBF7D0; }
 .wabox p { margin: 0 0 8px; font-size: 13.5px; } .wabox .hint { margin: 6px 0 0; }
+
+/* /me : boutons sous chaque annonce, jamais plus larges que la carte */
+.myacts { flex-wrap: wrap; gap: 6px; }
+.myacts > .btn { flex: 1 1 110px; min-width: 0; padding: 0 8px; white-space: normal; line-height: 1.15; }
+.fixnote { min-width: 0; overflow-wrap: anywhere; }
+.washeet { text-align: center; display: grid; gap: 10px; }
+.washeet .wa-ico { font-size: 40px; line-height: 1; }
+.washeet h2 { margin: 0; }
+.wasteps { text-align: start; margin: 4px 0; padding-inline-start: 22px; display: grid; gap: 8px; line-height: 1.4; }
+.washeet .btn { text-decoration: none; }
