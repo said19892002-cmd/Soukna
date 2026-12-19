@@ -21,7 +21,7 @@ import { r2On, putPhoto, getPhoto, dropPhotoFiles } from './storage.js';
 import { guessIntent, logMiss, loadLearned, TEACHABLE, matchFaq, learnFromRephrase } from './rjab-learn.js';
 import { smallTalk, hello, flavor, insult } from './rjab-voice.js';
 import { Convo, hash } from './rjab-memory.js';
-import { aiFallback, aiStatus, loadAiMemory, setGroqEnabled, startBatch, batchState, pendingMisses, BATCH_MAX } from './rjab-groq.js';
+import { aiFallback, aiStatus, loadAiMemory, setGroqEnabled, startBatch, batchState, pendingMisses, BATCH_MAX, recordVote, voteStats, keepAnswer } from './rjab-groq.js';
 import { findBadWord, addBadWord, delBadWord, customWords, addGoodWord, delGoodWord, goodWords } from './profanity.js';
 import { waConfigured, startCheck } from './whatsapp.js';
 import { normalizePhone, normalizeMobile, hashCode, createSession, destroySession, requireUser, requireAdmin } from './auth.js';
@@ -878,6 +878,14 @@ api.post('/assistant', limiter(60, 5), wrap(async (req, res) => {
   res.json({ filters: {}, query: '', links: [], ...out });
 }));
 
+// 👍 / 👎 sous une réponse de Rjab (anonyme, sans compte).
+api.post('/assistant/vote', limiter(40, 10), wrap(async (req, res) => {
+  const b = req.body || {};
+  const out = await recordVote({ text: str(b.text, 300), reply: str(b.reply, 600), lang: str(b.lang, 4), intent: str(b.intent, 20), source: str(b.source, 10), vote: b.vote });
+  if (!out.ok) return bad(res, 'bad_vote');
+  res.json(out);
+}));
+
 // ---------- Abonnements aux vendeurs ----------
 api.put('/follow/:id', requireUser, wrap(async (req, res) => {
   const id = Number(req.params.id);
@@ -1175,8 +1183,16 @@ api.post('/admin/rjab/ignore', requireUser, requireAdmin, wrap(async (req, res) 
 }));
 // Rjab hybride : réponses retenues de Groq (l'admin peut retirer une mauvaise réponse).
 api.get('/admin/rjab/ai', requireUser, requireAdmin, wrap(async (_req, res) => {
-  const answers = await many(`SELECT id::int, text, lang, reply, hits, created_at FROM rjab_ai_answers WHERE enabled ORDER BY id DESC LIMIT 200`);
+  const answers = await many(`SELECT id::int, text, lang, reply, hits, up, down, source, created_at FROM rjab_ai_answers WHERE enabled ORDER BY id DESC LIMIT 200`);
   res.json({ status: aiStatus(), answers });
+}));
+api.get('/admin/rjab/votes', requireUser, requireAdmin, wrap(async (_req, res) => res.json(await voteStats())));
+api.post('/admin/rjab/votes/:id/seen', requireUser, requireAdmin, wrap(async (req, res) => {
+  await q(`UPDATE rjab_votes SET handled=true WHERE id=$1`, [Number(req.params.id) || 0]); res.json({ ok: true });
+}));
+api.post('/admin/rjab/ai/:id/keep', requireUser, requireAdmin, wrap(async (req, res) => {
+  await keepAnswer(req.params.id); await loadAiMemory(); await alog(req, 'rjab_ai_keep', 'rjab', Number(req.params.id) || null, '');
+  res.json({ ok: true });
 }));
 api.delete('/admin/rjab/ai/:id', requireUser, requireAdmin, wrap(async (req, res) => {
   await q(`UPDATE rjab_ai_answers SET enabled=false WHERE id=$1`, [Number(req.params.id) || 0]);

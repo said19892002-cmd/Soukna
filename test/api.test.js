@@ -957,3 +957,37 @@ test('Rjab × Groq : derja tunisienne, pas marocaine', async () => {
   for (const bad of ['El couscous 3and ommek a7sen.', 'الكسكسي عند أمك أحسن', 'Demande à ta mère.']) assert.equal(G.tidy(bad), null, bad);
   assert.equal(G.tidy('Behi ya sahbi, a3mel alerte.'), 'Behi ya sahbi, a3mel alerte.');
 });
+
+test('👍 / 👎 sous les réponses de Rjab : anonyme, stats admin, candidates, réponse Groq oubliée si les 👎 l\'emportent', async () => {
+  const G = await import('../src/rjab-groq.js');
+  await pool.query('TRUNCATE rjab_ai_answers, rjab_votes');
+  await pool.query(`INSERT INTO rjab_ai_answers(key, text, lang, reply) VALUES ('zorblak frimp', 'zorblak frimp', 'tn', 'Rani mafhemtekch 😅'), ('quixo blam', 'quixo blam', 'tn', 'Behi ya sahbi 😊')`);
+  await G.loadAiMemory();
+  const c = client();
+  const v = (body) => c('/assistant/vote', { method: 'POST', body: { lang: 'tn', intent: 'none', source: 'memory', reply: 'x', ...body } });
+  // Votes invalides refusés ; gros mots jamais gardés ; numéros masqués.
+  assert.equal((await v({ text: 'zorblak frimp', vote: 0 })).status, 400);
+  assert.equal((await v({ text: 'ya zebi', vote: 1 })).status, 400);
+  assert.equal((await v({ text: 'appelle 22 123 456', reply: 'ok', source: 'rules', intent: 'search', vote: 1 })).status, 200);
+  // 2 👎 sur une réponse Groq : Rjab arrête de la redire.
+  assert.equal((await v({ text: 'zorblak frimp', vote: -1 })).data.forgotten, false);
+  assert.equal((await v({ text: 'Zorblak, frimp !', vote: -1 })).data.forgotten, true);
+  assert.equal((await pool.query(`SELECT enabled FROM rjab_ai_answers WHERE key='zorblak frimp'`)).rows[0].enabled, false);
+  // 3 👍 et aucun 👎 : candidate, puis gardée pour de bon par l'admin (plus jamais oubliée).
+  for (let i = 0; i < 3; i++) await v({ text: 'quixo blam', vote: 1 });
+  const a = client();
+  const ra = await a('/auth/request-code', { method: 'POST', body: { email: 'admin@test.tn' } });
+  await a('/auth/verify', { method: 'POST', body: { email: 'admin@test.tn', code: ra.data.demoCode } });
+  assert.equal((await c('/admin/rjab/votes')).status, 401);
+  let s = (await a('/admin/rjab/votes')).data;
+  assert.equal(s.week.up, 4); assert.equal(s.week.down, 2); assert.equal(s.week.rate, 67);
+  assert.equal(s.downs.length, 2); assert.equal(s.candidates.length, 1); assert.equal(s.candidates[0].text, 'quixo blam');
+  assert.ok((await pool.query(`SELECT text FROM rjab_votes WHERE source='rules'`)).rows[0].text.includes('[numéro]'), 'numéro masqué');
+  await a(`/admin/rjab/ai/${s.candidates[0].id}/keep`, { method: 'POST' });
+  for (let i = 0; i < 3; i++) await v({ text: 'quixo blam', vote: -1 });
+  assert.equal((await pool.query(`SELECT enabled, source FROM rjab_ai_answers WHERE key='quixo blam'`)).rows[0].source, 'groq_live');
+  assert.equal((await pool.query(`SELECT enabled FROM rjab_ai_answers WHERE key='quixo blam'`)).rows[0].enabled, true, 'gardée = jamais oubliée');
+  await a(`/admin/rjab/votes/${s.downs[0].id}/seen`, { method: 'POST' });
+  s = (await a('/admin/rjab/votes')).data;
+  assert.equal(s.downs.length, 4); assert.equal(s.candidates.length, 0);
+});

@@ -289,3 +289,12 @@ CREATE TABLE IF NOT EXISTS rjab_ai_answers (
 
 -- Panneau Rjab × Groq : d'où vient la réponse (groq = en direct, groq_batch = session d'apprentissage de l'admin).
 ALTER TABLE rjab_ai_answers ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'groq';
+
+-- 👍 / 👎 des visiteurs sous les réponses de Rjab (anonyme : ni compte ni adresse, purge à 90 jours).
+CREATE TABLE IF NOT EXISTS rjab_votes (
+  id BIGSERIAL PRIMARY KEY, text TEXT NOT NULL, reply TEXT NOT NULL, lang TEXT, intent TEXT, source TEXT NOT NULL DEFAULT 'rules',
+  vote SMALLINT NOT NULL CHECK (vote IN (-1, 1)), handled BOOLEAN NOT NULL DEFAULT false, created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS rjab_votes_idx ON rjab_votes(created_at DESC);
+ALTER TABLE rjab_ai_answers ADD COLUMN IF NOT EXISTS up INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE rjab_ai_answers ADD COLUMN IF NOT EXISTS down INTEGER NOT NULL DEFAULT 0;

@@ -1296,7 +1296,7 @@ async function resetCard(box) {
   };
 }
 const ADM_TABS = [['dash', '📊 Tableau de bord'], ['reports', '🚩 Signalements'], ['listings', '📦 Annonces'], ['photos', '🖼 Photos'], ['users', '👥 Comptes'], ['words', '🤬 Mots interdits'], ['log', '📜 Journal'], ['brain', '🧠 Cerveau de Rjab'], ['rjab', '🎓 École de Rjab'], ['groq', '⚡ Rjab × Groq']];
-const ADM_ACT = { brain_add: '🧠 Mot ajouté au cerveau', brain_del: '🧠 Mot retiré du cerveau', brain_import: '🧠 Import de mots', brain_reply: '🧠 Réponse de Rjab modifiée', good_add: '✅ Mot autorisé', good_del: 'Mot autorisé retiré', ban: '⛔ Banni', unban: '✅ Débanni / réactivé', suspend: '⏸ Suspendu', verify: '☑️ Vérifié', unverify: 'Vérification retirée', wa_reset: '📵 Vérification WhatsApp retirée', hide: '🙈 Annonce masquée', fix: '↩️ Renvoyée au vendeur pour correction', fixed: '✏️ Corrigée par le vendeur', word_add: '🤬 Mot interdit ajouté', word_del: 'Mot interdit retiré', restore: '👁 Annonce remise en ligne', delete: '🗑 Annonce supprimée', dismiss: '👌 Signalement classé', msg_report_done: '💬 Signalement de message traité', groq_on: '⚡ Groq activé pour Rjab', groq_off: '⏸ Groq coupé (Rjab seul)', groq_batch: '🎓 Session d\'apprentissage Groq', rjab_ai_del: '🧠 Réponse Groq retirée' };
+const ADM_ACT = { brain_add: '🧠 Mot ajouté au cerveau', brain_del: '🧠 Mot retiré du cerveau', brain_import: '🧠 Import de mots', brain_reply: '🧠 Réponse de Rjab modifiée', good_add: '✅ Mot autorisé', good_del: 'Mot autorisé retiré', ban: '⛔ Banni', unban: '✅ Débanni / réactivé', suspend: '⏸ Suspendu', verify: '☑️ Vérifié', unverify: 'Vérification retirée', wa_reset: '📵 Vérification WhatsApp retirée', hide: '🙈 Annonce masquée', fix: '↩️ Renvoyée au vendeur pour correction', fixed: '✏️ Corrigée par le vendeur', word_add: '🤬 Mot interdit ajouté', word_del: 'Mot interdit retiré', restore: '👁 Annonce remise en ligne', delete: '🗑 Annonce supprimée', dismiss: '👌 Signalement classé', msg_report_done: '💬 Signalement de message traité', groq_on: '⚡ Groq activé pour Rjab', groq_off: '⏸ Groq coupé (Rjab seul)', groq_batch: '🎓 Session d\'apprentissage Groq', rjab_ai_del: '🧠 Réponse Groq retirée', rjab_ai_keep: '⭐ Réponse Groq gardée' };
 const ST_LABEL = { fix: 'À corriger', active: 'En ligne', sold: 'Vendue', hidden: 'Masquée', expired: 'Expirée', deleted: 'Supprimée', suspended: 'Suspendue (compte banni)' };
 const dt = (d) => d ? new Date(d).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—';
 const userState = (u) => u.banned ? html`<span class="tag bad">Banni</span>` : u.suspended_until && new Date(u.suspended_until) > new Date() ? html`<span class="tag warn">Suspendu jusqu'au ${dt(u.suspended_until)}</span>` : html`<span class="tag ok">Actif</span>`;
@@ -1596,7 +1596,8 @@ route(/^\/admin$/, async (app) => {
   const box = document.createElement('div'); box.className = 'page school'; app.appendChild(box);
   const IL = { sell: 'Vendre / publier', price: 'Prix (combien ça vaut)', alertCreate: 'Créer une alerte', favorites: 'Mes favoris', alerts: 'Mes alertes', messages: 'Mes messages', mine: 'Mes annonces', reco: 'Propositions', help: 'Aide', title: 'Aide au titre' };
   const school = async () => {
-    const [{ misses, learned, intents }, ai] = await Promise.all([api('/admin/rjab'), api('/admin/rjab/ai').catch(() => ({ status: {}, answers: [] }))]);
+    const [{ misses, learned, intents }, ai, vt] = await Promise.all([api('/admin/rjab'), api('/admin/rjab/ai').catch(() => ({ status: {}, answers: [] })), api('/admin/rjab/votes').catch(() => ({ week: {}, bySource: [], downs: [], candidates: [] }))]);
+    const SRC = { rules: 'règles de Rjab', memory: 'mémoire Groq', groq: 'Groq en direct' };
     const sel = (id) => html`<select data-int="${id}"><option value="">Il voulait…</option>${intents.map((i) => html`<option value="${i}">${IL[i] || i}</option>`)}</select>`;
     mount(box, html`<h1>🎓 École de 3am Rjab</h1>
       <p class="mut">Les phrases qu'il n'a pas comprises (sans nom ni compte). Choisis ce que la personne voulait : il s'en souviendra tout de suite, et comprendra aussi les phrases qui y ressemblent.</p>
@@ -1606,9 +1607,17 @@ route(/^\/admin$/, async (app) => {
       <div class="row"><input id="ww" placeholder="mot (ex : chlaka)" maxlength="40"><input id="wm" placeholder="veut dire (ex : sandale)" maxlength="60"><button class="btn small" id="wadd">Apprendre</button></div>
       <h2>Déjà appris (${learned.length})</h2>
       ${learned.map((l) => html`<div class="row" style="justify-content:space-between"><span>${l.kind === 'word' ? `« ${l.text} » = « ${l.value} »` : `« ${l.text} » → ${IL[l.value] || l.value}`}${l.source === 'auto' ? ' 🤖 appris tout seul' : ''}</span><button class="btn ghost small" data-del="${l.id}">Oublier</button></div>`)}
+      <h2>👍 / 👎 des visiteurs</h2>
+      <p class="mut">7 derniers jours : <b>${vt.week.up || 0} 👍</b> · <b>${vt.week.down || 0} 👎</b>${vt.week.rate != null ? html` · <b>${vt.week.rate} %</b> de réponses aimées` : ''}${vt.bySource.length ? ' (' + vt.bySource.map((x) => `${SRC[x.source] || x.source} : ${x.up} 👍 / ${x.down} 👎`).join(' · ') + ')' : ''}. Anonyme : ni compte ni adresse. Une réponse Groq qui reçoit au moins 2 👎, et plus de 👎 que de 👍, n'est plus redite.</p>
+      ${vt.candidates.length ? html`<h3>⭐ Candidates à garder (${vt.candidates.length})</h3><p class="mut">Réponses Groq avec au moins 3 👍 et aucun 👎. « Garder » = Rjab la garde pour de bon.</p>
+        ${vt.candidates.map((a) => html`<div class="seller" style="display:block"><b>« ${a.text} »</b> <span class="mut">${a.lang} · ${a.up} 👍</span><p>${a.reply}</p><button class="btn small" data-keep="${a.id}">Garder</button> <button class="btn ghost small" data-aidel="${a.id}">Retirer</button></div>`)}` : ''}
+      <h3>👎 À relire (${vt.downs.length})</h3>
+      ${vt.downs.length ? vt.downs.map((d) => html`<div class="seller" style="display:block"><b>« ${d.text} »</b> <span class="mut">${d.lang || ''} · ${SRC[d.source] || d.source}${d.intent ? ' · ' + d.intent : ''}</span><p>${d.reply}</p><button class="btn ghost small" data-seen="${d.id}">Vu</button></div>`) : html`<p class="mut">Aucun 👎 à relire 👌</p>`}
       <h2>🧠 Réponses apprises de Groq (${ai.answers.length})</h2>
       <p class="mut">${ai.status.on ? `Groq branché (${ai.status.model}) : ${ai.status.usedToday}/${ai.status.dailyMax} questions aujourd'hui.` : 'Groq pas encore branché (clé GROQ_API_KEY à poser dans Render).'} Quand Rjab ne comprend pas, il demande à Groq puis retient la réponse : la fois suivante il répond seul. Retire une réponse qui ne te plaît pas.</p>
-      ${ai.answers.map((a) => html`<div class="seller" style="display:block"><b>« ${a.text} »</b> <span class="mut">${a.lang} · ×${a.hits}</span><p>${a.reply}</p><button class="btn ghost small" data-aidel="${a.id}">Retirer</button></div>`)}`);
+      ${ai.answers.map((a) => html`<div class="seller" style="display:block"><b>« ${a.text} »</b> <span class="mut">${a.lang} · ×${a.hits}</span><p>${a.reply}</p>${a.up || a.down ? html`<span class="mut">${a.up} 👍 · ${a.down} 👎${a.source === 'groq_live' ? ' · ⭐ gardée' : ''} </span>` : ''}<button class="btn ghost small" data-aidel="${a.id}">Retirer</button></div>`)}`);
+    box.querySelectorAll('[data-keep]').forEach((b) => b.onclick = async () => { await api('/admin/rjab/ai/' + b.dataset.keep + '/keep', { method: 'POST' }); toast('Rjab la garde ⭐'); school(); });
+    box.querySelectorAll('[data-seen]').forEach((b) => b.onclick = async () => { await api('/admin/rjab/votes/' + b.dataset.seen + '/seen', { method: 'POST' }); school(); });
     box.querySelectorAll('[data-aidel]').forEach((b) => b.onclick = async () => { await api('/admin/rjab/ai/' + b.dataset.aidel, { method: 'DELETE' }); toast('Réponse retirée'); school(); });
     box.querySelectorAll('[data-teach]').forEach((b) => b.onclick = async () => {
       const m = misses.find((x) => String(x.id) === b.dataset.teach); const v = box.querySelector(`[data-int="${m.id}"]`).value; if (!v) return toast('Choisis ce qu\'il voulait');
@@ -1737,6 +1746,9 @@ function openFilters(f = {}) {
 // ---------- 3am Rjab flottant en bas de l'écran, façon assistant des sites d'antan ----------
 const RJAB_HIDDEN = /^\/(decouvrir|c\/|sell|login|admin|legal)/;
 let rjabTipTimer;
+let voteSeq = 0;
+const VOTE_TXT = { tn: { thanks: '3aychek 🙏', up: 'Jawba behia', down: 'Jawba mouch behia' }, ar: { thanks: 'يعيشك 🙏', up: 'جواب باهي', down: 'جواب موش باهي' }, msa: { thanks: 'شكرًا لك 🙏', up: 'إجابة جيدة', down: 'إجابة غير جيدة' },
+  fr: { thanks: 'Merci 🙏', up: 'Bonne réponse', down: 'Réponse pas terrible' }, en: { thanks: 'Thanks 🙏', up: 'Good answer', down: 'Not a good answer' } };
 function renderRjabFab(path) {
   let fab = $('#rjabfab');
   if (!fab) {
@@ -1804,7 +1816,14 @@ function openRjab(prefill = '') {
     chat.insertAdjacentHTML('beforeend', html`<div class="bubble" dir="${['ar', 'msa'].includes(r.lang) ? 'rtl' : 'ltr'}">${r.reply}${r.query && (summary || f.q) ? html`<small class="rj-sum">${[f.q && '« ' + f.q + ' »', summary].filter(Boolean).join(' · ')}</small>` : ''}</div>
       ${r.listings.length ? html`<div class="hrow rj-row">${r.listings.map((l) => cardTpl(l))}</div>` : ''}
       ${r.links && r.links.length ? html`<div class="row rj-actions">${r.links.map((k) => html`<a class="btn ghost small" href="${k.href}">${k.label}</a>`)}</div>` : ''}
-      ${r.query ? html`<div class="row rj-actions"><a class="btn small" href="/search?${r.query}" data-close>${t('seeAll')}</a><button class="btn ghost small" data-alertq="${r.query}">🔔 ${t('createAlert')}</button></div>` : ''}`.s);
+      ${r.query ? html`<div class="row rj-actions"><a class="btn small" href="/search?${r.query}" data-close>${t('seeAll')}</a><button class="btn ghost small" data-alertq="${r.query}">🔔 ${t('createAlert')}</button></div>` : ''}
+      <div class="rj-vote" data-vid="${++voteSeq}"><button type="button" data-v="1" aria-label="${VOTE_TXT[state.lang]?.up || VOTE_TXT.fr.up}">👍</button><button type="button" data-v="-1" aria-label="${VOTE_TXT[state.lang]?.down || VOTE_TXT.fr.down}">👎</button></div>`.s);
+    // 👍 / 👎 : un seul vote par réponse, anonyme ; Rjab dit juste merci dans la langue de sa réponse.
+    const vbox = chat.querySelector(`.rj-vote[data-vid="${voteSeq}"]`);
+    vbox.querySelectorAll('button').forEach((b) => b.onclick = () => {
+      api('/assistant/vote', { method: 'POST', body: { text, reply: r.reply, lang: r.lang, intent: r.intent, source: r.ai || 'rules', vote: Number(b.dataset.v) } }).catch(() => {});
+      vbox.textContent = (VOTE_TXT[r.lang] || VOTE_TXT.fr).thanks; vbox.classList.add('done');
+    });
     chat.scrollTop = chat.scrollHeight;
     chat.querySelectorAll('a[href]').forEach((a) => a.addEventListener('click', () => el.remove()));
     chat.querySelectorAll('[data-alertq]').forEach((b) => b.onclick = async () => {
