@@ -29,6 +29,8 @@ export function readMemo(raw) {
     topic: String(m.topic || '').slice(0, 200), // la dernière chose dont la personne a parlé (sa phrase)
     tw: String(m.tw || '').slice(0, 60), // … et son nom court (« golf 7 »)
     pend: ['alertCreate', 'title'].includes(m.pend) ? m.pend : '', // ce que Rjab vient de proposer (« oui » = il le fait)
+    // Les 2 derniers échanges [question, réponse], pour que Groq suive la conversation (« Lkhas ? », « 3lech ? »).
+    last: Array.isArray(m.last) ? m.last.slice(-2).filter((x) => Array.isArray(x) && x.length === 2).map(([u, r]) => [String(u).slice(0, 150), String(r).slice(0, 220)]) : [],
   };
 }
 
@@ -74,7 +76,7 @@ export class Convo {
     m.u = hash(String(text || '').toLowerCase().replace(/\s+/g, ' ').trim());
     m.h = hash(reply);
     m.pend = this.pend;
-    m.pend = this.pend;
+    m.last = [...m.last, [String(text || '').slice(0, 150), String(reply || '').slice(0, 220)]].slice(-2);
     if (topic) { m.topic = String(topic).slice(0, 200); m.tw = String(what || '').slice(0, 60); }
     return JSON.stringify(m);
   }
