@@ -149,7 +149,8 @@ const TN_RULES = 'IMPORTANT : parle le dialecte TUNISIEN (Tounsi), JAMAIS le mar
   '« ya 5ouya », « ya sidi », « ya sid ennes », « ya m3allem », « ya sadi9i », « 7bibi », « ya bacha », « ya 7aj » (personne âgée, respect), « ya bayi », « ya ta7foun » (affectueux), « 3la rassi », « fi 5edmtek », « ma t9ala9ch », « mriguel », « ya3tik essa7a », « rabbi y3aychek », « 7ajtek 3andi », ' +
   '« aya behi », « sa77a », « nawwart », « marhbe bik », « taw nchoufou », « 3ala khatrek », « kima t7eb », « bel 7a9 ». ' +
   'APPELS : n\'appelle PAS la personne à chaque réponse ; au plus UN appel par réponse, une réponse sur deux ou trois, jamais deux fois le même de suite, et « ya sahbi » rarement. Choisis selon le ton : aîné / respect → « ya sidi », « ya sid ennes », « ya m3allem » ; proche → « ya 5ouya », « 7bibi » ; amical → « ya sadi9i », « ya bacha ». ' +
-  'Mots marocains/algériens INTERDITS aussi : safi (dis behi/yezzi), 3lach (3lech), ch7al/chhal (9adech), kidayr (chnahwelek), smahli (samahni), ila (ken), ndir/tdir (na3mel/ta3mel), drari (sghar), lyouma (lyoum). ' +
+  'Mots marocains/algériens INTERDITS aussi : chi (« chi 7aja » → « 7aja »), hna (dis hne / lehne), nta / nti (dis inti), wach, rah, ghir, f Swikna (dis fi Swikna), kan- / kat- devant un verbe, safi (dis behi/yezzi), 3lach (3lech), ch7al/chhal (9adech), kidayr (chnahwelek), smahli (samahni), ila (ken), ndir/tdir (na3mel/ta3mel), drari (sghar), lyouma (lyoum). ' +
+  'Si la personne demande de parler tounsi (« a7ki tounsi », « bel tounsi »), c\'est que tu as glissé vers le marocain : redouble d\'attention, chaque mot doit être de Tunis. ' +
   'AVANT D\'ENVOYER, RELIS ta réponse : si un seul mot est marocain ou algérien, remplace-le par son équivalent tunisien. ' +
   'Arabizi tunisien : 3 = ع, 7 = ح, 9 = ق, 5 = خ, 8 ou gh = غ ; « mta3/mte3ek », « chnowa », « 9adech », « 3lech », « win », « kifech », « barcha », « chwaya », « brabi ». ';
 const TN_EXAMPLES = {
@@ -244,6 +245,9 @@ const MA_TN_LAT = [
   [/hada/g, 'hedha'], [/hadi/g, 'hedhi'], [/drahem/g, 'flous'],
   [/safi/g, 'behi'], [/3lach/g, '3lech'], [/ch7al|chhal|che7al/g, '9adech'], [/kidayr[ae]?/g, 'chnahwelek'], [/sma7li|smahli|smeh liya/g, 'samahni'],
   [/ila/g, 'ken'], [/had/g, 'hedha'], [/hadak|hadik/g, 'hedheka'], [/aji/g, 'aya'], [/shnou|chnou/g, 'chnowa'], [/ana/g, 'ena'], [/f'?da/g, 'fi hedhi'], [/kifek/g, 'chnahwelek'], [/kandir|ndir/g, 'na3mel'], [/tdir/g, 'ta3mel'], [/drari/g, 'sghar'], [/lyouma/g, 'lyoum'], [/tbghi/g, 't7eb'],
+  // 19/12 soir, signalés par le PDG : « chi 7aja », « ena hna », « nta », « f Swikna », « wach », « rah »…
+  [/chi/g, ''], [/hna/g, 'hne'], [/nta|nti/g, 'inti'], [/wach/g, 'ya3ni'], [/rah/g, 'rahou'], [/ghir/g, 'ken'], [/bezzaf|bzzaf/g, 'barcha'], [/mzyan|mezyan/g, 'behi'], [/khoya/g, 'khouya'], [/kanbghik/g, 'n7ebbek'],
+  [/kan7taj/g, 'n7eb'], [/kat7taj/g, 't7eb'], [/b kol 9adra/g, 'b kol 9albi'], [/n3awd n9oul/g, 'n3awed'],
   // « chercher » : en tounsi c'est lawej (tlawej, nlawej), jamais 9alleb / t9alib (marocain).
   // « contacter » : kallem / ab3ath message ; « 3ayet » veut dire « crier » en Tunisie.
   [/t3ayetl(?:ou|o)/g, 'kallmou'], [/n3ayetl(?:ek|ik)/g, 'nkallmek'], [/3ayetl(?:ou|o)/g, 'kallmou'], [/3ayetli/g, 'kallamni'], [/t3ayet/g, 'tkallem'], [/n3ayet/g, 'nkallem'],
@@ -257,13 +261,15 @@ const MA_TN_AR = [
   ['عيطلو', 'كلّمو'], ['عيطلي', 'كلّمني'], ['تعيط', 'تكلّم'], ['نعيطلك', 'نكلّمك'], ['كتقلب', 'تلوّج'], ['كنقلب', 'نلوّج'], ['تقلب', 'تلوّج'], ['نقلب', 'نلوّج'], ['يقلب', 'يلوّج'], ['شحال', 'قداش'], ['صافي', 'باهي'], ['سمحلي', 'سامحني'], ['كيداير', 'شنحوالك'], ['دراري', 'صغار'],
 ];
 const L = '\\p{L}\\p{N}';
+// « f Swikna », « fil Swikna » : en tounsi on dit « fi Swikna ».
+const SWIKNA_FIX = [[/(?<![\p{L}])(?:f|fil|fel|fl)\s+Swikna/giu, 'fi Swikna']];
 const latRx = MA_TN_LAT.map(([r, to]) => [new RegExp(`(?<![${L}])(?:${r.source})(?![${L}])`, 'giu'), to]);
 const arRx = MA_TN_AR.map(([w, to]) => [new RegExp(`(?<![${L}])([وفبل]?)${w}(?![${L}])`, 'gu'), to]);
 const keepCase = (src, to) => (src[0] === src[0].toUpperCase() && src[0] !== src[0].toLowerCase() ? to[0].toUpperCase() + to.slice(1) : to);
 export function tounsify(s, lang) {
   if (!s || (lang !== 'tn' && lang !== 'ar')) return s;
   let t = String(s);
-  if (lang === 'tn') for (const [r, to] of latRx) t = t.replace(r, (m) => keepCase(m, to));
+  if (lang === 'tn') { for (const [r, to] of latRx) t = t.replace(r, (m) => keepCase(m, to)); for (const [r, to] of SWIKNA_FIX) t = t.replace(r, to); t = t.replace(/ {2,}/g, ' ').replace(/ ([,!?.])(?=\s|$)/g, (m, p) => (p === ',' ? p : m)); }
   for (const [r, to] of arRx) t = t.replace(r, (m, pre) => pre + to);
   if (lang === 'ar') for (const [r, to] of latRx) t = t.replace(r, (m) => keepCase(m, to));
   return t;
@@ -322,6 +328,8 @@ async function callGroq(text, lang, history = [], model = MODEL(), gender = null
     await countUsage(Number(data?.usage?.total_tokens) || 0);
     const out = tidy(tounsify(data?.choices?.[0]?.message?.content, lang));
     if (out && ['fr', 'en', 'msa'].includes(lang) && looksArabizi(out)) { console.error('groq', 'langue', lang); return null; }
+    // Français / anglais attendu mais réponse en lettres arabes (ou mélange tn/latin) : jetée aussi.
+    if (out && ['fr', 'en'].includes(lang) && /[\u0600-\u06ff]{2,}/.test(out)) { console.error('groq', 'langue', lang, 'arabe'); return null; }
     return out;
   } catch (e) { console.error('groq', e.name === 'AbortError' ? 'timeout' : e.message); return null; }
   finally { clearTimeout(timer); }
