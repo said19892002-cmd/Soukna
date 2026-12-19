@@ -279,3 +279,10 @@ CREATE TABLE IF NOT EXISTS message_reports (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS message_reports_once ON message_reports(message_id, reporter_id);
 CREATE INDEX IF NOT EXISTS message_reports_open ON message_reports(status, created_at DESC);
+
+-- Rjab hybride : réponses obtenues de Groq (Llama) quand ses règles ne suffisaient pas, retenues pour répondre seul la fois suivante.
+CREATE TABLE IF NOT EXISTS rjab_ai_answers (
+  id BIGSERIAL PRIMARY KEY, key TEXT NOT NULL, text TEXT NOT NULL, lang TEXT NOT NULL, reply TEXT NOT NULL,
+  hits INTEGER NOT NULL DEFAULT 0, enabled BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(), last_used TIMESTAMPTZ, UNIQUE (key, lang)
+);

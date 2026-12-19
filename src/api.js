@@ -21,6 +21,7 @@ import { r2On, putPhoto, getPhoto, dropPhotoFiles } from './storage.js';
 import { guessIntent, logMiss, loadLearned, TEACHABLE, matchFaq, learnFromRephrase } from './rjab-learn.js';
 import { smallTalk, hello, flavor, insult } from './rjab-voice.js';
 import { Convo, hash } from './rjab-memory.js';
+import { aiFallback, aiStatus, loadAiMemory } from './rjab-groq.js';
 import { findBadWord, addBadWord, delBadWord, customWords, addGoodWord, delGoodWord, goodWords } from './profanity.js';
 import { waConfigured, startCheck } from './whatsapp.js';
 import { normalizePhone, normalizeMobile, hashCode, createSession, destroySession, requireUser, requireAdmin } from './auth.js';
@@ -594,12 +595,18 @@ export async function rjabAnswer(text, uiLang, user, pref, extra = {}) {
   const r = await rjabInner(text, uiLang, user, L.clearPref ? '' : pref, ctx);
   livelier(r, text, ctx);
   const missed = ['none', 'off'].includes(ctx.intent);
+  // Rjab hybride : ses règles n'ont pas suffi → sa mémoire des réponses Groq, puis Groq lui-même (si la clé est posée).
+  let ai = null;
+  if (missed && !extra.noLog && !r.setLang) {
+    ai = await aiFallback(text, ctx.lang);
+    if (ai) { r.reply = ai.reply; r.links = []; r.listings = []; }
+  }
   if (missed && !extra.noLog && process.env.NODE_ENV !== 'test') logMiss(text, ctx.lang);
   // La personne a reformulé une phrase ratée et cette fois Rjab a compris : il retient le lien (appris après 2 fois).
   let selfLearned = null;
   if (!missed && !extra.noLog && extra.prevMiss && !['talk', 'faq', 'lang', 'negotiate'].includes(ctx.intent) && !ctx.followUp) selfLearned = await learnFromRephrase(extra.prevMiss, ctx.intent, text);
   return { ...r, intent: r.setLang ? 'lang' : ctx.intent, lang: r.setLang || ctx.lang, detected: L.detected, ...(L.clearPref && !r.setLang ? { clearLang: true } : {}),
-    ...(ctx.learned ? { learned: ctx.learned.score } : {}), ...(ctx.faq ? { faq: ctx.faq } : {}), ...(ctx.followUp ? { followUp: true } : {}), ...(selfLearned ? { selfLearned } : {}),
+    ...(ctx.learned ? { learned: ctx.learned.score } : {}), ...(ctx.faq ? { faq: ctx.faq } : {}), ...(ctx.followUp ? { followUp: true } : {}), ...(selfLearned ? { selfLearned } : {}), ...(ai ? { ai: ai.source } : {}),
     context: !missed && ctx.searchFilters ? JSON.stringify({ t: ctx.searchBase, f: ctx.searchFilters }) : '',
     memo: convo.end({ text, intent: r.setLang ? 'lang' : ctx.intent, reply: r.reply, topic: ctx.topic, what: ctx.topicWhat }) };
 }
@@ -1164,6 +1171,16 @@ api.post('/admin/rjab/teach', requireUser, requireAdmin, wrap(async (req, res) =
 }));
 api.post('/admin/rjab/ignore', requireUser, requireAdmin, wrap(async (req, res) => {
   await q(`UPDATE rjab_misses SET handled=true WHERE lower(text)=lower($1)`, [str(req.body.text, 200)]);
+  res.json({ ok: true });
+}));
+// Rjab hybride : réponses retenues de Groq (l'admin peut retirer une mauvaise réponse).
+api.get('/admin/rjab/ai', requireUser, requireAdmin, wrap(async (_req, res) => {
+  const answers = await many(`SELECT id::int, text, lang, reply, hits, created_at FROM rjab_ai_answers WHERE enabled ORDER BY id DESC LIMIT 200`);
+  res.json({ status: aiStatus(), answers });
+}));
+api.delete('/admin/rjab/ai/:id', requireUser, requireAdmin, wrap(async (req, res) => {
+  await q(`UPDATE rjab_ai_answers SET enabled=false WHERE id=$1`, [Number(req.params.id) || 0]);
+  await loadAiMemory(); await alog(req, 'rjab_ai_del', 'rjab', Number(req.params.id) || null, '');
   res.json({ ok: true });
 }));
 api.delete('/admin/rjab/learned/:id', requireUser, requireAdmin, wrap(async (req, res) => {

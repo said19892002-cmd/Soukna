@@ -1548,7 +1548,7 @@ route(/^\/admin$/, async (app) => {
   const box = document.createElement('div'); box.className = 'page school'; app.appendChild(box);
   const IL = { sell: 'Vendre / publier', price: 'Prix (combien ça vaut)', alertCreate: 'Créer une alerte', favorites: 'Mes favoris', alerts: 'Mes alertes', messages: 'Mes messages', mine: 'Mes annonces', reco: 'Propositions', help: 'Aide', title: 'Aide au titre' };
   const school = async () => {
-    const { misses, learned, intents } = await api('/admin/rjab');
+    const [{ misses, learned, intents }, ai] = await Promise.all([api('/admin/rjab'), api('/admin/rjab/ai').catch(() => ({ status: {}, answers: [] }))]);
     const sel = (id) => html`<select data-int="${id}"><option value="">Il voulait…</option>${intents.map((i) => html`<option value="${i}">${IL[i] || i}</option>`)}</select>`;
     mount(box, html`<h1>🎓 École de 3am Rjab</h1>
       <p class="mut">Les phrases qu'il n'a pas comprises (sans nom ni compte). Choisis ce que la personne voulait : il s'en souviendra tout de suite, et comprendra aussi les phrases qui y ressemblent.</p>
@@ -1557,7 +1557,11 @@ route(/^\/admin$/, async (app) => {
       <h2>Apprendre un mot</h2><p class="mut">Ex : « nhabit » veut dire « vendre », « chlaka » veut dire « sandale ».</p>
       <div class="row"><input id="ww" placeholder="mot (ex : chlaka)" maxlength="40"><input id="wm" placeholder="veut dire (ex : sandale)" maxlength="60"><button class="btn small" id="wadd">Apprendre</button></div>
       <h2>Déjà appris (${learned.length})</h2>
-      ${learned.map((l) => html`<div class="row" style="justify-content:space-between"><span>${l.kind === 'word' ? `« ${l.text} » = « ${l.value} »` : `« ${l.text} » → ${IL[l.value] || l.value}`}${l.source === 'auto' ? ' 🤖 appris tout seul' : ''}</span><button class="btn ghost small" data-del="${l.id}">Oublier</button></div>`)}`);
+      ${learned.map((l) => html`<div class="row" style="justify-content:space-between"><span>${l.kind === 'word' ? `« ${l.text} » = « ${l.value} »` : `« ${l.text} » → ${IL[l.value] || l.value}`}${l.source === 'auto' ? ' 🤖 appris tout seul' : ''}</span><button class="btn ghost small" data-del="${l.id}">Oublier</button></div>`)}
+      <h2>🧠 Réponses apprises de Groq (${ai.answers.length})</h2>
+      <p class="mut">${ai.status.on ? `Groq branché (${ai.status.model}) : ${ai.status.usedToday}/${ai.status.dailyMax} questions aujourd'hui.` : 'Groq pas encore branché (clé GROQ_API_KEY à poser dans Render).'} Quand Rjab ne comprend pas, il demande à Groq puis retient la réponse : la fois suivante il répond seul. Retire une réponse qui ne te plaît pas.</p>
+      ${ai.answers.map((a) => html`<div class="seller" style="display:block"><b>« ${a.text} »</b> <span class="mut">${a.lang} · ×${a.hits}</span><p>${a.reply}</p><button class="btn ghost small" data-aidel="${a.id}">Retirer</button></div>`)}`);
+    box.querySelectorAll('[data-aidel]').forEach((b) => b.onclick = async () => { await api('/admin/rjab/ai/' + b.dataset.aidel, { method: 'DELETE' }); toast('Réponse retirée'); school(); });
     box.querySelectorAll('[data-teach]').forEach((b) => b.onclick = async () => {
       const m = misses.find((x) => String(x.id) === b.dataset.teach); const v = box.querySelector(`[data-int="${m.id}"]`).value; if (!v) return toast('Choisis ce qu\'il voulait');
       await api('/admin/rjab/teach', { method: 'POST', body: { kind: 'intent', text: m.text, value: v } }); toast('Rjab a appris ✔'); school();
