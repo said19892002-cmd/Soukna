@@ -533,7 +533,7 @@ test('Rjab plus malin : questions sur Swikna, suite de conversation, apprend tou
   const d = await ask('ar5es', { context: b.context });
   assert.match(d.query, /sort=price_asc/);
   // Apprend tout seul après 2 reformulations
-  const miss = 'blablouti zorgamouch ' + ['ki', 'ka', 'ko', 'ku'][Math.floor(Math.random() * 4)] + Date.now().toString(36).replace(/[0-9]/g, '');
+  const miss = 'blablouti zorgamouch ' + ['ki', 'ka', 'ko', 'ku'][Math.floor(Math.random() * 4)] + Date.now().toString(36).replace(/./g, (ch) => 'qxzvjw'[parseInt(ch, 36) % 6]); // lettres sans voyelles : ne ressemble jamais à une question de la FAQ
   for (let i = 0; i < 2; i++) { assert.equal((await ask(miss)).intent, 'none'); await ask('nheb nbi3 karhbti', { prevMiss: miss }); }
   assert.equal((await ask(miss)).intent, 'sell');
   const row = await pool.query(`SELECT source FROM rjab_learned WHERE text=$1`, [miss]);
@@ -947,7 +947,7 @@ test('Rjab × Groq : derja tunisienne, pas marocaine', async () => {
   assert.match(m[0].content, /TUNISIEN/); assert.ok(m.length > 2, 'exemples tunisiens'); assert.equal(m.at(-1).content, 'salam');
   assert.doesNotMatch(G.groqMessages('hello', 'en', '')[0].content, /TUNISIEN/);
   assert.match(G.groqMessages('hello', 'en', '')[0].content, /PERSONNALITÉ.*mitrabi.*dhmir.*rigolo.*maron.*rzin.*client est roi/s, 'personnalité dans toutes les langues');
-  assert.match(G.groqMessages('hello', 'en', '')[0].content, /JAMAIS de grossièreté.*mère/s, 'zéro insulte, jamais la mère');
+  assert.match(G.groqMessages('hello', 'en', '')[0].content, /JAMAIS de grossièreté.*mère.*CLIENT DIFFICILE/s, 'zéro insulte, jamais la mère');
   for (const bad of ['El couscous 3and ommek a7sen.', 'الكسكسي عند أمك أحسن', 'Demande à ta mère.']) assert.equal(G.tidy(bad), null, bad);
   assert.equal(G.tidy('Behi ya sahbi, a3mel alerte.'), 'Behi ya sahbi, a3mel alerte.');
 });
