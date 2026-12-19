@@ -233,7 +233,7 @@ route(/^\/$/, async (app) => {
   api('/categories').then(({ categories }) => {
     const el = $('#cats'); if (!el) return;
     mount(el, html`${categories.map((c) => html`<a href="/search?category=${c.id}" class="${c.photo ? 'ph' : ''}">
-      <span>${c.photo ? html`<img src="${photo(c.photo, 'thumb')}" alt="" loading="lazy">` : catIcon(c.id)}</span>${catName(c.id)}</a>`)}`);
+      <span>${c.photo ? html`<img src="${photo(c.photo, 'thumb')}" alt="" width="480" height="640" loading="lazy" decoding="async">` : catIcon(c.id)}</span>${catName(c.id)}</a>`)}`);
   }).catch(() => {});
   $('#hs').onsubmit = (e) => { e.preventDefault(); const v = e.target.q.value.trim(); go('/search' + (v ? '?q=' + encodeURIComponent(v) : '')); };
   attachSuggest($('#hs').q);
@@ -266,7 +266,7 @@ function reelTpl(l) {
   const photos = l.photos.length ? l.photos : [];
   const mine = state.user && state.user.id === l.seller_id;
   return html`<article class="reel" data-id="${l.id}">
-    <div class="shots">${photos.map((p, i) => html`<img src="${photo(p)}" alt="${l.title}" draggable="false" ${i ? raw('loading="lazy"') : ''}>`)}</div>
+    <div class="shots">${photos.map((p, i) => html`<img src="${photo(p)}" alt="${l.title}" width="1080" height="1440" decoding="async" draggable="false" ${i ? raw('loading="lazy"') : ''}>`)}</div>
     ${photos.length > 1 ? html`<div class="bars">${photos.map((_, i) => html`<i class="${i === 0 ? 'on' : ''}"></i>`)}</div>` : ''}
     <div class="shade"></div>
     <div class="info">
@@ -452,7 +452,7 @@ const actions = {
 function cardTpl(l, extra = '') {
   const fresh = l.created_at && Date.now() - new Date(l.created_at) < 48 * 3600e3;
   return html`<a class="card" href="/annonce/${l.id}">
-    <div class="cimg"><img src="${l.photos[0] ? photo(l.photos[0], 'thumb') : ''}" alt="" loading="lazy">
+    <div class="cimg"><img src="${l.photos[0] ? photo(l.photos[0], 'thumb') : ''}" alt="" width="480" height="640" loading="lazy" decoding="async">
     ${l.status === 'sold' ? html`<span class="tag">${t('sold')}</span>` : l.status === 'expired' ? html`<span class="tag">${t('expired')}</span>` : l.status === 'hidden' ? html`<span class="tag">${t('hidden')}</span>` : l.status === 'fix' ? html`<span class="tag warn">${t('toFix')}</span>` : ''}
     <span class="cbadges">${fresh && l.status === 'active' ? html`<i class="b-new">${t('badgeNew')}</i>` : ''}${l.seller_verified ? html`<i class="b-ver">✓ ${t('badgeVerified')}</i>` : ''}</span>
     <span class="cfav ${l.is_fav ? 'on' : ''}" role="button" tabindex="0" data-fav="${l.id}" aria-pressed="${l.is_fav ? 'true' : 'false'}" aria-label="${t('fav')}">${icon('heart')}</span></div>
@@ -672,8 +672,8 @@ route(/^\/annonce\/(\d+)/, async (app, m) => {
     ${l.is_mine && l.status === 'fix' ? html`<div class="fixnote"><b>${t('fixBanner')}</b> ${l.mod_note || ''}<a class="btn small" href="/sell?edit=${l.id}">✏️ ${t('fixNow')}</a></div>` : ''}
     <nav class="crumbs" aria-label="breadcrumb">${crumbs.map(([n, h], i) => html`${i ? html`<span aria-hidden="true">›</span>` : ''}<a href="${h}">${n}</a>`)}</nav>
     <div class="d-main">
-      <div class="gallery" id="gal">${l.photos.map((p) => html`<img src="${photo(p)}" alt="${l.title}">`)}</div>
-      ${l.photos.length > 1 ? html`<div class="gthumbs">${l.photos.map((p, i) => html`<button type="button" data-g="${i}" class="${i ? '' : 'on'}"><img src="${photo(p, 'thumb')}" alt=""></button>`)}</div>` : ''}
+      <div class="gallery" id="gal">${l.photos.map((p, i) => html`<img src="${photo(p)}" alt="${l.title}" width="1080" height="1440" decoding="async" ${i ? raw('loading="lazy"') : raw('fetchpriority="high"')}>`)}</div>
+      ${l.photos.length > 1 ? html`<div class="gthumbs">${l.photos.map((p, i) => html`<button type="button" data-g="${i}" class="${i ? '' : 'on'}"><img src="${photo(p, 'thumb')}" alt="" width="480" height="640" loading="lazy" decoding="async"></button>`)}</div>` : ''}
       <div class="d-body">
         ${specsTpl(l)}
         <h2 class="d-desc-h">${t('description')}</h2>
@@ -1457,7 +1457,7 @@ async function groqPage(app) {
 }
 // Une ligne « annonce » avec les actions de modération (même présentation partout dans l'admin).
 const admLRow = (l, extra = '') => html`<div class="adm-row" data-row="${l.id}">
-  <div class="adm-lr">${l.photo ? html`<img src="${photo(l.photo, 'thumb')}" alt="" loading="lazy">` : ''}<div><a href="/annonce/${l.id}"><b>${l.title}</b></a>
+  <div class="adm-lr">${l.photo ? html`<img src="${photo(l.photo, 'thumb')}" alt="" width="480" height="640" loading="lazy" decoding="async">` : ''}<div><a href="/annonce/${l.id}"><b>${l.title}</b></a>
     <span class="mut">#${l.id}${l.price != null ? ` · ${Number(l.price).toLocaleString('fr-FR')} DT` : ''} · ${ST_LABEL[l.status] || l.status}${l.np != null ? ` · ${l.np} photo(s) · description ${l.desc_len} car.` : ''}${l.views != null ? ` · ${l.views} vues` : ''}${l.reports ? ` · 🚩 ${l.reports}` : ''}</span>
     ${l.seller_name || l.user_id ? html`<span class="mut">Vendeur : <a href="/admin/u/${l.user_id}">${l.seller_name || '#' + l.user_id}</a>${l.created_at ? ` · ${dt(l.created_at)}` : ''}</span>` : ''}
     ${l.mod_note ? html`<span class="adm-note">💬 ${l.mod_note}</span>` : ''}${raw(extra)}</div></div>

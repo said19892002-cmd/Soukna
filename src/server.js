@@ -46,7 +46,12 @@ app.get('/annonces/:what/:where', categoryPage);
 app.get('/og/annonce/:id.jpg', ogImage);
 app.use(express.static(PUBLIC, {
   setHeaders(res, path) {
-    if (path.endsWith('sw.js') || path.endsWith('.html')) res.set('Cache-Control', 'no-cache');
+    // sw.js et HTML : jamais en cache (mise à jour immédiate quand on déploie).
+    if (path.endsWith('sw.js') || path.endsWith('.html')) return res.set('Cache-Control', 'no-cache');
+    // Icônes, polices, images statiques : 1 an immuables (leur contenu ne change pas).
+    if (/\/icons\//.test(path) || /\.(webp|png|jpg|jpeg|svg|ico|woff2?)$/.test(path)) return res.set('Cache-Control', 'public, max-age=31536000, immutable');
+    // App JS/CSS/i18n/manifest : 1 heure. Le service worker gère la fraîcheur au déploiement.
+    if (/\.(js|css|webmanifest)$/.test(path)) return res.set('Cache-Control', 'public, max-age=3600');
   },
 }));
 app.get(/^\/(?!api\/).*/, (_req, res) => res.sendFile(PUBLIC + '/index.html'));
