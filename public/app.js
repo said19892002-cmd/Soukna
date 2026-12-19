@@ -791,6 +791,10 @@ route(/^\/me$/, async (app, _m, params) => {
     <form id="pf" novalidate>
       <div class="row2"><div><label for="fn">${t('firstName')} *</label><input id="fn" autocomplete="given-name" maxlength="40" value="${u.firstName || (firstTime ? (u.displayName || '').split(' ')[0] : '')}" required></div>
         <div><label for="ln">${t('lastName')} *</label><input id="ln" autocomplete="family-name" maxlength="40" value="${u.lastName || ''}" required></div></div>
+      <label>${t('gender')} *</label><div class="chips gender" role="radiogroup" aria-label="${t('gender')}">
+        <button type="button" role="radio" data-g="M" class="${u.gender === 'M' ? 'on' : ''}" aria-checked="${u.gender === 'M'}">${t('genderM')}</button>
+        <button type="button" role="radio" data-g="F" class="${u.gender === 'F' ? 'on' : ''}" aria-checked="${u.gender === 'F'}">${t('genderF')}</button></div>
+      <p class="mut hint">${t('genderHint')}</p>
       <label for="gv">${t('yourGov')} *</label><select id="gv" name="governorate" required><option value=""></option>
       ${state.meta.governorates.map((g) => html`<option value="${g.id}" ${raw(u.governorate === g.id ? 'selected' : '')}>${g[state.lang]}</option>`)}</select>
       <label for="tel">${t('phone')} <span class="mut">(${t('optional')})</span></label>
@@ -852,11 +856,17 @@ ${u.hasPhone ? html`<div class="toggle"><div><b>${t('whatsappSetting')}</b><p cl
       }, 3000);
     } catch { $('#wah').textContent = t('errorGeneric'); }
   };
+  // Homme / femme : Rjab adapte sa façon de parler (ya sahbi / ya o5ti…).
+  let gender = u.gender || '';
+  app.querySelectorAll('[data-g]').forEach((b) => b.onclick = () => {
+    gender = b.dataset.g;
+    app.querySelectorAll('[data-g]').forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-checked', String(x === b)); });
+  });
   $('#pf').onsubmit = async (e) => {
     e.preventDefault();
-    if (!$('#fn').value.trim() || !$('#ln').value.trim() || !$('#gv').value) { $('#pe').textContent = t('fillRequired'); return; }
+    if (!$('#fn').value.trim() || !$('#ln').value.trim() || !$('#gv').value || !gender) { $('#pe').textContent = t('fillRequired'); return; }
     try {
-      const body = { firstName: $('#fn').value.trim(), lastName: $('#ln').value.trim(), governorate: $('#gv').value };
+      const body = { firstName: $('#fn').value.trim(), lastName: $('#ln').value.trim(), governorate: $('#gv').value, gender };
       if (!u.phoneLocked) body.phone = $('#tel').value;
       const r = await api('/me', { method: 'PATCH', body });
       state.user = r.user; toast(t('saved'));
@@ -1221,7 +1231,7 @@ route(/^\/c\/(\d+)$/, async (app, m) => {
       <button class="ibtn delconv" id="dconv" aria-label="${t('delConv')}" title="${t('delConv')}">🗑</button></div>
     <div class="msgs" id="msgs"><div class="safety" style="align-self:stretch;margin:0 0 10px">${t('safety')}</div></div>
     ${c.blockedByMe || c.blockedMe ? html`<div class="blocked-note">${c.blockedByMe ? t('youBlocked') : t('blockedYou')}</div>` : ''}
-    <form id="mf" ${raw(c.blockedByMe || c.blockedMe ? 'hidden' : '')}><input id="mi" autocomplete="off" maxlength="2000" placeholder="${t('writeMsg')}" aria-label="${t('writeMsg')}"><button aria-label="${t('send')}">${icon('send', 'flip')}</button></form></div>`);
+    <form id="mf" ${raw(c.blockedByMe || c.blockedMe ? 'hidden' : '')}><textarea id="mi" class="chatbox" rows="1" autocomplete="off" enterkeyhint="send" maxlength="2000" placeholder="${t('writeMsg')}" aria-label="${t('writeMsg')}"></textarea><button aria-label="${t('send')}">${icon('send', 'flip')}</button></form></div>`);
   const box = $('#msgs');
   const add = (list) => {
     for (const msg of list) {
@@ -1260,6 +1270,7 @@ route(/^\/c\/(\d+)$/, async (app, m) => {
     $('#rvs').onclick = async () => { try { await api(`/conversations/${id}/review`, { method: 'POST', body: { rating: stars, comment: $('#rvc').value } }); $('#rv').innerHTML = `<b>${t('reviewThanks')}</b>`; } catch { toast(t('errorGeneric')); } };
     box.scrollTop = box.scrollHeight;
   }
+  if ($('#mi')) chatbox($('#mi'));
   $('#mf').onsubmit = async (e) => {
     e.preventDefault();
     const body = $('#mi').value.trim(); if (!body) return;
@@ -1787,11 +1798,20 @@ function rjabWelcome() {
   const list = t(back ? 'rjabHelloBack' : 'rjabHello').split('||');
   return list[Math.floor(Math.random() * list.length)].trim();
 }
+// Champ de discussion : un <textarea> d'une ligne et non un <input>, sinon Chrome sur Android colle au-dessus du clavier
+// sa barre noire de saisie automatique (clé, carte bancaire, adresse). Entrée envoie, Maj+Entrée va à la ligne, il grandit jusqu'à 4 lignes.
+function chatbox(ta) {
+  const fit = () => { ta.style.height = ''; ta.style.height = Math.min(ta.scrollHeight + 2, 120) + 'px'; };
+  ta.addEventListener('input', fit);
+  ta.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); ta.form.requestSubmit(); ta.style.height = ''; }
+  });
+}
 function openRjab(prefill = '') {
   const el = sheet(html`<div class="rjab-head"><img src="${RJAB_IMG}" alt=""><div><b>Rjab eSamsar</b><small>${t('rjabTag')}</small></div><button class="ibtn" data-close aria-label="${t('back')}" style="margin-inline-start:auto;background:none">✕</button></div>
     <div class="rjab-chat" id="rchat"><div class="bubble">${rjabWelcome()}</div>
       <div class="chips" style="flex-wrap:wrap">${t('rjabExamples').split('|').map((x) => html`<button type="button" data-ex="${x}">${x}</button>`)}</div></div>
-    <form id="rform" class="rjab-form"><input id="rin" autocomplete="off" maxlength="300" placeholder="${t('rjabPh')}" aria-label="${t('rjabPh')}"><button aria-label="${t('send')}">${icon('send', 'flip')}</button></form>`);
+    <form id="rform" class="rjab-form"><textarea id="rin" class="chatbox" rows="1" autocomplete="off" enterkeyhint="send" maxlength="300" placeholder="${t('rjabPh')}" aria-label="${t('rjabPh')}"></textarea><button aria-label="${t('send')}">${icon('send', 'flip')}</button></form>`);
   const chat = el.querySelector('#rchat'), input = el.querySelector('#rin');
   const say = (tpl, mine) => { chat.insertAdjacentHTML('beforeend', html`<div class="bubble ${mine ? 'mine' : ''}" dir="auto">${tpl}</div>`.s); chat.scrollTop = chat.scrollHeight; };
   const ask = async (text) => {
@@ -1832,7 +1852,8 @@ function openRjab(prefill = '') {
     });
   };
   el.querySelectorAll('[data-ex]').forEach((b) => b.onclick = () => ask(b.dataset.ex));
-  el.querySelector('#rform').onsubmit = (e) => { e.preventDefault(); ask(input.value); };
+  el.querySelector('#rform').onsubmit = (e) => { e.preventDefault(); ask(input.value); input.style.height = ''; };
+  chatbox(input);
   if (prefill) ask(prefill); else setTimeout(() => input.focus(), 300);
 }
 

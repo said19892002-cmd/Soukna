@@ -25,6 +25,7 @@ export function readMemo(raw) {
     rude: num(m.rude), ru: num(m.ru), // insultes (nombre, dernier tour)
     greet: !!m.greet, bye: !!m.bye, how: num(m.how),
     nm: num(m.nm), nudge: num(m.nudge), fl: num(m.fl), short: num(m.short),
+    ca: num(m.ca), cw: String(m.cw || '').slice(0, 12), // dernier appel affectueux (tour, mot) : « ya sahbi » pas à chaque réponse
     h: String(m.h || '').slice(0, 12), u: String(m.u || '').slice(0, 12),
     topic: String(m.topic || '').slice(0, 200), // la dernière chose dont la personne a parlé (sa phrase)
     tw: String(m.tw || '').slice(0, 60), // … et son nom court (« golf 7 »)

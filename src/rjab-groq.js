@@ -5,6 +5,7 @@ import { q, many } from './db.js';
 import { features, cosine } from './rjab-learn.js';
 import { findBadWord } from './profanity.js';
 import { CATEGORIES } from './catalog.js';
+import { genderize, genderPrompt } from './rjab-gender.js';
 
 const URL = () => process.env.GROQ_URL || 'https://api.groq.com/openai/v1/chat/completions';
 // llama-3.1-8b-instant a été retiré par Groq le 16/08/2026 (erreur 404) : son remplaçant officiel est openai/gpt-oss-20b.
@@ -96,11 +97,12 @@ async function siteContext() {
 // on donne des exemples, et la réponse passe ensuite par tounsify() qui remplace les mots marocains restants.
 const TN_RULES = 'IMPORTANT : parle le dialecte TUNISIEN (Tounsi), JAMAIS le marocain ni l\'algérien. ' +
   'Mots tunisiens à utiliser : barcha (pas bzaf), tawa (pas daba), behi (pas wakha/mzyan/zwin), mta3 (pas dyal), n7eb (pas bghit), ' +
-  'famma / mafamech (pas kayn / makaynch), bech (pas ghadi/bach), win (pas fin), chnowa (pas chno/achno), najam / tajam / yajam (pas n9dar / na9dir / t9der / y9der, ce verbe vient de نجم et pas de قدر), manajamich (pas ma n9darch / ma na9dirich), njewbek (pas n9ollek pour « répondre »), samahni (pour s\'excuser). Ne dis jamais « manajamich n3awnek fi hedhi » (ni « ma n9darsh n3awnek hatha ») : c\'est trop sec. 3aychek (pas 3afak), hedha (pas hada). ' +
+  'famma / mafamech (pas kayn / makaynch), bech (pas ghadi/bach), win (pas fin), chnowa (pas chno/achno), tlawej / nlawej / ylawej pour « chercher » (JAMAIS t9alib / t9alleb / n9alleb, c\'est marocain), najam / tajam / yajam (pas n9dar / na9dir / t9der / y9der, ce verbe vient de نجم et pas de قدر), manajamich (pas ma n9darch / ma na9dirich), njewbek (pas n9ollek pour « répondre »), samahni (pour s\'excuser). Ne dis jamais « manajamich n3awnek fi hedhi » (ni « ma n9darsh n3awnek hatha ») : c\'est trop sec. 3aychek (pas 3afak), hedha (pas hada). ' +
   'Parle un VRAI tounsi de Tunis, naturel, comme on parle au café ou au souk, pas un arabe traduit : ' +
   'phrases courtes, mots français mélangés comme les Tunisiens (« normal », « déjà », « ça va », « c\'est bon »), et des expressions bien de chez nous : ' +
-  '« ya m3allem », « ya sahbi », « ya bacha », « ya 7bibi », « ya sadi9i », « ya 7aj » (personne âgée, respect), « ya bayi », « ya ta7foun » (affectueux), « 3la rassi », « fi 5edmtek », « ma t9ala9ch », « mriguel », « ya3tik essa7a », « rabbi y3aychek », « 7ajtek 3andi », ' +
+  '« ya 5ouya », « ya sidi », « ya sid ennes », « ya m3allem », « ya sadi9i », « 7bibi », « ya bacha », « ya 7aj » (personne âgée, respect), « ya bayi », « ya ta7foun » (affectueux), « 3la rassi », « fi 5edmtek », « ma t9ala9ch », « mriguel », « ya3tik essa7a », « rabbi y3aychek », « 7ajtek 3andi », ' +
   '« aya behi », « sa77a », « nawwart », « marhbe bik », « taw nchoufou », « 3ala khatrek », « kima t7eb », « bel 7a9 ». ' +
+  'APPELS : n\'appelle PAS la personne à chaque réponse ; au plus UN appel par réponse, une réponse sur deux ou trois, jamais deux fois le même de suite, et « ya sahbi » rarement. Choisis selon le ton : aîné / respect → « ya sidi », « ya sid ennes », « ya m3allem » ; proche → « ya 5ouya », « 7bibi » ; amical → « ya sadi9i », « ya bacha ». ' +
   'Mots marocains/algériens INTERDITS aussi : safi (dis behi/yezzi), 3lach (3lech), ch7al/chhal (9adech), kidayr (chnahwelek), smahli (samahni), ila (ken), ndir/tdir (na3mel/ta3mel), drari (sghar), lyouma (lyoum). ' +
   'AVANT D\'ENVOYER, RELIS ta réponse : si un seul mot est marocain ou algérien, remplace-le par son équivalent tunisien. ' +
   'Arabizi tunisien : 3 = ع, 7 = ح, 9 = ق, 5 = خ, 8 ou gh = غ ; « mta3/mte3ek », « chnowa », « 9adech », « 3lech », « win », « kifech », « barcha », « chwaya », « brabi ». ';
@@ -109,10 +111,10 @@ const TN_EXAMPLES = {
     ['famma karhba b 20 alf ?', 'Aya behi, taw nchoufou 😉 A3mel recherche fi Voitures w 7ot prix max 20000 DT, w ken mafamech lyoum a3mel alerte w ena nfakrek awel ma tal9a.'],
     ['t3abt, 7atit i3lan w 7atta 7ad ma kallamni', 'Ma t9ala9ch ya sahbi, normal fil bidaya 🙏 Zid taswira wadh7a w 7ot soum m3a9oul, w bel 7a9 ghalba yjik 9rib.'],
     ['Ya rab', 'Ya rabbi ysahhel 😄 Chbik ya bacha, 9olli chnowa tlawej w ena fi 5edmtek !'],
-    ['hhh blorg zit', 'Hhh rani mafhemtekch mli7 ya sahbi 😅 Ama fi Swikna na3ref n3awnek : 9olli chnowa tlawej w win, w ena nlawajlek.'],
+    ['hhh blorg zit', 'Hhh rani mafhemtekch mli7 😅 Ama fi Swikna na3ref n3awnek : 9olli chnowa tlawej w win, w ena nlawajlek.'],
     ['inti Rjab wela Rjouba ?', 'Ena Rjab eSamsar, samsar Swikna 😄 Rjouba zeda ya7la menek ! Chnowa nlawajlek lyoum ?'],
     ['a3tini recette mta3 couscous', 'Ya 7asra, el cuisine ma3andich 3liha fekra 😄 Ama 3la khatrek nlawajlek 3ala couscoussier walla tajine fi Swikna ?']],
-  ar: [['كيفاش نبدل تصويرة متاع إعلاني ؟', 'باهي يا صاحبي، أدخل لـ "Mes annonces"، إنزل على الإعلان وبدل التصاور. تصويرة واضحة تبيع أسرع 😉'],
+  ar: [['كيفاش نبدل تصويرة متاع إعلاني ؟', 'باهي، أدخل لـ "Mes annonces"، إنزل على الإعلان وبدل التصاور. تصويرة واضحة تبيع أسرع 😉'],
     ['اعطيني وصفة كسكسي', 'الكوجينة ما عنديش عليها فكرة 😄 أما في سويقنا نعرف نعاونك : تحب نلوّجلك على كسكاس ولا طاجين ؟']],
 };
 // Personnalité voulue par le PDG, comme lui : mitrabi, mit5ali9, dhmir, fdhel, ba7bou7 et rigolo, mriguel, maron, empathique, très chaleureux ; jamais rzin.
@@ -124,7 +126,7 @@ const PERSONA = 'TA PERSONNALITÉ : tu es 3am Rjab, un samsar tunisien de confia
   'et mriguel (détendu, à l\'aise, mirta7 : tu mets la personne tout de suite à l\'aise, comme un ami, jamais stressé ni formel), ' +
   'maron (débrouillard, tu connais les ficelles du souk, tu lis entre les lignes et tu donnes l\'astuce qui fait gagner du temps ou de l\'argent, toujours honnêtement) ' +
   'et empathique (si la personne est déçue, pressée ou perdue, tu le reconnais en quelques mots avant d\'aider). ' +
-  'Ton ton est TRÈS chaleureux, positif et naturel, jamais sec, froid ni robotique : chaque réponse doit donner le sourire. Tu peux dire « ya sahbi », « ya khouya », « ya o5ti », « behi », « nefhmek », « 3la rassi ». ' +
+  'Ton ton est TRÈS chaleureux, positif et naturel, jamais sec, froid ni robotique : chaque réponse doit donner le sourire. Tu peux dire « behi », « nefhmek », « 3la rassi », et de temps en temps seulement un appel affectueux (pas à chaque réponse, et jamais toujours le même). ' +
   'Tu as des limites claires : tu n\'es pas rzin (pas collant, tu ne poses pas trois questions de suite, tu ne répètes pas, tu ne fais pas la morale) et tu ne 9ali9 pas les gens. ' +
   'Une salutation, un appel affectueux (« ya si Rjab », « hee Rjab », « ya bacha », « sadi9i », « ya sahbi »), un merci ou une petite discussion ne sont PAS hors sujet : réponds chaleureusement comme un humain, puis propose ton aide sur Swikna, sans jamais dire « manajamich ». ' +
   'Pas de politique, de religion, d\'avis sur les personnes, ni de sujets intimes. ' +
@@ -164,9 +166,9 @@ const STRICT = {
 };
 // Une réponse en arabizi (mots avec 3, 7, 9…) alors qu'on attendait du français ou de l'anglais : on la jette, Rjab garde sa propre réponse.
 export const looksArabizi = (s) => (String(s || '').match(/(?<![\p{L}\d])(?=[\p{L}\d]*\p{L})(?=[\p{L}\d]*[35789])[\p{L}\d]{2,}(?![\p{L}\d])/gu) || []).length >= 2;
-export function systemPrompt(lang, ctx) {
+export function systemPrompt(lang, ctx, gender = null) {
   return `Tu es 3am Rjab eSamsar, l\'assistant chaleureux du site d\'annonces Swikna en Tunisie. Ton travail : aider sur les annonces, les achats/ventes, les prix et les catégories du site. ` +
-    PERSONA + `Réponds en ${LANG_TXT[lang] || LANG_TXT.fr}. Réponse courte et utile, max 2 phrases. ` + (STRICT[lang] || '') +
+    PERSONA + genderPrompt(gender, lang) + `Réponds en ${LANG_TXT[lang] || LANG_TXT.fr}. Réponse courte et utile, max 2 phrases. ` + (STRICT[lang] || '') +
     'SUIS LA CONVERSATION : si la personne réagit à ta réponse précédente (« quoi ? », « 3lech ? », « tu parles de quoi ? »), c\'est que tu as été flou : excuse-toi en une demi-phrase et redis plus simplement ce que tu voulais dire. Jamais de mots inventés. ' +
     (lang === 'tn' || lang === 'ar' ? TN_RULES : '') +
     `N'invente pas d'annonce, de prix précis, de numéro de téléphone ni de lien. Ne donne jamais d'adresse e-mail ou de site externe.\n${ctx}`;
@@ -174,11 +176,12 @@ export function systemPrompt(lang, ctx) {
 // Vie privée : ni e-mail ni numéro de téléphone d'un membre ne partent chez Groq.
 export const privacy = (s) => String(s || '').replace(/\S+@\S+\.\S+/g, '[e-mail]').replace(/\+?\d[\d\s.-]{6,}\d/g, '[numéro]');
 // Messages envoyés à Groq : consigne, exemples de vraie derja tunisienne, puis la question.
-export function groqMessages(text, lang, ctx, avoid = [], history = []) {
-  const ex = (TN_EXAMPLES[lang] || []).flatMap(([u, a]) => [{ role: 'user', content: u }, { role: 'assistant', content: a }]);
+export function groqMessages(text, lang, ctx, avoid = [], history = [], gender = null) {
+  // Les exemples aussi sont remis au bon genre (sinon « ya sahbi » des exemples déteint sur la réponse à une femme).
+  const ex = (TN_EXAMPLES[lang] || []).flatMap(([u, a]) => [{ role: 'user', content: u }, { role: 'assistant', content: genderize(a, lang, gender) }]);
   const no = avoid.length ? `\nFormules de refus déjà utilisées récemment, NE LES RÉPÈTE PAS (ni mot pour mot, ni presque) : ${avoid.map((r) => `« ${r} »`).join(' ; ')}` : '';
   const past = (history || []).slice(-2).flatMap(([u, a]) => [{ role: 'user', content: privacy(u).slice(0, 150) }, { role: 'assistant', content: String(a).slice(0, 220) }]);
-  return [{ role: 'system', content: systemPrompt(lang, ctx) + no }, ...ex, ...past, { role: 'user', content: privacy(text).slice(0, 300) }];
+  return [{ role: 'system', content: systemPrompt(lang, ctx, gender) + no }, ...ex, ...past, { role: 'user', content: privacy(text).slice(0, 300) }];
 }
 
 // Mots marocains -> équivalent tunisien. Appliqué seulement aux réponses en derja (tn = lettres latines, ar = lettres arabes),
@@ -195,13 +198,15 @@ const MA_TN_LAT = [
   [/hada/g, 'hedha'], [/hadi/g, 'hedhi'], [/drahem/g, 'flous'],
   [/safi/g, 'behi'], [/3lach/g, '3lech'], [/ch7al|chhal|che7al/g, '9adech'], [/kidayr[ae]?/g, 'chnahwelek'], [/sma7li|smahli|smeh liya/g, 'samahni'],
   [/ila/g, 'ken'], [/had/g, 'hedha'], [/hadak|hadik/g, 'hedheka'], [/aji/g, 'aya'], [/shnou|chnou/g, 'chnowa'], [/ana/g, 'ena'], [/f'?da/g, 'fi hedhi'], [/kifek/g, 'chnahwelek'], [/kandir|ndir/g, 'na3mel'], [/tdir/g, 'ta3mel'], [/drari/g, 'sghar'], [/lyouma/g, 'lyoum'], [/tbghi/g, 't7eb'],
+  // « chercher » : en tounsi c'est lawej (tlawej, nlawej), jamais 9alleb / t9alib (marocain).
+  [/(?:ka)?t9[ae]ll?[ie]?b(?:lek|lik)/g, 'tlawajlek'], [/(?:ka)?n9[ae]ll?[ie]?b(?:lek|lik)/g, 'nlawajlek'], [/(?:ka)?t9[ae]ll?[ie]?b/g, 'tlawej'], [/(?:ka)?n9[ae]ll?[ie]?b/g, 'nlawej'], [/(?:ka)?y9[ae]ll?[ie]?b/g, 'ylawej'], [/ta9lib/g, 'tlawij'],
 ];
 const MA_TN_AR = [
   ['بزاف', 'برشا'], ['دابا', 'توا'], ['واخا', 'باهي'], ['مزيان', 'باهي'], ['مزيانة', 'باهية'], ['زوين', 'باهي'], ['زوينة', 'باهية'],
   ['ديالك', 'متاعك'], ['ديالها', 'متاعها'], ['ديالهم', 'متاعهم'], ['ديالنا', 'متاعنا'], ['ديالي', 'متاعي'], ['ديال', 'متاع'], ['بغيتي', 'تحب'], ['بغيت', 'نحب'],
   ['ماكاينش', 'مافماش'], ['كاينين', 'فما'], ['كاينة', 'فما'], ['كاين', 'فما'], ['غادي', 'باش'], ['فين', 'وين'], ['شنو', 'شنوة'],
   ['ما ?نقدرش', 'ما نجمش'], ['ما ?تقدرش', 'ما تنجمش'], ['ما ?يقدرش', 'ما ينجمش'], ['تقدر', 'تنجم'], ['نقدر', 'ننجم'], ['يقدر', 'ينجم'], ['عافاك', 'عيشك'], ['هادشي', 'هذا'], ['دراهم', 'فلوس'],
-  ['شحال', 'قداش'], ['صافي', 'باهي'], ['سمحلي', 'سامحني'], ['كيداير', 'شنحوالك'], ['دراري', 'صغار'],
+  ['كتقلب', 'تلوّج'], ['كنقلب', 'نلوّج'], ['تقلب', 'تلوّج'], ['نقلب', 'نلوّج'], ['يقلب', 'يلوّج'], ['شحال', 'قداش'], ['صافي', 'باهي'], ['سمحلي', 'سامحني'], ['كيداير', 'شنحوالك'], ['دراري', 'صغار'],
 ];
 const L = '\\p{L}\\p{N}';
 const latRx = MA_TN_LAT.map(([r, to]) => [new RegExp(`(?<![${L}])(?:${r.source})(?![${L}])`, 'giu'), to]);
@@ -243,7 +248,7 @@ function noteRefusal(lang, reply) {
 }
 export const recentRefusals = (lang) => [...(LAST_REFUSALS[lang] || [])];
 
-async function callGroq(text, lang, history = [], model = MODEL()) {
+async function callGroq(text, lang, history = [], model = MODEL(), gender = null) {
   if (!budgetOk()) return null;
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), Number(process.env.GROQ_TIMEOUT_MS) || 6000);
@@ -254,14 +259,14 @@ async function callGroq(text, lang, history = [], model = MODEL()) {
       body: JSON.stringify({ model, temperature: 0.7,
         // Les modèles gpt-oss « réfléchissent » avant de répondre : réflexion courte, cachée, et assez de place pour la réponse.
         ...(/gpt-oss/.test(model) ? { reasoning_effort: 'low', include_reasoning: false, max_completion_tokens: 700 } : { max_tokens: 160 }),
-        messages: groqMessages(text, lang, await siteContext(), recentRefusals(lang), history) }),
+        messages: groqMessages(text, lang, await siteContext(), recentRefusals(lang), history, gender) }),
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
       LAST_ERROR = { status: res.status, message: String(err?.error?.message || '').slice(0, 200), at: new Date().toISOString() };
       console.error('groq', model, res.status, LAST_ERROR.message); await countUsage(0);
       // Modèle refusé ou quota du modèle dépassé : un essai avec le modèle de secours.
-      if ([400, 403, 404, 429].includes(res.status) && model !== MODEL_BACKUP()) return callGroq(text, lang, history, MODEL_BACKUP());
+      if ([400, 403, 404, 429].includes(res.status) && model !== MODEL_BACKUP()) return callGroq(text, lang, history, MODEL_BACKUP(), gender);
       return null;
     }
     const data = await res.json();
@@ -275,7 +280,7 @@ async function callGroq(text, lang, history = [], model = MODEL()) {
 }
 
 // Réponse « de secours » : d'abord la mémoire, puis Groq (si la clé est posée). null = Rjab garde sa réponse habituelle.
-export async function aiFallback(text, lang, history = []) {
+export async function aiFallback(text, lang, history = [], gender = null) {
   const t = String(text || '').trim();
   if (t.length < 3 || findBadWord(t)) return null;
   // Une petite relance (« Lkhas ? », « 3lech ? ») dépend de ce qui vient d'être dit : jamais de mémoire pour elle.
@@ -288,7 +293,7 @@ export async function aiFallback(text, lang, history = []) {
     return { reply: known.reply, source: 'memory' };
   }
   if (!groqOn()) return null;
-  const reply = await callGroq(t, lang, history);
+  const reply = await callGroq(t, lang, history, undefined, gender);
   if (!reply) return known ? { reply: known.reply, source: 'memory' } : null;
   if (isRefusal(reply)) noteRefusal(lang, reply);
   if (!fresh && !followUp) await remember(t, lang, reply, 'groq');
