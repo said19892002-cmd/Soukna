@@ -54,19 +54,28 @@ export async function handleIncoming(from, body) {
 export const whatsappHook = express.Router();
 // Meta vérifie l'adresse du webhook une fois (GET avec hub.challenge).
 whatsappHook.get('/', (req, res) => {
-  if (waConfigured() && req.query['hub.mode'] === 'subscribe' && req.query['hub.verify_token'] === process.env.WA_VERIFY_TOKEN) return res.send(String(req.query['hub.challenge'] || ''));
+  if (waConfigured() && req.query['hub.mode'] === 'subscribe' && req.query['hub.verify_token'] === process.env.WA_VERIFY_TOKEN) {
+    console.log('whatsapp hook: webhook validé par Meta');
+    return res.send(String(req.query['hub.challenge'] || ''));
+  }
+  console.warn('whatsapp hook: validation refusée', waConfigured() ? '(verify token différent de WA_VERIFY_TOKEN)' : '(variables WA_* manquantes)');
   res.sendStatus(403);
 });
 // Messages reçus : signature HMAC de Meta obligatoire (personne d'autre ne peut fabriquer une vérification).
 whatsappHook.post('/', async (req, res) => {
-  if (!waConfigured() || !req.rawBody) return res.sendStatus(403);
+  // Journaux sans contenu de message : juste assez pour savoir si Meta nous parle et si la clé est bonne.
+  if (!waConfigured() || !req.rawBody) { console.warn('whatsapp hook: refusé', waConfigured() ? '(corps vide)' : '(variables WA_* manquantes)'); return res.sendStatus(403); }
   const sig = String(req.get('x-hub-signature-256') || '');
   const want = 'sha256=' + crypto.createHmac('sha256', process.env.WA_APP_SECRET).update(req.rawBody).digest('hex');
-  if (sig.length !== want.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(want))) return res.sendStatus(403);
+  if (sig.length !== want.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(want))) {
+    console.warn('whatsapp hook: signature refusée', sig ? '(WA_APP_SECRET ne correspond pas à la clé secrète de l\'app Meta)' : '(pas de signature)');
+    return res.sendStatus(403);
+  }
   res.sendStatus(200); // Meta veut une réponse rapide
   try {
     for (const e of req.body.entry || []) for (const c of e.changes || []) for (const msg of c.value?.messages || []) {
-      if (msg.type === 'text') await handleIncoming(msg.from, msg.text?.body);
+      const r = msg.type === 'text' ? await handleIncoming(msg.from, msg.text?.body) : null;
+      console.log(`whatsapp hook: message ${msg.type} de …${String(msg.from || '').slice(-2)} → ${r || 'sans code'}`);
     }
   } catch (e) { console.error('whatsapp hook', e.message); }
 });
