@@ -160,11 +160,13 @@ export function systemPrompt(lang, ctx) {
     (lang === 'tn' || lang === 'ar' ? TN_RULES : '') +
     `N'invente pas d'annonce, de prix précis, de numéro de téléphone ni de lien. Ne donne jamais d'adresse e-mail ou de site externe.\n${ctx}`;
 }
+// Vie privée : ni e-mail ni numéro de téléphone d'un membre ne partent chez Groq.
+export const privacy = (s) => String(s || '').replace(/\S+@\S+\.\S+/g, '[e-mail]').replace(/\+?\d[\d\s.-]{6,}\d/g, '[numéro]');
 // Messages envoyés à Groq : consigne, exemples de vraie derja tunisienne, puis la question.
 export function groqMessages(text, lang, ctx, avoid = []) {
   const ex = (TN_EXAMPLES[lang] || []).flatMap(([u, a]) => [{ role: 'user', content: u }, { role: 'assistant', content: a }]);
   const no = avoid.length ? `\nFormules de refus déjà utilisées récemment, NE LES RÉPÈTE PAS (ni mot pour mot, ni presque) : ${avoid.map((r) => `« ${r} »`).join(' ; ')}` : '';
-  return [{ role: 'system', content: systemPrompt(lang, ctx) + no }, ...ex, { role: 'user', content: String(text).slice(0, 300) }];
+  return [{ role: 'system', content: systemPrompt(lang, ctx) + no }, ...ex, { role: 'user', content: privacy(text).slice(0, 300) }];
 }
 
 // Mots marocains -> équivalent tunisien. Appliqué seulement aux réponses en derja (tn = lettres latines, ar = lettres arabes),

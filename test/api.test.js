@@ -952,6 +952,8 @@ test('Rjab × Groq : derja tunisienne, pas marocaine', async () => {
   assert.match(G.groqMessages('hello', 'en', '')[0].content, /JAMAIS de grossièreté.*mère.*CLIENT DIFFICILE/s, 'zéro insulte, jamais la mère');
   assert.match(G.groqMessages('hello', 'en', '')[0].content, /TON NOM.*Ena Rjab eSamsar, samsar Swikna.*DHAMIR.*ne mens jamais.*t'excuses sincèrement.*RESTE DANS TON SUJET/s, 'nom, morale, sujet');
   assert.match(G.groqMessages('salam', 'tn', '')[0].content, /AVANT D'ENVOYER, RELIS/);
+  assert.equal(G.groqMessages('3ayetli 3la 22 123 456 wela ali@gmail.com', 'tn', '').at(-1).content, '3ayetli 3la [numéro] wela [e-mail]', 'rien de privé chez Groq');
+  assert.equal(G.privacy('karhba 2019 b 25000 DT'), 'karhba 2019 b 25000 DT');
   for (const bad of ['El couscous 3and ommek a7sen.', 'الكسكسي عند أمك أحسن', 'Demande à ta mère.']) assert.equal(G.tidy(bad), null, bad);
   assert.equal(G.tidy('Behi ya sahbi, a3mel alerte.'), 'Behi ya sahbi, a3mel alerte.');
 });
