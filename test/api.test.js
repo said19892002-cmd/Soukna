@@ -958,7 +958,7 @@ test('Rjab × Groq : derja tunisienne, pas marocaine', async () => {
   assert.equal(G.tounsify('ما نقدرش، تقدر', 'ar'), 'ما نجمش، تنجم');
   assert.equal(G.tounsify('Safi, ch7al 3lach ? Smahli, ila t7eb dyali.', 'tn'), 'Behi, 9adech 3lech ? Samahni, ken t7eb mte3i.', 'nouveaux mots marocains');
   assert.equal(G.tounsify('صافي، شحال ؟ ديالي', 'ar'), 'باهي، قداش ؟ متاعي');
-  assert.equal(G.tounsify('Aji, ana hna. Shnou t7eb f had lmawdo3 ?', 'tn'), 'Aya, ena hna. Chnowa t7eb f hedha lmawdo3 ?', 'aji, ana, shnou, had');
+  assert.equal(G.tounsify('Aji, ana hna. Shnou t7eb f had lmawdo3 ?', 'tn'), 'Aya, ena hne. Chnowa t7eb f hedha lmawdo3 ?', 'aji, ana, shnou, had');
   assert.equal(G.tidy('Bechwaya, el 3jel mel chitan 😄'), null, 'jamais el 3jel mel chitan');
   assert.equal(G.tounsify('C\'est la fin, kayn', 'fr'), 'C\'est la fin, kayn', 'jamais en français');
   assert.equal(G.tounsify('يمكنك أن تقدر السعر', 'msa'), 'يمكنك أن تقدر السعر', 'jamais en arabe littéraire');

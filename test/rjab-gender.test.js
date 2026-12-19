@@ -55,3 +55,10 @@ test('« contacter » en tounsi : kallem, jamais 3ayet (= crier)', () => {
   assert.equal(tounsify('3ayetli ki tal9a', 'tn'), 'kallamni ki tal9a');
   assert.equal(tounsify('ama t3ayet lel vendeur', 'tn'), 'ama tkallem lel vendeur');
 });
+test('marocain du 19/12 soir remis en tounsi', () => {
+  assert.equal(tounsify('3andek chi 7aja fil Swikna najam n3awnk biha?', 'tn'), '3andek 7aja fi Swikna najam n3awnk biha?');
+  assert.equal(tounsify('Chnowa t7eb, ena hna bech n3awnek!', 'tn'), 'Chnowa t7eb, ena hne bech n3awnek!');
+  assert.equal(tounsify('wach nta mli7 ?', 'tn'), 'ya3ni inti mli7 ?');
+  assert.equal(tounsify('Chnowa t7eb t3ml f Swikna?', 'tn'), 'Chnowa t7eb t3ml fi Swikna?');
+  assert.equal(tounsify('Nchoufou chiraz w chikh', 'tn'), 'Nchoufou chiraz w chikh');
+});
