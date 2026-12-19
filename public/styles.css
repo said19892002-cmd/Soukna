@@ -863,3 +863,11 @@ label.radio input { width: auto; margin-top: 4px; flex: none; }
 .washeet h2 { margin: 0; }
 .wasteps { text-align: start; margin: 4px 0; padding-inline-start: 22px; display: grid; gap: 8px; line-height: 1.4; }
 .washeet .btn { text-decoration: none; }
+/* Panneau Rjab × Groq */
+.groq-card { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin-bottom: 14px; }
+.groq-badge { display: inline-block; margin-inline-start: 8px; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 800; color: #fff; }
+.groq-badge.on { background: #16A34A; } .groq-badge.off { background: #DC2626; }
+.groq-bar { height: 8px; background: #E5E7EB; border-radius: 999px; overflow: hidden; margin: -4px 0 14px; }
+.groq-bar.big { height: 14px; margin: 10px 0 6px; }
+.groq-bar i { display: block; height: 100%; background: var(--blue, #1D4ED8); border-radius: inherit; transition: width .4s; }
+.groq-done { color: #166534; }

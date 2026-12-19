@@ -286,3 +286,6 @@ CREATE TABLE IF NOT EXISTS rjab_ai_answers (
   hits INTEGER NOT NULL DEFAULT 0, enabled BOOLEAN NOT NULL DEFAULT TRUE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(), last_used TIMESTAMPTZ, UNIQUE (key, lang)
 );
+
+-- Panneau Rjab × Groq : d'où vient la réponse (groq = en direct, groq_batch = session d'apprentissage de l'admin).
+ALTER TABLE rjab_ai_answers ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'groq';

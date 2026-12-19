@@ -1295,8 +1295,8 @@ async function resetCard(box) {
     catch (err) { box.querySelector('#rse').textContent = 'Erreur : ' + (err.code || err.message); }
   };
 }
-const ADM_TABS = [['dash', '📊 Tableau de bord'], ['reports', '🚩 Signalements'], ['listings', '📦 Annonces'], ['photos', '🖼 Photos'], ['users', '👥 Comptes'], ['words', '🤬 Mots interdits'], ['log', '📜 Journal'], ['brain', '🧠 Cerveau de Rjab'], ['rjab', '🎓 École de Rjab']];
-const ADM_ACT = { brain_add: '🧠 Mot ajouté au cerveau', brain_del: '🧠 Mot retiré du cerveau', brain_import: '🧠 Import de mots', brain_reply: '🧠 Réponse de Rjab modifiée', good_add: '✅ Mot autorisé', good_del: 'Mot autorisé retiré', ban: '⛔ Banni', unban: '✅ Débanni / réactivé', suspend: '⏸ Suspendu', verify: '☑️ Vérifié', unverify: 'Vérification retirée', wa_reset: '📵 Vérification WhatsApp retirée', hide: '🙈 Annonce masquée', fix: '↩️ Renvoyée au vendeur pour correction', fixed: '✏️ Corrigée par le vendeur', word_add: '🤬 Mot interdit ajouté', word_del: 'Mot interdit retiré', restore: '👁 Annonce remise en ligne', delete: '🗑 Annonce supprimée', dismiss: '👌 Signalement classé', msg_report_done: '💬 Signalement de message traité' };
+const ADM_TABS = [['dash', '📊 Tableau de bord'], ['reports', '🚩 Signalements'], ['listings', '📦 Annonces'], ['photos', '🖼 Photos'], ['users', '👥 Comptes'], ['words', '🤬 Mots interdits'], ['log', '📜 Journal'], ['brain', '🧠 Cerveau de Rjab'], ['rjab', '🎓 École de Rjab'], ['groq', '⚡ Rjab × Groq']];
+const ADM_ACT = { brain_add: '🧠 Mot ajouté au cerveau', brain_del: '🧠 Mot retiré du cerveau', brain_import: '🧠 Import de mots', brain_reply: '🧠 Réponse de Rjab modifiée', good_add: '✅ Mot autorisé', good_del: 'Mot autorisé retiré', ban: '⛔ Banni', unban: '✅ Débanni / réactivé', suspend: '⏸ Suspendu', verify: '☑️ Vérifié', unverify: 'Vérification retirée', wa_reset: '📵 Vérification WhatsApp retirée', hide: '🙈 Annonce masquée', fix: '↩️ Renvoyée au vendeur pour correction', fixed: '✏️ Corrigée par le vendeur', word_add: '🤬 Mot interdit ajouté', word_del: 'Mot interdit retiré', restore: '👁 Annonce remise en ligne', delete: '🗑 Annonce supprimée', dismiss: '👌 Signalement classé', msg_report_done: '💬 Signalement de message traité', groq_on: '⚡ Groq activé pour Rjab', groq_off: '⏸ Groq coupé (Rjab seul)', groq_batch: '🎓 Session d\'apprentissage Groq', rjab_ai_del: '🧠 Réponse Groq retirée' };
 const ST_LABEL = { fix: 'À corriger', active: 'En ligne', sold: 'Vendue', hidden: 'Masquée', expired: 'Expirée', deleted: 'Supprimée', suspended: 'Suspendue (compte banni)' };
 const dt = (d) => d ? new Date(d).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—';
 const userState = (u) => u.banned ? html`<span class="tag bad">Banni</span>` : u.suspended_until && new Date(u.suspended_until) > new Date() ? html`<span class="tag warn">Suspendu jusqu'au ${dt(u.suspended_until)}</span>` : html`<span class="tag ok">Actif</span>`;
@@ -1397,6 +1397,51 @@ async function brainPage(app, params) {
 }
 function admHead(app, tab) {
   return html`<div class="adm-head"><h1>Administration</h1><nav class="adm-tabs">${ADM_TABS.map(([k, n]) => html`<a href="/admin?t=${k}" class="${tab === k ? 'on' : ''}">${n}</a>`)}</nav></div>`;
+}
+// Panneau « Rjab × Groq » : interrupteur, compteurs, session d'apprentissage (barre de progression).
+let groqTimer = null;
+async function groqPage(app) {
+  clearTimeout(groqTimer);
+  const n = (x) => Number(x || 0).toLocaleString('fr-FR');
+  const draw = (s) => {
+    const pct = Math.min(100, Math.round((s.usedToday / (s.dailyMax || 1)) * 100));
+    const j = s.job || {}, jp = j.total ? Math.round((j.done / j.total) * 100) : 0;
+    mount(app, html`<div class="page adm">${admHead(app, 'groq')}
+      <div class="groq-card">
+        <div class="row" style="justify-content:space-between;align-items:center"><div><b>Groq pour Rjab</b>
+          <span class="groq-badge ${s.on ? 'on' : 'off'}">${s.on ? '● ACTIVÉ' : s.hasKey ? '● COUPÉ' : '● PAS DE CLÉ'}</span></div>
+          ${s.hasKey ? html`<button class="btn ${s.enabled ? 'ghost' : ''}" id="gtg">${s.enabled ? '⏸ Couper Groq' : '⚡ Activer Groq'}</button>` : ''}</div>
+        <p class="mut">${!s.hasKey ? 'La clé GROQ_API_KEY n\'est pas posée dans Render : Rjab répond seul.' : s.enabled ? `Quand Rjab ne comprend pas, il demande à Groq (${s.model}) puis retient la réponse.` : 'Rjab se débrouille seul : ses règles et tout ce qu\'il a déjà appris. Aucun appel à Groq.'}</p>
+      </div>
+      <div class="adm-kpis">
+        <div class="adm-kpi"><b>${n(s.tokens)}</b><span>tokens consommés depuis le début</span></div>
+        <div class="adm-kpi"><b>${n(s.calls)}</b><span>appels à Groq</span></div>
+        <div class="adm-kpi"><b>${n(s.learnedLive + s.learnedBatch)}</b><span>réponses apprises grâce à Groq (${n(s.learnedLive)} en direct, ${n(s.learnedBatch)} en session)</span></div>
+        <div class="adm-kpi"><b>${n(s.reused)}</b><span>fois où Rjab a répondu seul grâce à elles</span></div>
+        <div class="adm-kpi"><b>${n(s.tokensToday)}</b><span>tokens aujourd'hui</span></div>
+        <div class="adm-kpi"><b>${pct} %</b><span>du plafond du jour (${n(s.usedToday)}/${n(s.dailyMax)} appels)</span></div>
+      </div>
+      <div class="groq-bar"><i style="width:${raw(pct + '%')}"></i></div>
+      <div class="groq-card">
+        <b>🎓 Session d'apprentissage</b>
+        <p class="mut">Rjab envoie à Groq les phrases qu'il n'a pas comprises (${n(s.pending)} en attente, ${s.batchMax} au plus par session) et retient chaque réponse : la prochaine fois, il répondra seul. Compte environ 2 à 3 minutes.</p>
+        ${j.running ? html`<div class="groq-bar big"><i style="width:${raw(jp + '%')}"></i></div><p>⏳ ${j.done}/${j.total} phrases… ${j.learned} apprises</p>`
+          : html`${j.finished ? html`<p class="groq-done">✅ Dernière session : <b>${j.learned} phrase(s) apprise(s)</b>${j.failed ? ` · ${j.failed} sans réponse utilisable` : ''}</p>` : ''}
+            <button class="btn" id="gbt" ${raw(!s.hasKey || !s.pending ? 'disabled' : '')}>🍽 Lancer une session d'apprentissage</button>
+            ${!s.pending ? html`<p class="mut">Aucune phrase en attente 👌</p>` : ''}`}
+        <p class="mut">Les réponses apprises se relisent et se retirent dans l'<a href="/admin?t=rjab">École de Rjab</a>.</p>
+      </div></div>`);
+    $('#gtg')?.addEventListener('click', async () => { const r = await api('/admin/groq/toggle', { method: 'POST', body: { on: !s.enabled } }); toast(r.enabled ? 'Groq activé ⚡' : 'Groq coupé : Rjab répond seul'); draw(r); });
+    $('#gbt')?.addEventListener('click', async () => {
+      try { draw(await api('/admin/groq/learn-batch', { method: 'POST' })); poll(); } catch (e) { toast(e.message === 'running' ? 'Une session tourne déjà' : 'Erreur : ' + e.message); }
+    });
+  };
+  const poll = () => { groqTimer = setTimeout(async () => {
+    if (!location.search.includes('t=groq')) return;
+    const s = await api('/admin/groq/stats'); draw(s);
+    if (s.job?.running) poll(); else if (s.job?.finished) toast(`Session terminée : ${s.job.learned} phrase(s) apprise(s) 🎓`);
+  }, 2000); };
+  const s = await api('/admin/groq/stats'); draw(s); if (s.job?.running) poll();
 }
 // Une ligne « annonce » avec les actions de modération (même présentation partout dans l'admin).
 const admLRow = (l, extra = '') => html`<div class="adm-row" data-row="${l.id}">
@@ -1537,6 +1582,8 @@ route(/^\/admin$/, async (app) => {
     app.querySelectorAll('[data-gdel]').forEach((b) => b.onclick = async () => { await api('/admin/words', { method: 'POST', body: { word: b.dataset.gdel, remove: true, good: true } }); render(); });
   } else if (tab === 'brain') {
     await brainPage(app, sp);
+  } else if (tab === 'groq') {
+    await groqPage(app);
   } else if (tab === 'log') {
     const { log } = await api('/admin/log');
     mount(app, html`<div class="page adm">${admHead(app, tab)}<p class="mut">Toutes les actions faites depuis l'administration, les plus récentes d'abord.</p>
