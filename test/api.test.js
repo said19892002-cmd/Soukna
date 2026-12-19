@@ -913,6 +913,7 @@ test('Rjab × Groq : derja tunisienne, pas marocaine', async () => {
   assert.equal(G.tounsify('واخا، كاين بزاف ديال الطوموبيلات دابا', 'ar'), 'باهي، فما برشا متاع الطوموبيلات توا');
   assert.equal(G.tounsify('Ma na9darech, ama t9der tchouf w y9der yjik. N9dar n3awnek, n9darsh.', 'tn'),
     'Manajamich, ama tajem tchouf w yajem yjik. Najem n3awnek, manajamich.', 'najem pas n9dar');
+  assert.equal(G.tounsify('N9adar n3awnek, mais ma n9darsh n9oullek 3la hedha.', 'tn'), 'Najem n3awnek, mais manajamich njewbek 3ala hedha.');
   assert.equal(G.tounsify('ما نقدرش، تقدر', 'ar'), 'ما نجمش، تنجم');
   assert.equal(G.tounsify('C\'est la fin, kayn', 'fr'), 'C\'est la fin, kayn', 'jamais en français');
   assert.equal(G.tounsify('يمكنك أن تقدر السعر', 'msa'), 'يمكنك أن تقدر السعر', 'jamais en arabe littéraire');
