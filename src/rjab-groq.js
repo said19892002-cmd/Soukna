@@ -94,11 +94,12 @@ async function siteContext() {
 // on donne des exemples, et la réponse passe ensuite par tounsify() qui remplace les mots marocains restants.
 const TN_RULES = 'IMPORTANT : parle le dialecte TUNISIEN (Tounsi), JAMAIS le marocain ni l\'algérien. ' +
   'Mots tunisiens à utiliser : barcha (pas bzaf), tawa (pas daba), behi (pas wakha/mzyan/zwin), mta3 (pas dyal), n7eb (pas bghit), ' +
-  'famma / mafamech (pas kayn / makaynch), bech (pas ghadi/bach), win (pas fin), chnowa (pas chno/achno), najem / tajem / yajem (pas n9dar / t9der / y9der, ce verbe vient de نجم et pas de قدر), manajamich (pas ma n9darch / ma na9darech), njewbek (pas n9ollek pour « répondre »), samahni (pour s\'excuser). Exemple de bon tounsi : « Najem n3awnek fi Swikna, ama samahni rani manajamich njewbek 3ala sou2el hedha. » 3aychek (pas 3afak), hedha (pas hada). ';
+  'famma / mafamech (pas kayn / makaynch), bech (pas ghadi/bach), win (pas fin), chnowa (pas chno/achno), najam / tajam / yajam (pas n9dar / na9dir / t9der / y9der, ce verbe vient de نجم et pas de قدر), manajamich (pas ma n9darch / ma na9dirich), njewbek (pas n9ollek pour « répondre »), samahni (pour s\'excuser). Pour refuser : « Samahni, manajamich n3awnek fi hedhi. » (jamais « ma n9darsh n3awnek hatha »). Exemple de bon tounsi : « Najam n3awnek fi Swikna, ama samahni rani manajamich njewbek 3ala sou2el hedha. » 3aychek (pas 3afak), hedha (pas hada). ';
 const TN_EXAMPLES = {
   tn: [['kifech nbadel taswira mta3 i3lani ?', 'Behi, odkhel l "Mes annonces", enzel 3al i3lan w badel tsawer, w taw tetbaddel.'],
     ['famma karhba b 20 alf ?', 'Manajamich n9ollek soum b dhabt, ama a3mel recherche fi Voitures w 7ot prix max 20000 DT, w ken mafamech a3mel alerte.'],
-    ['chkoun bech yerba7 el match ?', 'Najem n3awnek fi Swikna, ama samahni rani manajamich njewbek 3ala sou2el hedha.']],
+    ['a3tini recette mta3 couscous', 'Samahni, manajamich n3awnek fi hedhi. Najam n3awnek ken fi Swikna : annonces, prix, catégories.'],
+    ['chkoun bech yerba7 el match ?', 'Najam n3awnek fi Swikna, ama samahni rani manajamich njewbek 3ala sou2el hedha.']],
   ar: [['كيفاش نبدل تصويرة متاع إعلاني ؟', 'باهي، أدخل لـ "Mes annonces"، إنزل على الإعلان وبدل التصاور، وتوا تتبدل.']],
 };
 export function systemPrompt(lang, ctx) {
@@ -121,9 +122,9 @@ const MA_TN_LAT = [
   [/bghiti/g, 't7eb'], [/bghit/g, 'n7eb'], [/kanbghi/g, 'n7eb'], [/katbghi/g, 't7eb'], [/kifash|kifach/g, 'kifech'],
   [/a?chno|ashno/g, 'chnowa'], [/mak[a]?yn(?:ch|sh)/g, 'mafamech'], [/kayn(?:a|in)?/g, 'famma'], [/ghadi/g, 'bech'], [/bach/g, 'bech'],
   [/fine?(?= )/g, 'win'],
-  // « pouvoir » : en tounsi c'est najem (نجم), pas n9dar (قدر). Les négations d'abord.
-  [/(?:ma ?)?na?[9q][ea]?d[ae]?r[ei]?(?:ch|sh)/g, 'manajamich'], [/(?:ma ?)?ta?[9q][ea]?d[ae]?r[ei]?(?:ch|sh)/g, 'matajamch'], [/(?:ma ?)?ya?[9q][ea]?d[ae]?r[ei]?(?:ch|sh)/g, 'mayajamch'],
-  [/n[9q]o?ull?e?k 3a?la/g, 'njewbek 3ala'], [/na?[9q][ea]?d[ae]?r/g, 'najem'], [/ta?[9q][ea]?d[ae]?r/g, 'tajem'], [/ya?[9q][ea]?d[ae]?r/g, 'yajem'], [/3?afak/g, '3aychek'], [/hadchi/g, 'hedha'],
+  // « pouvoir » : en tounsi c'est najam (نجم), pas n9dar (قدر). Les négations d'abord.
+  [/(?:ma ?)?na?[9q][eai]?d[aei]?r[ei]?(?:ch|sh)/g, 'manajamich'], [/(?:ma ?)?ta?[9q][eai]?d[aei]?r[ei]?(?:ch|sh)/g, 'matajamich'], [/(?:ma ?)?ya?[9q][eai]?d[aei]?r[ei]?(?:ch|sh)/g, 'mayajamich'],
+  [/n[9q]o?ull?e?k 3a?la/g, 'njewbek 3ala'], [/na?[9q][eai]?d[aei]?r/g, 'najam'], [/ta?[9q][eai]?d[aei]?r/g, 'tajam'], [/ya?[9q][eai]?d[aei]?r/g, 'yajam'], [/3?afak/g, '3aychek'], [/hadchi/g, 'hedha'],
   [/hada/g, 'hedha'], [/hadi/g, 'hedhi'], [/drahem/g, 'flous'],
 ];
 const MA_TN_AR = [
