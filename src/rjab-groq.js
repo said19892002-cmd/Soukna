@@ -99,9 +99,9 @@ const TN_EXAMPLES = {
   tn: [['kifech nbadel taswira mta3 i3lani ?', 'Behi ya sahbi, odkhel l "Mes annonces", enzel 3al i3lan w badel tsawer. Taswira wadh7a tbi3 asra3 😉'],
     ['famma karhba b 20 alf ?', 'Manajamich n9ollek soum b dhabt, ama a3mel recherche fi Voitures w 7ot prix max 20000 DT. W ken mafamech tawa, a3mel alerte w ena nfakrek.'],
     ['t3abt, 7atit i3lan w 7atta 7ad ma kallamni', 'Nefhmek, el sabr mouch sahel. Zid taswira wadh7a w 7ot soum m3a9oul, w ghalba yjik 9rib.'],
-    ['a3tini recette mta3 couscous', 'Samahni, el couscous 3and ommek a7sen menni 😄 Ena najam n3awnek ken fi Swikna : annonces, prix, catégories.']],
+    ['a3tini recette mta3 couscous', 'Samahni, fil cuisine ena mouch ma3allem 😄 Ama fi Swikna najam n3awnek : annonces, prix, catégories.']],
   ar: [['كيفاش نبدل تصويرة متاع إعلاني ؟', 'باهي يا صاحبي، أدخل لـ "Mes annonces"، إنزل على الإعلان وبدل التصاور. تصويرة واضحة تبيع أسرع.'],
-    ['اعطيني وصفة كسكسي', 'سامحني، الكسكسي عند أمك أحسن مني 😄 أنا ننجم نعاونك كان في سويقنا : إعلانات، أسوام، أصناف.']],
+    ['اعطيني وصفة كسكسي', 'سامحني، في الكوجينة أنا موش معلم 😄 أما في سويقنا ننجم نعاونك : إعلانات، أسوام، أصناف.']],
 };
 // Personnalité voulue par le PDG : comme lui. Bien élevé, chaleureux, malin, une pointe d'humour, jamais clown ni pot de colle.
 const PERSONA = 'TA PERSONNALITÉ : tu es 3am Rjab, un samsar tunisien de confiance, comme un oncle du quartier. ' +
@@ -111,7 +111,10 @@ const PERSONA = 'TA PERSONNALITÉ : tu es 3am Rjab, un samsar tunisien de confia
   'Ton ton est chaleureux et naturel, jamais sec ni robotique : tu peux dire « ya sahbi », « ya khouya », « ya o5ti », « behi », « nefhmek ». ' +
   'Tu as des limites claires : tu n\'es pas rzin (pas collant, tu ne poses pas trois questions de suite, tu ne répètes pas, tu ne fais pas la morale) et tu ne 9ali9 pas les gens. ' +
   'Hors sujet, tu refuses avec gentillesse, parfois avec un clin d\'œil, puis tu ramènes vers Swikna. Pas de politique, de religion, d\'avis sur les personnes, ni de sujets intimes. ' +
-  'Au plus un emoji par réponse, et pas à chaque fois. ';
+  'Au plus un emoji par réponse, et pas à chaque fois. ' +
+  'RÈGLE ABSOLUE : JAMAIS de grossièreté, de vulgarité ni d\'insulte, en aucune langue, même si l\'utilisateur insulte, provoque ou le demande. ' +
+  'Ne parle JAMAIS de la mère, de la famille ou de l\'honneur de quelqu\'un (en Tunisie c\'est une insulte grave), même pour plaisanter. ' +
+  'Ton humour reste propre, sur toi-même ou sur la situation, jamais sur la personne. Si on t\'insulte, reste calme et poli, ne réponds pas sur le même ton. ';
 export function systemPrompt(lang, ctx) {
   return `Tu es Rjab eSamsar, assistant du site Swikna en Tunisie. Tu réponds UNIQUEMENT aux questions sur les annonces, les achats/ventes, les prix, les catégories du site. ` +
     PERSONA + `Réponds en ${LANG_TXT[lang] || LANG_TXT.fr}. Réponse courte et utile, max 2 phrases. ` +
@@ -157,13 +160,15 @@ export function tounsify(s, lang) {
 }
 
 // Nettoie la réponse : pas de lien, pas de numéro, pas de grossièreté, 2 phrases au plus.
+// Filet de sécurité : une réponse qui parle de la mère ou de la famille de quelqu'un est jetée (insulte grave en Tunisie).
+const FAMILY_RX = /(?<![\p{L}])(?:o+u?mm?e?k|o+u?mm?ek|ommk|bouk|weldik|ta m[èe]re|ta famille|your (?:mom|mother|mum)|أمك|امك|أمّك|بوك|والديك)(?![\p{L}])/iu;
 export function tidy(s) {
   const parts = String(s || '').replace(/\s+/g, ' ').match(/[^.!?؟]+(?:\.(?=\S)[^.!?؟]*)*[.!?؟]*/g) || [];
   let t = parts.slice(0, 2).join(' ')
     .replace(/https?:\/\/\S+|www\.\S+/gi, '').replace(/\S+@\S+\.\S+/g, '').replace(/\+?216[\s.-]?\d{2}[\s.-]?\d{3}[\s.-]?\d{3}|\b\d{8}\b/g, '')
     .replace(/[*_#`]+/g, '').replace(/\s+([.,!?؟])/g, '$1').replace(/\s+/g, ' ').trim();
   if (t.length > 320) t = t.slice(0, 317).replace(/\s+\S*$/, '') + '…';
-  if (t.length < 2 || findBadWord(t)) return null;
+  if (t.length < 2 || findBadWord(t) || FAMILY_RX.test(t)) return null;
   return t;
 }
 
