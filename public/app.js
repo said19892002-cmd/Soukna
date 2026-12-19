@@ -832,7 +832,17 @@ ${u.hasPhone ? html`<div class="toggle"><div><b>${t('whatsappSetting')}</b><p cl
   if ($('#wav')) $('#wav').onclick = async () => {
     try {
       const { link } = await api('/me/phone/whatsapp', { method: 'POST' });
-      window.open(link, '_blank', 'noopener');
+      // Avant de basculer sur WhatsApp, on explique ce qui va se passer (sinon l'utilisateur panique).
+      const go = await new Promise((done) => {
+        const el = sheet(html`<div class="washeet"><div class="wa-ico">💬</div><h2>${t('waSheetTitle')}</h2><p class="mut">${t('waSheetIntro')}</p>
+          <ol class="wasteps"><li>${t('waStep1')}</li><li>${t('waStep2')}</li><li>${t('waStep3')}</li></ol>
+          <p class="hint">🔒 ${t('waSheetSafe')}</p>
+          <a class="btn wa" id="wago" href="${link}" target="_blank" rel="noopener">${t('waSheetGo')}</a>
+          <button type="button" class="btn ghost" data-close>${t('waSheetLater')}</button></div>`);
+        el.querySelector('#wago').onclick = () => { el.remove(); done(true); };
+        new MutationObserver((_, o) => { if (!el.isConnected) { o.disconnect(); done(false); } }).observe(document.body, { childList: true });
+      });
+      if (!go) return;
       $('#wah').textContent = t('waWaiting');
       const t0 = Date.now();
       const poll = setInterval(async () => {
@@ -886,7 +896,7 @@ ${u.hasPhone ? html`<div class="toggle"><div><b>${t('whatsappSetting')}</b><p cl
       ${l.status === 'fix' ? html`<div class="fixnote"><b>${t('fixBanner')}</b> ${l.mod_note || ''}<a class="btn small" href="/sell?edit=${l.id}">✏️ ${t('fixNow')}</a></div>` : ''}
       ${l.status === 'expired' ? html`<div class="fixnote"><b>⏳ ${t('expiredBanner')}</b><button class="btn small" data-ext="${l.id}">${t('extend')}</button></div>`
         : l.status === 'active' && l.expires_at && new Date(l.expires_at) - Date.now() < 7 * 864e5 ? html`<div class="fixnote soft">⏳ ${t('expiresSoon').replace('%s', new Date(l.expires_at).toLocaleDateString(LOCALE()))}<button class="btn small" data-ext="${l.id}">${t('extend')}</button></div>` : ''}
-      <div class="row" style="margin-top:6px">${!['hidden', 'fix', 'expired'].includes(l.status) ? html`<button class="btn ghost small" data-st="${l.id}" data-to="${l.status === 'sold' ? 'active' : 'sold'}">${l.status === 'sold' ? t('markActive') : t('markSold')}</button>` : ''}
+      <div class="row myacts" style="margin-top:6px">${!['hidden', 'fix', 'expired'].includes(l.status) ? html`<button class="btn ghost small" data-st="${l.id}" data-to="${l.status === 'sold' ? 'active' : 'sold'}">${l.status === 'sold' ? t('markActive') : t('markSold')}</button>` : ''}
       <button class="btn ghost small" data-del="${l.id}">${t('delete')}</button></div></div>`)}</div>` : html`<p class="mut">${t('noListings')}</p>`);
   mine.querySelectorAll('[data-st]').forEach((b) => b.onclick = async () => { await api('/listings/' + b.dataset.st, { method: 'PATCH', body: { status: b.dataset.to } }); render(); });
   mine.querySelectorAll('[data-del]').forEach((b) => b.onclick = async () => { if (!confirm(t('confirmDelete'))) return; await api('/listings/' + b.dataset.del, { method: 'DELETE' }); render(); });
