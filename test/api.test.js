@@ -905,3 +905,15 @@ test('Groq refuse (modèle retiré) : erreur visible, session arrêtée après 3
     await pool.query(`DELETE FROM settings WHERE key LIKE 'groq_%'`); await pool.query('TRUNCATE rjab_misses'); await G.loadAiMemory(); fake.close();
   }
 });
+
+test('Rjab × Groq : derja tunisienne, pas marocaine', async () => {
+  const G = await import('../src/rjab-groq.js');
+  assert.equal(G.tounsify('Wakha, kayn bzaf dyal tomobilat daba, bghit wa7da 3afak. Fin ?', 'tn'),
+    'Behi, famma barcha mta3 tomobilat tawa, n7eb wa7da 3aychek. Win ?');
+  assert.equal(G.tounsify('واخا، كاين بزاف ديال الطوموبيلات دابا', 'ar'), 'باهي، فما برشا متاع الطوموبيلات توا');
+  assert.equal(G.tounsify('C\'est la fin, kayn', 'fr'), 'C\'est la fin, kayn', 'jamais en français');
+  assert.equal(G.tounsify('يمكنك أن تقدر السعر', 'msa'), 'يمكنك أن تقدر السعر', 'jamais en arabe littéraire');
+  const m = G.groqMessages('salam', 'tn', '');
+  assert.match(m[0].content, /TUNISIEN/); assert.ok(m.length > 2, 'exemples tunisiens'); assert.equal(m.at(-1).content, 'salam');
+  assert.doesNotMatch(G.groqMessages('hello', 'en', '')[0].content, /TUNISIEN/);
+});

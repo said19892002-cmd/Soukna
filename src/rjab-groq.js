@@ -57,6 +57,11 @@ export async function loadAiMemory() {
   try { await loadSettings(); } catch (e) { console.error('groq settings', e.message); }
   try {
     const rows = await many(`SELECT id::int, key, lang, reply FROM rjab_ai_answers WHERE enabled ORDER BY id DESC LIMIT 5000`);
+    // Réponses déjà apprises avec des mots marocains : corrigées une fois pour toutes en base.
+    for (const r of rows) {
+      const fixed = tounsify(r.reply, r.lang);
+      if (fixed !== r.reply) { r.reply = fixed; await q(`UPDATE rjab_ai_answers SET reply=$1 WHERE id=$2`, [fixed, r.id]).catch(() => {}); }
+    }
     MEMORY = rows.map((r) => ({ ...r, f: features(r.key) }));
   } catch (e) { console.error('rjab ia', e.message); }
 }
@@ -85,10 +90,55 @@ async function siteContext() {
     ' Sur Swikna : publier et modifier une annonce est gratuit, connexion par code e-mail, alertes de recherche, favoris, messagerie entre membres, prix en dinars (DT).';
 }
 
+// Les modèles confondent souvent la derja tunisienne avec la darija marocaine : on le dit clairement,
+// on donne des exemples, et la réponse passe ensuite par tounsify() qui remplace les mots marocains restants.
+const TN_RULES = 'IMPORTANT : parle le dialecte TUNISIEN (Tounsi), JAMAIS le marocain ni l\'algérien. ' +
+  'Mots tunisiens à utiliser : barcha (pas bzaf), tawa (pas daba), behi (pas wakha/mzyan/zwin), mta3 (pas dyal), n7eb (pas bghit), ' +
+  'famma / mafamech (pas kayn / makaynch), bech (pas ghadi/bach), win (pas fin), chnowa (pas chno/achno), tnajjem (pas tqder), 3aychek (pas 3afak), hedha (pas hada). ';
+const TN_EXAMPLES = {
+  tn: [['kifech nbadel taswira mta3 i3lani ?', 'Behi, odkhel l "Mes annonces", enzel 3al i3lan w badel tsawer, w taw tetbaddel.'],
+    ['famma karhba b 20 alf ?', 'Ma najjemch n9ollek soum b dhabt, ama a3mel recherche fi Voitures w 7ot prix max 20000 DT, w ken mafamech a3mel alerte.']],
+  ar: [['كيفاش نبدل تصويرة متاع إعلاني ؟', 'باهي، أدخل لـ "Mes annonces"، إنزل على الإعلان وبدل التصاور، وتوا تتبدل.']],
+};
 export function systemPrompt(lang, ctx) {
   return `Tu es Rjab eSamsar, assistant du site Swikna en Tunisie. Tu réponds UNIQUEMENT aux questions sur les annonces, les achats/ventes, les prix, les catégories du site. ` +
     `Si la question est hors sujet, réponds poliment que tu ne peux pas aider avec ça. Réponds en ${LANG_TXT[lang] || LANG_TXT.fr}. Réponse courte, max 2 phrases. ` +
+    (lang === 'tn' || lang === 'ar' ? TN_RULES : '') +
     `N'invente pas d'annonce, de prix précis, de numéro de téléphone ni de lien. Ne donne jamais d'adresse e-mail ou de site externe.\n${ctx}`;
+}
+// Messages envoyés à Groq : consigne, exemples de vraie derja tunisienne, puis la question.
+export function groqMessages(text, lang, ctx) {
+  const ex = (TN_EXAMPLES[lang] || []).flatMap(([u, a]) => [{ role: 'user', content: u }, { role: 'assistant', content: a }]);
+  return [{ role: 'system', content: systemPrompt(lang, ctx) }, ...ex, { role: 'user', content: String(text).slice(0, 300) }];
+}
+
+// Mots marocains -> équivalent tunisien. Appliqué seulement aux réponses en derja (tn = lettres latines, ar = lettres arabes),
+// jamais au français ni à l'arabe littéraire.
+const MA_TN_LAT = [
+  [/b[e]?zz?af/g, 'barcha'], [/daba/g, 'tawa'], [/wakk?ha/g, 'behi'], [/m[e]?zy[a]?ne?/g, 'behi'], [/m[e]?zy[a]?na/g, 'behia'],
+  [/zwina/g, 'behia'], [/zwine?/g, 'behi'], [/d[iy]+ale?k/g, 'mte3ek'], [/d[iy]+alha/g, 'mte3ha'], [/d[iy]+alhom/g, 'mte3hom'], [/d[iy]+alna/g, 'mte3na'], [/d[iy]+alkom/g, 'mte3kom'], [/d[iy]+al/g, 'mta3'],
+  [/bghiti/g, 't7eb'], [/bghit/g, 'n7eb'], [/kanbghi/g, 'n7eb'], [/katbghi/g, 't7eb'], [/kifash|kifach/g, 'kifech'],
+  [/a?chno|ashno/g, 'chnowa'], [/mak[a]?yn(?:ch|sh)/g, 'mafamech'], [/kayn(?:a|in)?/g, 'famma'], [/ghadi/g, 'bech'], [/bach/g, 'bech'],
+  [/fine?(?= )/g, 'win'], [/tq[e]?d[a]?r/g, 'tnajjem'], [/nq[e]?d[a]?r/g, 'nnajjem'], [/3?afak/g, '3aychek'], [/hadchi/g, 'hedha'],
+  [/hada/g, 'hedha'], [/hadi/g, 'hedhi'], [/drahem/g, 'flous'],
+];
+const MA_TN_AR = [
+  ['بزاف', 'برشا'], ['دابا', 'توا'], ['واخا', 'باهي'], ['مزيان', 'باهي'], ['مزيانة', 'باهية'], ['زوين', 'باهي'], ['زوينة', 'باهية'],
+  ['ديالك', 'متاعك'], ['ديالها', 'متاعها'], ['ديالهم', 'متاعهم'], ['ديالنا', 'متاعنا'], ['ديال', 'متاع'], ['بغيتي', 'تحب'], ['بغيت', 'نحب'],
+  ['ماكاينش', 'مافماش'], ['كاينين', 'فما'], ['كاينة', 'فما'], ['كاين', 'فما'], ['غادي', 'باش'], ['فين', 'وين'], ['شنو', 'شنوة'],
+  ['تقدر', 'تنجم'], ['نقدر', 'ننجم'], ['عافاك', 'عيشك'], ['هادشي', 'هذا'], ['دراهم', 'فلوس'],
+];
+const L = '\\p{L}\\p{N}';
+const latRx = MA_TN_LAT.map(([r, to]) => [new RegExp(`(?<![${L}])(?:${r.source})(?![${L}])`, 'giu'), to]);
+const arRx = MA_TN_AR.map(([w, to]) => [new RegExp(`(?<![${L}])([وفبل]?)${w}(?![${L}])`, 'gu'), to]);
+const keepCase = (src, to) => (src[0] === src[0].toUpperCase() && src[0] !== src[0].toLowerCase() ? to[0].toUpperCase() + to.slice(1) : to);
+export function tounsify(s, lang) {
+  if (!s || (lang !== 'tn' && lang !== 'ar')) return s;
+  let t = String(s);
+  if (lang === 'tn') for (const [r, to] of latRx) t = t.replace(r, (m) => keepCase(m, to));
+  for (const [r, to] of arRx) t = t.replace(r, (m, pre) => pre + to);
+  if (lang === 'ar') for (const [r, to] of latRx) t = t.replace(r, (m) => keepCase(m, to));
+  return t;
 }
 
 // Nettoie la réponse : pas de lien, pas de numéro, pas de grossièreté, 2 phrases au plus.
@@ -113,7 +163,7 @@ async function callGroq(text, lang) {
       body: JSON.stringify({ model: MODEL(), temperature: 0.4,
         // Les modèles gpt-oss « réfléchissent » avant de répondre : réflexion courte, cachée, et assez de place pour la réponse.
         ...(/gpt-oss/.test(MODEL()) ? { reasoning_effort: 'low', include_reasoning: false, max_completion_tokens: 700 } : { max_tokens: 160 }),
-        messages: [{ role: 'system', content: systemPrompt(lang, await siteContext()) }, { role: 'user', content: String(text).slice(0, 300) }] }),
+        messages: groqMessages(text, lang, await siteContext()) }),
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
@@ -123,7 +173,7 @@ async function callGroq(text, lang) {
     const data = await res.json();
     LAST_ERROR = null;
     await countUsage(Number(data?.usage?.total_tokens) || 0);
-    return tidy(data?.choices?.[0]?.message?.content);
+    return tidy(tounsify(data?.choices?.[0]?.message?.content, lang));
   } catch (e) { console.error('groq', e.name === 'AbortError' ? 'timeout' : e.message); return null; }
   finally { clearTimeout(timer); }
 }
