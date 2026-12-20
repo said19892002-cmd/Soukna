@@ -1,6 +1,6 @@
 // Service worker : l'app s'ouvre même avec une connexion faible, les photos vues restent en cache.
-const VERSION = 'swikna-v40';
-const SHELL = ['/', '/index.html', '/styles.css', '/app.js', '/i18n.js', '/phone.js', '/manifest.webmanifest', '/icons/icon.svg', '/icons/icon-192.png'];
+const VERSION = 'swikna-v41';
+const SHELL = ['/', '/index.html', '/styles.css', '/app.js', '/i18n.js', '/phone.js', '/manifest.webmanifest', '/favicon.ico', '/icons/icon.svg', '/icons/icon-192.png', '/icons/apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
