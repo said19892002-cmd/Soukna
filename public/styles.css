@@ -227,6 +227,12 @@ textarea { min-height: 120px; resize: vertical; }
 .cats span em { display: none;  position: absolute; bottom: 3px; inset-inline-end: 3px; font-style: normal; font-size: 10px; font-weight: 800; background: var(--red); color: #fff; border-radius: 6px; padding: 1px 4px; }
 .cats a:first-child.ph span { border-color: var(--red); }
 
+/* Lot 17 : pouls « ça bouge » sur l'accueil + horodatage sur les cartes */
+.pulse { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 10px 2px 0; padding: 8px 12px; background: var(--ink2); border: 1px solid var(--line); border-radius: 12px; font-size: 13px; color: var(--mut); }
+.pulse b { color: var(--txt); font-weight: 700; margin-inline-end: 2px; }
+.pulse span[aria-hidden="true"] { color: var(--mut); opacity: .55; }
+.card .ct .cwhere .cago { display: inline; color: var(--mut); }
+
 /* Lot 6 : filtres, suggestions, Rjab eSamsar */
 .hsearch-wrap { display: flex; gap: 8px; align-items: stretch; position: relative; }
 .hsearch-wrap .hsearch { flex: 1; }
