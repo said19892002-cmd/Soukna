@@ -217,6 +217,7 @@ route(/^\/$/, async (app) => {
       <a class="disc" href="/decouvrir">${raw('<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8 5v14l11-7z"/></svg>')} ${t('discoverMode')}</a></div></div>
     <div class="hsearch-wrap"><form id="hs" class="hsearch" role="search">${icon('search')}<input name="q" type="search" autocomplete="off" placeholder="${t('searchPh')}" enterkeyhint="search" aria-label="${t('search')}">
       <button type="button" class="hfilter" id="hfilter" aria-label="${t('filters')}">${icon('sliders')}</button></form></div>
+    <div class="pulse" id="pulse" aria-live="polite" hidden></div>
     <div class="cats" id="cats">${state.meta.categories.map((c) => html`<a href="/search?category=${c.id}"><span>${catIcon(c.id)}</span>${c[state.lang]}</a>`)}</div>
     ${recents.length ? html`<section class="hsec"><div class="hsec-h"><h2>${t('recentSearches')}</h2></div>
       <div class="chips">${recents.map((r) => html`<a class="chip" href="/search?${r}">${icon('search')} ${recentLabel(r)}</a>`)}</div></section>` : ''}
@@ -229,6 +230,15 @@ route(/^\/$/, async (app) => {
       return subs.flatMap((x) => govs.map((g) => html`<a href="/annonces/${slug(x.fr)}/${slug(g.fr)}">${x[state.lang]} · ${g[state.lang]}</a>`));
     })()}</nav>
   </div>`);
+  // Petit pouls « ça bouge » : annonces, vendeurs, dernière publication. Rien tant que le site est vide.
+  api('/stats').then(({ listings, sellers, lastAt }) => {
+    const el = $('#pulse'); if (!el || !listings) return;
+    const parts = [html`<b>${listings}</b> ${t('statListings')}`];
+    if (sellers) parts.push(html`<b>${sellers}</b> ${t('statSellers')}`);
+    if (lastAt) parts.push(html`${t('statLast').replace('%s', ago(lastAt))}`);
+    el.hidden = false;
+    mount(el, html`${parts.map((p, i) => html`${i ? html`<span aria-hidden="true">·</span>` : ''}<span>${p}</span>`)}`);
+  }).catch(() => {});
   // Les icônes s'affichent tout de suite, puis sont remplacées par de vraies photos tendance.
   api('/categories').then(({ categories }) => {
     const el = $('#cats'); if (!el) return;
@@ -456,7 +466,7 @@ function cardTpl(l, extra = '') {
     ${l.status === 'sold' ? html`<span class="tag">${t('sold')}</span>` : l.status === 'expired' ? html`<span class="tag">${t('expired')}</span>` : l.status === 'hidden' ? html`<span class="tag">${t('hidden')}</span>` : l.status === 'fix' ? html`<span class="tag warn">${t('toFix')}</span>` : ''}
     <span class="cbadges">${fresh && l.status === 'active' ? html`<i class="b-new">${t('badgeNew')}</i>` : ''}${l.seller_verified ? html`<i class="b-ver">✓ ${t('badgeVerified')}</i>` : ''}</span>
     <span class="cfav ${l.is_fav ? 'on' : ''}" role="button" tabindex="0" data-fav="${l.id}" aria-pressed="${l.is_fav ? 'true' : 'false'}" aria-label="${t('fav')}">${icon('heart')}</span></div>
-    <div class="ct"><b class="cprice">${fmtPrice(l.price)}${l.negotiable ? html` <small class="neg">${t('negShort')}</small>` : ''}</b><span class="ctitle">${l.title}</span>${attrSummary(l) ? html`<span class="attrs">${attrSummary(l)}</span>` : ''}<span class="cwhere">${[l.city, govName(l.governorate)].filter(Boolean).join(', ')}</span>
+    <div class="ct"><b class="cprice">${fmtPrice(l.price)}${l.negotiable ? html` <small class="neg">${t('negShort')}</small>` : ''}</b><span class="ctitle">${l.title}</span>${attrSummary(l) ? html`<span class="attrs">${attrSummary(l)}</span>` : ''}<span class="cwhere">${[l.city, govName(l.governorate)].filter(Boolean).join(', ')}${l.created_at ? html` · <span class="cago">${ago(l.created_at)}</span>` : ''}</span>
     ${l.delivery || l.exchange ? html`<span class="badges">${l.delivery ? html`<i>${t('deliveryShort')}</i>` : ''}${l.exchange ? html`<i>${t('exchangeShort')}</i>` : ''}</span>` : ''}</div>${raw(extra)}</a>`;
 }
 // Squelettes gris animés pendant le chargement (au lieu d'une roue qui tourne).
@@ -1144,14 +1154,15 @@ route(/^\/sell$/, async (app, _m, params) => {
         <label for="go">${t('governorate')}</label><select id="go"><option value=""></option>
           ${state.meta.governorates.map((g) => html`<option value="${g.id}" ${raw(d.governorate === g.id ? 'selected' : '')}>${g[state.lang]}</option>`)}</select>
         <label for="ci">${t('city')}</label><input id="ci" maxlength="60" placeholder="${t('cityPh')}" value="${d.city}">
-        <div class="toggle"><span>💬 ${t('negotiable')}</span><input type="checkbox" id="fneg" ${raw(d.negotiable ? 'checked' : '')}></div>
+        <label>${t('pricePolicy')}</label><div class="chips"><button type="button" data-neg="0" class="${d.negotiable ? '' : 'on'}">🏷️ ${t('priceFirm')}</button><button type="button" data-neg="1" class="${d.negotiable ? 'on' : ''}">💬 ${t('priceNego')}</button></div>
         <div class="toggle"><span>🔄 ${t('exchangeQ')}</span><input type="checkbox" id="fexc" ${raw(d.exchange ? 'checked' : '')}></div>
         <div class="toggle"><span>🚚 ${t('deliveryQ')}</span><input type="checkbox" id="fdel" ${raw(d.delivery ? 'checked' : '')}></div>
         ${state.user.phone ? html`<div class="toggle"><div><b>📞 ${t('showPhoneQ')}</b><p class="mut" style="margin:4px 0 0" dir="ltr">${state.user.phone.replace(/^\+216(\d{2})(\d{3})(\d{3})$/, '+216 $1 $2 $3')}</p></div><input type="checkbox" id="fph" ${raw(d.show_phone ? 'checked' : '')}></div>
         <p class="mut hint">${t('showPhoneHint')}</p>` : ''}
         <div class="err" id="er"></div><div class="row"><button class="btn ghost" id="bk">${t('back')}</button><button class="btn" id="pub">${editId ? t('save') : t('publish')}</button></div></div>`);
-      const save = () => { d.price = $('#pr').value; d.governorate = $('#go').value; d.city = $('#ci').value; d.negotiable = $('#fneg').checked; d.exchange = $('#fexc').checked; d.delivery = $('#fdel').checked; if ($('#fph')) d.show_phone = $('#fph').checked; keepDraft(); };
+      const save = () => { d.price = $('#pr').value; d.governorate = $('#go').value; d.city = $('#ci').value; d.exchange = $('#fexc').checked; d.delivery = $('#fdel').checked; if ($('#fph')) d.show_phone = $('#fph').checked; keepDraft(); };
       app.querySelectorAll('input, select').forEach((i) => i.addEventListener('change', save));
+      app.querySelectorAll('[data-neg]').forEach((b) => b.onclick = () => { save(); d.negotiable = b.dataset.neg === '1'; draw(); });
       $('#bk').onclick = () => { save(); step = 2; draw(); };
       rjabCheck();
       $('#pub').onclick = async (e) => {

@@ -459,6 +459,19 @@ api.get('/feed/new-count', wrap(async (req, res) => {
   res.json({ count: r.n });
 }));
 
+// Petit pouls public (accueil) : nombre d'annonces actives, nombre de vendeurs distincts
+// qui ont publié au moins une annonce active, et date de la dernière mise en ligne.
+api.get('/stats', wrap(async (_req, res) => {
+  const r = await one(`SELECT
+    count(*) FILTER (WHERE status='active')::int AS listings,
+    count(DISTINCT user_id) FILTER (WHERE status='active')::int AS sellers,
+    max(created_at) FILTER (WHERE status='active') AS last_at
+    FROM listings`);
+  res.set('Cache-Control', 'public, max-age=120').json({
+    listings: r.listings, sellers: r.sellers, lastAt: r.last_at,
+  });
+}));
+
 // Catégories de l'accueil : une vraie photo d'annonce tendance par catégorie,
 // triées selon les goûts de l'utilisateur (s'il a la personnalisation) puis selon l'activité du moment.
 api.get('/categories', wrap(async (req, res) => {
