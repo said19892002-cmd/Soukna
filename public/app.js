@@ -217,10 +217,10 @@ route(/^\/$/, async (app) => {
       <a class="disc" href="/decouvrir">${raw('<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8 5v14l11-7z"/></svg>')} ${t('discoverMode')}</a></div></div>
     <div class="hsearch-wrap"><form id="hs" class="hsearch" role="search">${icon('search')}<input name="q" type="search" autocomplete="off" placeholder="${t('searchPh')}" enterkeyhint="search" aria-label="${t('search')}">
       <button type="button" class="hfilter" id="hfilter" aria-label="${t('filters')}">${icon('sliders')}</button></form></div>
-    <div class="cats" id="cats">${state.meta.categories.map((c) => html`<a href="/search?category=${c.id}"><span>${catIcon(c.id)}</span>${c[state.lang]}</a>`)}<a href="/search?gift=1" class="giftcat"><span>🎁</span>${t('gifts')}</a></div>
+    <div class="cats" id="cats">${state.meta.categories.map((c) => html`<a href="/search?category=${c.id}"><span>${catIcon(c.id)}</span>${c[state.lang]}</a>`)}</div>
     ${recents.length ? html`<section class="hsec"><div class="hsec-h"><h2>${t('recentSearches')}</h2></div>
       <div class="chips">${recents.map((r) => html`<a class="chip" href="/search?${r}">${icon('search')} ${recentLabel(r)}</a>`)}</div></section>` : ''}
-    <div id="h-perso"></div><div id="h-near"></div><div id="h-gifts"></div>
+    <div id="h-perso"></div><div id="h-near"></div>
     <a class="sellcta" href="/sell"><b>${t('sellCtaTitle')}</b><span>${t('sellCtaText')}</span></a>
     <section class="hsec"><div class="hsec-h"><h2>${t('latest')}</h2></div><div class="grid" id="h-latest">${skelCards(6)}</div><div id="h-more"></div></section>
     <nav class="popular" aria-label="${t('popular')}"><b>${t('popular')}</b><br>${(() => {
@@ -233,7 +233,7 @@ route(/^\/$/, async (app) => {
   api('/categories').then(({ categories }) => {
     const el = $('#cats'); if (!el) return;
     mount(el, html`${categories.map((c) => html`<a href="/search?category=${c.id}" class="${c.photo ? 'ph' : ''}">
-      <span>${c.photo ? html`<img src="${photo(c.photo, 'thumb')}" alt="" width="480" height="640" loading="lazy" decoding="async">` : catIcon(c.id)}</span>${catName(c.id)}</a>`)}<a href="/search?gift=1" class="giftcat"><span>🎁</span>${t('gifts')}</a>`);
+      <span>${c.photo ? html`<img src="${photo(c.photo, 'thumb')}" alt="" width="480" height="640" loading="lazy" decoding="async">` : catIcon(c.id)}</span>${catName(c.id)}</a>`)}`);
   }).catch(() => {});
   $('#hs').onsubmit = (e) => { e.preventDefault(); const v = e.target.q.value.trim(); go('/search' + (v ? '?q=' + encodeURIComponent(v) : '')); };
   attachSuggest($('#hs').q);
@@ -246,8 +246,6 @@ route(/^\/$/, async (app) => {
   if (state.user?.personalize) fill('#h-perso', t('forYou'), '/decouvrir', '/feed?mode=personal');
   else if (recents[0]) fill('#h-perso', `${t('forYourSearch')} « ${recentLabel(recents[0])} »`, '/search?' + recents[0], '/listings?' + recents[0]);
   if (gov) fill('#h-near', `${t('nearYou')} · ${govName(gov)}`, '/search?governorate=' + gov, '/listings?governorate=' + gov);
-  // Encart « Dons gratuits » : visible dès qu'il y a au moins une annonce de don.
-  fill('#h-gifts', `🎁 ${t('gifts')}`, '/search?gift=1', '/listings?gift=1');
   let offset = 0, loading = false, done = false;
   const latest = $('#h-latest');
   const more = async () => {
