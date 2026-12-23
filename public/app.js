@@ -1449,6 +1449,9 @@ async function groqPage(app) {
         <div class="adm-kpi"><b>${n(s.reused)}</b><span>fois où Rjab a répondu seul grâce à elles</span></div>
         <div class="adm-kpi"><b>${n(s.tokensToday)}</b><span>tokens aujourd'hui</span></div>
         <div class="adm-kpi"><b>${pct} %</b><span>du plafond du jour (${n(s.usedToday)}/${n(s.dailyMax)} appels)</span></div>
+        <div class="adm-kpi"><b>${n(s.rate?.delayed)}</b><span>appels retardés (file d'attente, ${Math.round((s.rate?.spacing?.min || 0) / 1000)}-${Math.round((s.rate?.spacing?.max || 0) / 1000)} s entre deux)</span></div>
+        <div class="adm-kpi"><b>${Math.ceil((s.rate?.pauseRemainingMs || 0) / 1000)} s</b><span>Groq en pause (0 = normal)</span></div>
+        <div class="adm-kpi"><b>${n(s.rate?.hits429)}</b><span>refus 429 depuis le démarrage${s.rate?.last429At ? ` · dernier ${new Date(s.rate.last429At).toLocaleTimeString('fr-FR')}` : ''}</span></div>
       </div>
       <div class="groq-bar"><i style="width:${raw(pct + '%')}"></i></div>
       <div class="groq-card">

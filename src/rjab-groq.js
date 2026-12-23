@@ -322,8 +322,64 @@ function noteRefusal(lang, reply) {
 }
 export const recentRefusals = (lang) => [...(LAST_REFUSALS[lang] || [])];
 
-async function callGroq(text, lang, history = [], model = MODEL(), gender = null) {
-  if (!budgetOk()) return null;
+// File d'attente globale pour les appels Groq. Objectif : ne jamais tirer deux appels à la même seconde,
+// pour rester sous le plafond « tokens par minute » de Groq (8 000 TPM sur gpt-oss-20b). Entre deux appels,
+// on attend un délai aléatoire (ex. 4 à 10 s). Si Groq refuse quand même avec un 429, un seul retry après
+// 15 à 30 s. Et si on reçoit 3 fois 429 en moins d'une minute, on coupe Groq pendant 60 s et Rjab répond
+// avec ses règles ; au bout de la minute, on laisse repasser un appel.
+const RATE = {
+  spacingMinMs: Number(process.env.GROQ_SPACING_MIN_MS) || 4000,
+  spacingMaxMs: Number(process.env.GROQ_SPACING_MAX_MS) || 10000,
+  retryMinMs: Number(process.env.GROQ_RETRY_MIN_MS) || 15000,
+  retryMaxMs: Number(process.env.GROQ_RETRY_MAX_MS) || 30000,
+  pauseMs: Number(process.env.GROQ_PAUSE_MS) || 60000,
+  burstWindowMs: 60000,
+  burstThreshold: 3,
+};
+const QSTATE = {
+  queued: 0, delayed: 0, retries: 0, hits429: 0, last429At: 0, pauseUntil: 0, pausedCalls: 0, recent429: [],
+};
+let queueChain = Promise.resolve();
+let lastCallEnd = 0;
+const rnd = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Marque un 429. Au 3e refus en moins d'une minute, on coupe Groq pendant 60 s.
+function note429() {
+  const now = Date.now();
+  QSTATE.hits429++; QSTATE.last429At = now;
+  QSTATE.recent429 = QSTATE.recent429.filter((t) => now - t < RATE.burstWindowMs);
+  QSTATE.recent429.push(now);
+  if (QSTATE.recent429.length >= RATE.burstThreshold) {
+    QSTATE.pauseUntil = now + RATE.pauseMs;
+    QSTATE.recent429 = [];
+    console.error('groq', 'pause', RATE.pauseMs, 'ms');
+  }
+}
+
+// Passe fn dans la file d'attente, avec un espacement aléatoire après le précédent appel. Pendant la
+// pause automatique, l'appel est sauté et renvoie null (le visiteur reçoit la réponse à règles).
+export function queueGroq(fn) {
+  QSTATE.queued++;
+  const task = queueChain.then(async () => {
+    try {
+      if (Date.now() < QSTATE.pauseUntil) { QSTATE.pausedCalls++; return null; }
+      const since = Date.now() - lastCallEnd;
+      const target = rnd(RATE.spacingMinMs, RATE.spacingMaxMs);
+      const wait = lastCallEnd > 0 ? Math.max(0, target - since) : 0;
+      if (wait > 0) { QSTATE.delayed++; await sleep(wait); }
+      try { return await fn(); }
+      finally { lastCallEnd = Date.now(); }
+    } finally {
+      QSTATE.queued = Math.max(0, QSTATE.queued - 1);
+    }
+  });
+  queueChain = task.catch(() => {});
+  return task;
+}
+
+// Un seul appel réseau à Groq (pas de file, pas de retry). Renvoie { reply, status429 }.
+async function rawGroqCall(text, lang, history, model, gender) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), Number(process.env.GROQ_TIMEOUT_MS) || 6000);
   try {
@@ -331,7 +387,6 @@ async function callGroq(text, lang, history = [], model = MODEL(), gender = null
       method: 'POST', signal: ctrl.signal,
       headers: { Authorization: `Bearer ${process.env.GROQ_API_KEY}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ model, temperature: 0.7,
-        // Les modèles gpt-oss « réfléchissent » avant de répondre : réflexion courte, cachée, et assez de place pour la réponse.
         ...(/gpt-oss/.test(model) ? { reasoning_effort: 'low', include_reasoning: false, max_completion_tokens: 700 } : { max_tokens: 160 }),
         messages: groqMessages(text, lang, await siteContext(), recentRefusals(lang), history, gender) }),
     });
@@ -339,21 +394,63 @@ async function callGroq(text, lang, history = [], model = MODEL(), gender = null
       const err = await res.json().catch(() => ({}));
       LAST_ERROR = { status: res.status, message: String(err?.error?.message || '').slice(0, 200), at: new Date().toISOString() };
       console.error('groq', model, res.status, LAST_ERROR.message); await countUsage(0);
-      // Modèle refusé ou quota du modèle dépassé : un essai avec le modèle de secours.
-      if ([400, 403, 404, 429].includes(res.status) && model !== MODEL_BACKUP()) return callGroq(text, lang, history, MODEL_BACKUP(), gender);
-      return null;
+      return { reply: null, status: res.status };
     }
     const data = await res.json();
     LAST_ERROR = null;
     await countUsage(Number(data?.usage?.total_tokens) || 0);
     const out = tidy(tounsify(data?.choices?.[0]?.message?.content, lang));
-    if (out && ['fr', 'en', 'msa'].includes(lang) && looksArabizi(out)) { console.error('groq', 'langue', lang); return null; }
-    // Français / anglais attendu mais réponse en lettres arabes (ou mélange tn/latin) : jetée aussi.
-    if (out && ['fr', 'en'].includes(lang) && /[\u0600-\u06ff]{2,}/.test(out)) { console.error('groq', 'langue', lang, 'arabe'); return null; }
-    return out ? oneEmoji(out) : out;
-  } catch (e) { console.error('groq', e.name === 'AbortError' ? 'timeout' : e.message); return null; }
+    if (out && ['fr', 'en', 'msa'].includes(lang) && looksArabizi(out)) { console.error('groq', 'langue', lang); return { reply: null, status: 200 }; }
+    if (out && ['fr', 'en'].includes(lang) && /[\u0600-\u06ff]{2,}/.test(out)) { console.error('groq', 'langue', lang, 'arabe'); return { reply: null, status: 200 }; }
+    return { reply: out ? oneEmoji(out) : out, status: 200 };
+  } catch (e) { console.error('groq', e.name === 'AbortError' ? 'timeout' : e.message); return { reply: null, status: 0 }; }
   finally { clearTimeout(timer); }
 }
+
+// Appel Groq « poli » : file d'attente, modèle principal, bascule sur le modèle de secours si besoin,
+// retry une fois sur 429 (après 15 à 30 s), et coupure automatique après 3 x 429 d'affilée.
+async function callGroq(text, lang, history = [], _model = null, gender = null) {
+  if (!budgetOk()) return null;
+  return queueGroq(async () => {
+    let r = await rawGroqCall(text, lang, history, MODEL(), gender);
+    if (r.reply) return r.reply;
+    // Modèle refusé ou quota du modèle dépassé : un essai avec le modèle de secours.
+    if ([400, 403, 404, 429].includes(r.status)) {
+      if (r.status === 429) note429();
+      if (Date.now() < QSTATE.pauseUntil) { QSTATE.pausedCalls++; return null; }
+      r = await rawGroqCall(text, lang, history, MODEL_BACKUP(), gender);
+      if (r.reply) return r.reply;
+    }
+    // Le secours a aussi renvoyé 429 : un seul retry après 15 à 30 s.
+    if (r.status === 429) {
+      note429();
+      if (Date.now() >= QSTATE.pauseUntil) {
+        QSTATE.retries++;
+        await sleep(rnd(RATE.retryMinMs, RATE.retryMaxMs));
+        if (Date.now() < QSTATE.pauseUntil) { QSTATE.pausedCalls++; return null; }
+        r = await rawGroqCall(text, lang, history, MODEL_BACKUP(), gender);
+        if (r.reply) return r.reply;
+        if (r.status === 429) note429();
+      }
+    }
+    return null;
+  });
+}
+
+export const rateStats = () => ({
+  spacing: { min: RATE.spacingMinMs, max: RATE.spacingMaxMs }, pauseMs: RATE.pauseMs,
+  queued: QSTATE.queued, delayed: QSTATE.delayed, retries: QSTATE.retries,
+  hits429: QSTATE.hits429, last429At: QSTATE.last429At || null, pausedCalls: QSTATE.pausedCalls,
+  pauseRemainingMs: Math.max(0, QSTATE.pauseUntil - Date.now()),
+});
+
+// Pour les tests : remet à zéro la file et les compteurs (ne touche pas aux réglages).
+export function _resetRateForTest() {
+  Object.assign(QSTATE, { queued: 0, delayed: 0, retries: 0, hits429: 0, last429At: 0, pauseUntil: 0, pausedCalls: 0, recent429: [] });
+  queueChain = Promise.resolve(); lastCallEnd = 0;
+}
+export const _note429ForTest = note429;
+export const _rateForTest = () => RATE;
 
 // Réponse « de secours » : d'abord la mémoire, puis Groq (si la clé est posée). null = Rjab garde sa réponse habituelle.
 export async function aiFallback(text, lang, history = [], gender = null) {
@@ -428,7 +525,8 @@ export async function startBatch() {
 export const aiStatus = () => {
   rollDay();
   return { on: groqOn(), hasKey: groqKey(), enabled: ENABLED, model: MODEL(), usedToday: USAGE.dayCalls, tokensToday: USAGE.dayTokens,
-    dailyMax: DAILY_MAX(), tokens: USAGE.tokens, calls: USAGE.calls, remembered: MEMORY.length, lastError: LAST_ERROR };
+    dailyMax: DAILY_MAX(), tokens: USAGE.tokens, calls: USAGE.calls, remembered: MEMORY.length, lastError: LAST_ERROR,
+    rate: rateStats() };
 };
 
 // 👍 / 👎 des visiteurs. Anonyme (ni compte ni adresse), e-mails et numéros masqués, phrases grossières jamais gardées.
