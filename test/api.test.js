@@ -370,6 +370,14 @@ test('sous-catégories et caractéristiques : publication, filtres, Rjab', async
   assert.ok(!(await ids('category=vehicles&sub=cars&year_min=2015')).includes(b.data.id));
   assert.ok(!(await ids('category=vehicles&sub=cars&km_max=150000')).includes(b.data.id));
   assert.ok((await ids('category=vehicles&sub=motos')).every((id) => id !== a.data.id), 'une voiture n\'apparaît pas dans les motos');
+  // Un mot tapé (« diesel », « bleu »…) doit aussi retrouver les annonces via leurs attributs,
+  // même si le mot n'est pas dans le titre. Insensible à la casse.
+  for (const qs of ['q=voiture+diesel', 'q=Voiture+Diesel', 'q=VOITURE+DIESEL', 'q=diesel', 'q=Diesel']) {
+    const list = await ids(qs + '&category=vehicles&sub=cars&fuel=diesel');
+    assert.ok(list.includes(a.data.id), `${qs} doit retrouver la Clio (fuel=diesel) via l'attribut`);
+    assert.ok(!list.includes(b.data.id), `${qs} ne doit pas retrouver la Polo essence`);
+  }
+  assert.ok(!(await ids('q=voiture+essence&category=vehicles&sub=cars&fuel=diesel')).includes(a.data.id), 'une voiture diesel n\'apparaît pas pour « essence »');
   // Valeurs impossibles refusées, champ obligatoire (vente/location) pour l'immobilier
   const bad = await mk('Clio', 'cars', { year: 1800, fuel: 'eau' });
   assert.deepEqual((await anon('/listings/' + bad.data.id)).data.listing.attrs, {});
