@@ -382,6 +382,30 @@ for (const [cat, subs] of Object.entries(SUBCATEGORIES)) for (const s of subs) {
   addCatWord(s.ar, { kind: 'subcategory', id: s.id, category: cat });
 }
 
+// Dictionnaire des valeurs d'attributs (« diesel », « essence », « bleu », « manuelle »…) en FR, AR et par id.
+// Permet à « voiture diesel » de retrouver une annonce dont l'attribut fuel=diesel, même si le mot n'est pas dans le titre.
+const ATTR_WORD = new Map();
+const addAttrWord = (text, entry) => {
+  for (const raw of _norm(text).split(/[^a-z0-9\u0600-\u06ff]+/).filter(Boolean)) {
+    if (raw.length < 3) continue;
+    for (const stem of stripEdge(raw)) {
+      if (stem.length < 3) continue;
+      if (!ATTR_WORD.has(stem)) ATTR_WORD.set(stem, []);
+      if (!ATTR_WORD.get(stem).some((e) => e.attr === entry.attr && e.value === entry.value)) ATTR_WORD.get(stem).push(entry);
+    }
+  }
+};
+for (const subs of Object.values(SUBCATEGORIES)) for (const sub of subs) for (const f of sub.fields || []) {
+  if (!f.filter || !Array.isArray(f.options) || !['select', 'multi'].includes(f.type)) continue;
+  const kind = f.type;
+  for (const opt of f.options) {
+    const entry = { attr: f.id, value: opt.id, kind };
+    addAttrWord(opt.fr, entry);
+    addAttrWord(opt.ar, entry);
+    addAttrWord(opt.id, entry);
+  }
+}
+
 const CONDITIONS = ['new', 'likenew', 'good', 'repair'];
 const pickConditions = (v) => String(v || '').split(',').filter((x) => CONDITIONS.includes(x));
 function searchWhere(query, user) {
@@ -410,6 +434,17 @@ function searchWhere(query, user) {
     for (const w of group) for (const e of CAT_WORD.get(w) || []) { if (e.kind === 'category') cats.add(e.id); else subs.add(e.id); }
     for (const id of cats) ors.push(`l.category=${add(id)}`);
     for (const id of subs) ors.push(`l.subcategory=${add(id)}`);
+    // Le mot tapé peut aussi désigner une valeur d'attribut (« diesel » → fuel=diesel, « bleu » → color=blue…).
+    const attrPairs = new Map();
+    for (const w of group) for (const e of ATTR_WORD.get(w) || []) {
+      if (!attrPairs.has(e.attr)) attrPairs.set(e.attr, { kind: e.kind, values: new Set() });
+      attrPairs.get(e.attr).values.add(e.value);
+    }
+    for (const [attr, { kind, values }] of attrPairs) {
+      const vals = [...values];
+      if (kind === 'multi') for (const v of vals) ors.push(`l.attrs->'${attr}' ? ${add(v)}`);
+      else ors.push(`l.attrs->>'${attr}' = ANY(${add(vals)})`);
+    }
     where.push('(' + ors.join(' OR ') + ')');
   }
   if (req.user?.personalize && (req.query.q || req.query.category)) {
