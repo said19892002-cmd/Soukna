@@ -220,7 +220,7 @@ route(/^\/$/, async (app) => {
     <div class="cats" id="cats">${state.meta.categories.map((c) => html`<a href="/search?category=${c.id}"><span>${catIcon(c.id)}</span>${c[state.lang]}</a>`)}</div>
     ${recents.length ? html`<section class="hsec"><div class="hsec-h"><h2>${t('recentSearches')}</h2></div>
       <div class="chips">${recents.map((r) => html`<a class="chip" href="/search?${r}">${icon('search')} ${recentLabel(r)}</a>`)}</div></section>` : ''}
-    <div id="h-perso"></div><div id="h-near"></div>
+    <div id="h-perso"></div><div id="h-near"></div><div id="h-gifts"></div>
     <a class="sellcta" href="/sell"><b>${t('sellCtaTitle')}</b><span>${t('sellCtaText')}</span></a>
     <section class="hsec"><div class="hsec-h"><h2>${t('latest')}</h2></div><div class="grid" id="h-latest">${skelCards(6)}</div><div id="h-more"></div></section>
     <nav class="popular" aria-label="${t('popular')}"><b>${t('popular')}</b><br>${(() => {
@@ -246,6 +246,8 @@ route(/^\/$/, async (app) => {
   if (state.user?.personalize) fill('#h-perso', t('forYou'), '/decouvrir', '/feed?mode=personal');
   else if (recents[0]) fill('#h-perso', `${t('forYourSearch')} « ${recentLabel(recents[0])} »`, '/search?' + recents[0], '/listings?' + recents[0]);
   if (gov) fill('#h-near', `${t('nearYou')} · ${govName(gov)}`, '/search?governorate=' + gov, '/listings?governorate=' + gov);
+  // Encart « Dons gratuits » : visible dès qu'il y a au moins une annonce de don.
+  fill('#h-gifts', `🎁 ${t('gifts')}`, '/search?gift=1', '/listings?gift=1');
   let offset = 0, loading = false, done = false;
   const latest = $('#h-latest');
   const more = async () => {
@@ -273,7 +275,7 @@ function reelTpl(l) {
       <div class="who"><span class="avatar sm">${(l.seller_name || '?')[0].toUpperCase()}</span><b>${l.seller_name || ''}</b><span class="vtick" title="${t('verified')}">✓</span>
         ${mine ? '' : html`<button class="follow ${l.is_following ? 'on' : ''}" data-act="follow">${l.is_following ? t('following') : t('follow')}</button>`}</div>
       <a href="/annonce/${l.id}">
-      <span class="pill">${fmtPrice(l.price)}</span>
+      <span class="pill">${l.is_gift ? '🎁 ' + t('giftFree') : fmtPrice(l.price)}</span>
       <h3>${l.title}</h3>
       <div class="where">${[l.city, govName(l.governorate)].filter(Boolean).join(', ')} · ${catName(l.category)} · ${ago(l.created_at)}</div></a>
     </div>
@@ -430,12 +432,12 @@ const actions = {
     try { const { id } = await api('/conversations', { method: 'POST', body: { listingId: l.id } }); go('/c/' + id); }
     catch (err) { toast(err.code === 'blocked' ? t('blockedShort') : t('errorGeneric')); }
   },
-  async shareWa(l) { window.open('https://wa.me/?text=' + encodeURIComponent(`${l.title} – ${fmtPrice(l.price)} sur Swikna ${shareUrl('/annonce/' + l.id)}`), '_blank', 'noopener'); },
+  async shareWa(l) { window.open('https://wa.me/?text=' + encodeURIComponent(`${l.title} - ${l.is_gift ? '🎁 ' + t('giftFree') : fmtPrice(l.price)} sur Swikna ${shareUrl('/annonce/' + l.id)}`), '_blank', 'noopener'); },
   async shareFb(l) { window.open('https://www.facebook.com/sharer/sharer.php?u=' + encodeURIComponent(shareUrl('/annonce/' + l.id)), '_blank', 'noopener'); },
   async copyLink(l) { try { await navigator.clipboard.writeText(shareUrl('/annonce/' + l.id)); toast(t('linkCopied')); } catch { prompt('', shareUrl('/annonce/' + l.id)); } },
   async share(l) {
     const url = shareUrl('/annonce/' + l.id);
-    const text = `${l.title} – ${fmtPrice(l.price)} sur Swikna`;
+    const text = `${l.title} - ${l.is_gift ? '🎁 ' + t('giftFree') : fmtPrice(l.price)} sur Swikna`;
     if (navigator.share) { try { await navigator.share({ title: l.title, text, url }); } catch {} return; }
     window.open('https://wa.me/?text=' + encodeURIComponent(text + ' ' + url), '_blank', 'noopener');
   },
@@ -456,8 +458,8 @@ function cardTpl(l, extra = '') {
     ${l.status === 'sold' ? html`<span class="tag">${t('sold')}</span>` : l.status === 'expired' ? html`<span class="tag">${t('expired')}</span>` : l.status === 'hidden' ? html`<span class="tag">${t('hidden')}</span>` : l.status === 'fix' ? html`<span class="tag warn">${t('toFix')}</span>` : ''}
     <span class="cbadges">${fresh && l.status === 'active' ? html`<i class="b-new">${t('badgeNew')}</i>` : ''}${l.seller_verified ? html`<i class="b-ver">✓ ${t('badgeVerified')}</i>` : ''}</span>
     <span class="cfav ${l.is_fav ? 'on' : ''}" role="button" tabindex="0" data-fav="${l.id}" aria-pressed="${l.is_fav ? 'true' : 'false'}" aria-label="${t('fav')}">${icon('heart')}</span></div>
-    <div class="ct"><b class="cprice">${fmtPrice(l.price)}${l.negotiable ? html` <small class="neg">${t('negShort')}</small>` : ''}</b><span class="ctitle">${l.title}</span>${attrSummary(l) ? html`<span class="attrs">${attrSummary(l)}</span>` : ''}<span class="cwhere">${[l.city, govName(l.governorate)].filter(Boolean).join(', ')}</span>
-    ${l.delivery || l.exchange ? html`<span class="badges">${l.delivery ? html`<i>${t('deliveryShort')}</i>` : ''}${l.exchange ? html`<i>${t('exchangeShort')}</i>` : ''}</span>` : ''}</div>${raw(extra)}</a>`;
+    <div class="ct"><b class="cprice">${l.is_gift ? html`<span class="gift">🎁 ${t('giftFree')}</span>` : html`${fmtPrice(l.price)}${l.negotiable ? html` <small class="neg">${t('negShort')}</small>` : ''}`}</b><span class="ctitle">${l.title}</span>${attrSummary(l) ? html`<span class="attrs">${attrSummary(l)}</span>` : ''}<span class="cwhere">${[l.city, govName(l.governorate)].filter(Boolean).join(', ')}</span>
+    ${l.delivery || l.exchange || l.is_gift ? html`<span class="badges">${l.is_gift ? html`<i>🎁 ${t('giftShort')}</i>` : ''}${l.delivery ? html`<i>${t('deliveryShort')}</i>` : ''}${l.exchange ? html`<i>${t('exchangeShort')}</i>` : ''}</span>` : ''}</div>${raw(extra)}</a>`;
 }
 // Squelettes gris animés pendant le chargement (au lieu d'une roue qui tourne).
 const skelCards = (n = 6) => html`${Array.from({ length: n }, () => html`<div class="card skel" aria-hidden="true"><div class="cimg"></div><div class="ct"><i></i><i></i><i></i></div></div>`)}`;
@@ -543,6 +545,7 @@ function activePillsTpl(f) {
   }
   if (f.condition) pills.push(['condition', String(f.condition).split(',').map((c) => t('cond_' + c)).join(', ')]);
   if (f.delivery) pills.push(['delivery', t('deliveryShort')]); if (f.exchange) pills.push(['exchange', t('exchangeShort')]);
+  if (f.gift) pills.push(['gift', '🎁 ' + t('giftShort')]);
   if (!pills.length) return '';
   return html`<div class="pills">${pills.map(([k, l]) => html`<button type="button" class="pill-x" data-rm="${k}">${l} <span aria-hidden="true">×</span></button>`)}
     ${pills.length > 1 ? html`<button type="button" class="pill-clear" data-rm="*">${t('clearAll')}</button>` : ''}</div>`;
@@ -575,21 +578,20 @@ route(/^\/annonces\/([a-z0-9-]+)(?:\/([a-z0-9-]+))?$/, (app, m) => searchPage(ap
 route(/^\/search$/, (app, m, params) => searchPage(app, m, params));
 async function searchPage(app, _m, params) {
   const f = Object.fromEntries(params);
-  // Dès qu'on tape « golf 7 diesel » ou « dar s+2 fi sousse », on comprend la catégorie et on affiche ses filtres (comme Rjab).
-  if (f.q && !f.category && !f.all) {
+  // Suggestion : si on tape « golf 7 diesel » ou « dar s+2 fi sousse », Rjab propose la rubrique,
+  // mais la recherche reste dans « Toutes catégories » tant que l'utilisateur ne clique pas.
+  let suggest = null;
+  if (f.q && !f.category && f.gift !== '1') {
     try {
       const g = await api('/guess?mode=search&title=' + encodeURIComponent(f.q));
-      if (g.category || g.governorate || g.min || g.max) {
-        const p = new URLSearchParams(Object.entries({ ...f, q: g.q || '', category: g.category || '', sub: g.sub || '', ...(g.attrs || {}),
-          governorate: f.governorate || g.governorate || '', min: f.min || g.min || '', max: f.max || g.max || '', delivery: f.delivery || (g.delivery ? '1' : ''), exchange: f.exchange || (g.exchange ? '1' : '') }).filter(([, v]) => v !== '' && v != null));
-        history.replaceState(null, '', '/search?' + p); return render();
-      }
+      if (g.category || g.governorate || g.gift) suggest = g;
     } catch { /* on garde la recherche telle quelle */ }
   }
   const cats = state.meta.categories, govs = state.meta.governorates;
   mount(app, html`<div class="page">
     <form id="sf">
       <input name="q" type="search" placeholder="${t('searchPh')}" value="${f.q || ''}" enterkeyhint="search" aria-label="${t('search')}">
+      ${suggest && (suggest.category || suggest.gift) ? html`<div class="guessbox" id="sug"><img src="${RJAB_IMG}" alt=""><span>${t('rjabSuggestSearch')} <b>${[suggest.category && catName(suggest.category), suggest.sub && subName(suggest.category, suggest.sub), suggest.gift && t('giftShort')].filter(Boolean).join(' · ')}</b></span><button type="button" class="btn small" id="sugapply">${t('apply')}</button></div>` : ''}
       <div class="chips" style="margin-top:10px">
         <button type="button" data-cat="" class="${!f.category ? 'on' : ''}">${t('allCats')}</button>
         ${cats.map((c) => html`<button type="button" data-cat="${c.id}" class="${f.category === c.id ? 'on' : ''}">${c[state.lang]}</button>`)}
@@ -612,11 +614,13 @@ async function searchPage(app, _m, params) {
       <div class="chips" style="margin-top:10px">
         <button type="button" data-flag="delivery" class="${f.delivery ? 'on' : ''}">🚚 ${t('delivery')}</button>
         <button type="button" data-flag="exchange" class="${f.exchange ? 'on' : ''}">🔄 ${t('exchange')}</button>
+        <button type="button" data-flag="gift" class="${f.gift ? 'on' : ''}">🎁 ${t('giftFilter')}</button>
         <button type="button" id="alertbtn">🔔 ${t('createAlert')}</button>
       </div>
       <button type="submit" class="btn" id="seeres">${icon('search')} <span>${t('seeResults')}</span></button>
       <input type="hidden" name="category" value="${f.category || ''}"><input type="hidden" name="sub" value="${f.sub || ''}">
       <input type="hidden" name="delivery" value="${f.delivery || ''}"><input type="hidden" name="exchange" value="${f.exchange || ''}">
+      <input type="hidden" name="gift" value="${f.gift || ''}">
     </form>
     ${activePillsTpl(f)}
     <div id="res" style="margin-top:12px">${skelTpl(6)}</div></div>`);
@@ -631,6 +635,12 @@ async function searchPage(app, _m, params) {
     go('/search' + (p.toString() ? '?' + p : ''));
   });
   if (f.category) api('/subcounts?category=' + f.category).then(({ counts }) => app.querySelectorAll('[data-cnt]').forEach((el) => { el.textContent = counts[el.dataset.cnt] ? ' ' + counts[el.dataset.cnt] : ''; })).catch(() => {});
+  const sugAp = $('#sugapply'); if (sugAp && suggest) sugAp.onclick = () => {
+    const p = new URLSearchParams(Object.entries({ ...f, q: suggest.q || f.q, category: suggest.category || '', sub: suggest.sub || '', ...(suggest.attrs || {}),
+      governorate: f.governorate || suggest.governorate || '', min: f.min || suggest.min || '', max: f.max || suggest.max || '',
+      delivery: f.delivery || (suggest.delivery ? '1' : ''), exchange: f.exchange || (suggest.exchange ? '1' : ''), gift: f.gift || (suggest.gift ? '1' : '') }).filter(([, v]) => v !== '' && v != null));
+    go('/search?' + p);
+  };
   const submit = () => {
     const p = new URLSearchParams([...new FormData(form)].filter(([, v]) => v));
     // Nouveau texte tapé : on laisse Swikna retrouver la bonne catégorie et ses filtres.
@@ -682,10 +692,10 @@ route(/^\/annonce\/(\d+)/, async (app, m) => {
     </div>
     <aside class="d-side"><div class="buybox">
       <div class="bb-head">
-        <div class="price">${fmtPrice(l.price)} ${l.status === 'sold' ? html`<span class="pill sold">${t('sold')}</span>` : ''}</div>
+        <div class="price">${l.is_gift ? html`<span class="gift">🎁 ${t('giftFree')}</span>` : fmtPrice(l.price)} ${l.status === 'sold' ? html`<span class="pill sold">${t('sold')}</span>` : ''}</div>
         <h1>${l.title}</h1>
         <p class="mut">📍 ${[l.city, govName(l.governorate)].filter(Boolean).join(', ')} · ${new Date(l.created_at).toLocaleDateString(LOCALE())}</p>
-        <div class="tags">${l.condition ? html`<span>${t('cond_' + l.condition)}</span>` : ''}${l.negotiable ? html`<span>💬 ${t('negotiable')}</span>` : ''}
+        <div class="tags">${l.condition ? html`<span>${t('cond_' + l.condition)}</span>` : ''}${l.is_gift ? html`<span class="gift">🎁 ${t('giftBadge')}</span>` : ''}${l.negotiable && !l.is_gift ? html`<span>💬 ${t('negotiable')}</span>` : ''}
           ${l.exchange ? html`<span>🔄 ${t('exchange')}</span>` : ''}${l.delivery ? html`<span>🚚 ${t('delivery')}</span>` : ''}</div>
       </div>
       <div class="bb-actions">
@@ -1006,7 +1016,7 @@ route(/^\/sell$/, async (app, _m, params) => {
   if (!state.user) return needLogin(app, '/sell' + location.search);
   if (!state.user.profileComplete) return go('/me?next=' + encodeURIComponent('/sell'));
   const editId = params.get('edit');
-  const d = { subcategory: '', attrs: {}, photos: [], condition: null, negotiable: false, exchange: false, delivery: false, show_phone: false, title: '', description: '', category: '', price: '', governorate: state.user.governorate || '', city: '' };
+  const d = { subcategory: '', attrs: {}, photos: [], condition: null, negotiable: false, exchange: false, delivery: false, is_gift: false, show_phone: false, title: '', description: '', category: '', price: '', governorate: state.user.governorate || '', city: '' };
   // Brouillon : si l'appli se ferme pendant « Vendre » (réseau, appel), on retrouve tout. Les photos non publiées sont gardées 1 jour par le serveur.
   const DRAFT = 'sellDraft:' + state.user.id;
   let draft = null;
@@ -1140,25 +1150,34 @@ route(/^\/sell$/, async (app, _m, params) => {
       };
     } else {
       mount(app, html`<div class="page">${stepsBar()}${d.status === 'fix' && d.mod_note ? html`<div class="fixnote"><b>${t('fixBanner')}</b> ${d.mod_note}</div>` : ''}<div id="rcheck"></div><h1>${t('whereStep')}</h1>
-        <label for="pr">${t('price')}</label><input id="pr" type="number" inputmode="numeric" min="0" placeholder="${t('pricePh')}" value="${d.price}">
+        <div class="toggle gifttoggle"><div><b>🎁 ${t('giftQ')}</b><p class="mut" style="margin:4px 0 0">${t('giftHint')}</p></div><input type="checkbox" id="fgift" ${raw(d.is_gift ? 'checked' : '')}></div>
+        ${!d.is_gift ? html`<label for="pr">${t('price')}</label><input id="pr" type="number" inputmode="numeric" min="0" placeholder="${t('pricePh')}" value="${d.price}">` : ''}
         <label for="go">${t('governorate')}</label><select id="go"><option value=""></option>
           ${state.meta.governorates.map((g) => html`<option value="${g.id}" ${raw(d.governorate === g.id ? 'selected' : '')}>${g[state.lang]}</option>`)}</select>
         <label for="ci">${t('city')}</label><input id="ci" maxlength="60" placeholder="${t('cityPh')}" value="${d.city}">
-        <div class="toggle"><span>💬 ${t('negotiable')}</span><input type="checkbox" id="fneg" ${raw(d.negotiable ? 'checked' : '')}></div>
+        ${!d.is_gift ? html`<div class="toggle"><span>💬 ${t('negotiable')}</span><input type="checkbox" id="fneg" ${raw(d.negotiable ? 'checked' : '')}></div>` : ''}
         <div class="toggle"><span>🔄 ${t('exchangeQ')}</span><input type="checkbox" id="fexc" ${raw(d.exchange ? 'checked' : '')}></div>
         <div class="toggle"><span>🚚 ${t('deliveryQ')}</span><input type="checkbox" id="fdel" ${raw(d.delivery ? 'checked' : '')}></div>
         ${state.user.phone ? html`<div class="toggle"><div><b>📞 ${t('showPhoneQ')}</b><p class="mut" style="margin:4px 0 0" dir="ltr">${state.user.phone.replace(/^\+216(\d{2})(\d{3})(\d{3})$/, '+216 $1 $2 $3')}</p></div><input type="checkbox" id="fph" ${raw(d.show_phone ? 'checked' : '')}></div>
         <p class="mut hint">${t('showPhoneHint')}</p>` : ''}
         <div class="err" id="er"></div><div class="row"><button class="btn ghost" id="bk">${t('back')}</button><button class="btn" id="pub">${editId ? t('save') : t('publish')}</button></div></div>`);
-      const save = () => { d.price = $('#pr').value; d.governorate = $('#go').value; d.city = $('#ci').value; d.negotiable = $('#fneg').checked; d.exchange = $('#fexc').checked; d.delivery = $('#fdel').checked; if ($('#fph')) d.show_phone = $('#fph').checked; keepDraft(); };
-      app.querySelectorAll('input, select').forEach((i) => i.addEventListener('change', save));
+      const save = () => {
+        d.is_gift = $('#fgift').checked;
+        d.price = d.is_gift ? '' : ($('#pr')?.value ?? d.price);
+        d.governorate = $('#go').value; d.city = $('#ci').value;
+        d.negotiable = d.is_gift ? false : ($('#fneg')?.checked || false);
+        d.exchange = $('#fexc').checked; d.delivery = $('#fdel').checked;
+        if ($('#fph')) d.show_phone = $('#fph').checked; keepDraft();
+      };
+      $('#fgift').onchange = () => { save(); draw(); };
+      app.querySelectorAll('input, select').forEach((i) => { if (i.id !== 'fgift') i.addEventListener('change', save); });
       $('#bk').onclick = () => { save(); step = 2; draw(); };
       rjabCheck();
       $('#pub').onclick = async (e) => {
         save();
         if (!d.governorate) return ($('#er').textContent = t('needGov'));
         e.target.disabled = true;
-        const body = { subcategory: d.subcategory || null, attrs: d.attrs, condition: d.condition, negotiable: d.negotiable, exchange: d.exchange, delivery: d.delivery, showPhone: !!d.show_phone, title: d.title, description: d.description, category: d.category, price: d.price === '' ? null : Math.round(Number(d.price)), governorate: d.governorate, city: d.city, photos: d.photos };
+        const body = { subcategory: d.subcategory || null, attrs: d.attrs, condition: d.condition, negotiable: d.negotiable, exchange: d.exchange, delivery: d.delivery, isGift: d.is_gift, showPhone: !!d.show_phone, title: d.title, description: d.description, category: d.category, price: d.is_gift ? null : (d.price === '' ? null : Math.round(Number(d.price))), governorate: d.governorate, city: d.city, photos: d.photos };
         try {
           const id = editId ? (await api('/listings/' + editId, { method: 'PATCH', body }), editId) : (await api('/listings', { method: 'POST', body })).id;
           if (!editId) localStorage.removeItem(DRAFT);
@@ -1187,10 +1206,10 @@ route(/^\/sell$/, async (app, _m, params) => {
     const missing = fields.filter((f) => f.filter && empty(f.id) && !found.some(([k]) => k === f.id)).slice(0, 4);
     const tips = [];
     if (d.photos.length < 3) tips.push(t('tipPhotos'));
-    if (d.price === '' || d.price == null) tips.push(t('tipPrice'));
+    if (!d.is_gift && (d.price === '' || d.price == null)) tips.push(t('tipPrice'));
     if (d.description.trim().length < 60) tips.push(t('tipDesc'));
     if (!['jobs', 'realestate'].includes(d.category) && !d.condition) tips.push(t('tipCond'));
-    const checks = [d.photos.length >= 3, d.price !== '' && d.price != null, d.description.trim().length >= 60, ...fields.filter((f) => f.filter).map((f) => !empty(f.id))];
+    const checks = [d.photos.length >= 3, d.is_gift || (d.price !== '' && d.price != null), d.description.trim().length >= 60, ...fields.filter((f) => f.filter).map((f) => !empty(f.id))];
     const score = Math.round(checks.filter(Boolean).length / checks.length * 100);
     if (!found.length && !missing.length && !tips.length) { mount(box, html`<div class="rjabcheck ok"><img src="${RJAB_IMG}" alt=""><div><b>${t('rjabAllGood')}</b></div></div>`); return; }
     mount(box, html`<div class="rjabcheck"><img src="${RJAB_IMG}" alt=""><div><b>${t('rjabCheck')}</b> <span class="mut">· ${t('scoreLabel')} ${score} %</span>
@@ -1199,7 +1218,7 @@ route(/^\/sell$/, async (app, _m, params) => {
         <div class="row"><button type="button" class="btn small" id="rjy">${t('yesAdd')}</button><button type="button" class="btn ghost small" id="rjn">${t('noThanks')}</button></div>` : ''}
       ${missing.length ? html`<p>${t('rjabMissing')} <b>${missing.map((f) => f[state.lang]).join(', ')}</b> <button type="button" class="linkbtn" id="rjc">${t('complete')}</button></p>` : ''}
       ${tips.length ? html`<ul>${tips.map((x) => html`<li>${x}</li>`)}</ul>` : ''}</div></div>`);
-    const keep = () => { d.price = $('#pr').value; d.governorate = $('#go').value; d.city = $('#ci').value; d.negotiable = $('#fneg').checked; d.exchange = $('#fexc').checked; d.delivery = $('#fdel').checked; };
+    const keep = () => { if ($('#fgift')) d.is_gift = $('#fgift').checked; if ($('#pr')) d.price = $('#pr').value; d.governorate = $('#go').value; d.city = $('#ci').value; if ($('#fneg')) d.negotiable = $('#fneg').checked; d.exchange = $('#fexc').checked; d.delivery = $('#fdel').checked; };
     if ($('#rjy')) $('#rjy').onclick = () => { keep(); for (const [k, v] of found) d.attrs[k] = v; toast(t('added')); draw(); };
     if ($('#rjn')) $('#rjn').onclick = () => { rjabSkip = true; keep(); draw(); };
     if ($('#rjc')) $('#rjc').onclick = () => { keep(); step = 2; draw(); };
@@ -1720,9 +1739,9 @@ function attachSuggest(input) {
   input.addEventListener('blur', () => setTimeout(close, 200));
 }
 const filtersToQuery = (f) => new URLSearchParams(Object.entries({ q: f.q, category: f.category, sub: f.category && f.sub, ...(f.category && f.sub ? f.attrs || {} : {}), governorate: f.governorate, min: f.min, max: f.max,
-  delivery: f.delivery ? '1' : '', exchange: f.exchange ? '1' : '' }).filter(([, v]) => v)).toString();
+  delivery: f.delivery ? '1' : '', exchange: f.exchange ? '1' : '', gift: f.gift ? '1' : '' }).filter(([, v]) => v)).toString();
 const smartLabel = (f) => [f.sub ? subName(f.category, f.sub) : f.category && catName(f.category), ...(f.sub ? attrFilterLabels(f.category, f.sub, f.attrs || {}) : []), f.governorate && govName(f.governorate), f.min && '≥ ' + fmtPrice(f.min), f.max && '≤ ' + fmtPrice(f.max),
-  f.delivery && t('deliveryShort'), f.exchange && t('exchangeShort')].filter(Boolean).join(' · ');
+  f.delivery && t('deliveryShort'), f.exchange && t('exchangeShort'), f.gift && '🎁 ' + t('giftShort')].filter(Boolean).join(' · ');
 
 // ---------- Filtres avant de chercher ----------
 function sheet(content) {
@@ -1742,8 +1761,9 @@ function openFilters(f = {}) {
     <label>${t('governorate')}</label><select name="governorate"><option value="">${t('allGovs')}</option>${state.meta.governorates.map((g) => html`<option value="${g.id}" ${raw(f.governorate === g.id ? 'selected' : '')}>${g[state.lang]}</option>`)}</select>
     <label>${t('price')}</label><div class="row"><input name="min" type="number" inputmode="numeric" placeholder="${t('priceMin')}"><input name="max" type="number" inputmode="numeric" placeholder="${t('priceMax')}"></div>
     <div id="ffcond"></div>
-    <div class="toggle"><span>🚚 ${t('delivery')}</span><input type="checkbox" name="delivery" value="1"></div>
-    <div class="toggle"><span>🔄 ${t('exchange')}</span><input type="checkbox" name="exchange" value="1"></div>
+    <div class="toggle"><span>🚚 ${t('delivery')}</span><input type="checkbox" name="delivery" value="1" ${raw(f.delivery ? 'checked' : '')}></div>
+    <div class="toggle"><span>🔄 ${t('exchange')}</span><input type="checkbox" name="exchange" value="1" ${raw(f.exchange ? 'checked' : '')}></div>
+    <div class="toggle"><span>🎁 ${t('giftFilter')}</span><input type="checkbox" name="gift" value="1" ${raw(f.gift ? 'checked' : '')}></div>
     <input type="hidden" name="q" value="${f.q || ''}">
     <button class="btn" id="seeres">${icon('search')} <span>${t('seeResults')}</span></button></form>`);
   const form = el.querySelector('#ff'), catSel = form.elements.category, subSel = el.querySelector('#ffsub');

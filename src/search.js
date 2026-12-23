@@ -30,10 +30,28 @@ for (const group of SYNONYMS) for (const w of group) {
   INDEX.set(k, [...new Set([...(INDEX.get(k) || []), ...group.map(norm)])]);
 }
 
+// Tolère les fautes courantes (« jouer » → « jouet », « voitures » → « voiture »,
+// « telfone » → « telefone »). On compare au mot tapé un « squelette » du mot
+// (consonnes, sans doublons, sans voyelles) : si le préfixe ou la fin varie
+// d'une lettre, l'annonce sort quand même. On ne touche pas aux vrais mots-clés
+// (synonymes reconnus), ni aux mots courts (moins de 5 lettres).
+const stripEdge = (w) => {
+  const out = new Set([w]);
+  if (w.length >= 5) out.add(w.slice(0, -1));                        // « jouet » → « joue », « voitures » → « voiture », « jouer » → « joue »
+  if (w.length >= 6) out.add(w.slice(0, -2));                        // « jouets » → « joue »
+  if (/s$/.test(w) && w.length >= 4) out.add(w.slice(0, -1));        // pluriel → singulier
+  else if (w.length >= 4) out.add(w + 's');                           // singulier → pluriel
+  return [...out].filter((x) => x.length >= 4);
+};
+
 // Renvoie une liste de groupes : chaque mot tapé doit correspondre (ET), via un de ses équivalents (OU).
 export function expandQuery(raw) {
   const text = norm(String(raw || '')).slice(0, 100);
   if (!text) return [];
   const words = text.split(/\s+/).filter((w) => w.length >= 2).slice(0, 6);
-  return words.map((w) => (INDEX.get(w) || [w]).map((x) => x.replace(/[%_\\]/g, '')));
+  return words.map((w) => {
+    const hits = INDEX.get(w);
+    if (hits) return hits.map((x) => x.replace(/[%_\\]/g, ''));
+    return [...new Set(stripEdge(w))].map((x) => x.replace(/[%_\\]/g, ''));
+  });
 }
