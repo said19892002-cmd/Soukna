@@ -4,7 +4,7 @@ import multer from 'multer';
 import { rateLimit } from 'express-rate-limit';
 import { q, one, many } from './db.js';
 import { CATEGORIES, GOVERNORATES, isCategory, isGovernorate } from './catalog.js';
-import { expandQuery } from './search.js';
+import { expandQuery, stripEdge } from './search.js';
 import { SPECS, FASHION_BRANDS } from './specs.js';
 import { SUBCATEGORIES, MODELS, subOf, subList, cleanAttrs, attrFilters, pickFilters, matchFilters, attrSort } from './taxonomy.js';
 import { guessAttrs } from './backfill.js';
@@ -362,6 +362,26 @@ function track(userId, kind, l) {
 }
 
 // Recherche + filtres
+// Dictionnaire des noms de catégories / sous-catégories (en FR et AR), découpés en mots, avec variantes singulier/pluriel/typo
+// et sans accents. Permet à « jouet » de retrouver la sous-catégorie « Jeux & jouets », à « karhba » de retrouver « Véhicules », etc.
+const _norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f\u064b-\u065f\u0670]/g, '');
+const CAT_WORD = new Map();
+const addCatWord = (text, entry) => {
+  for (const raw of _norm(text).split(/[^a-z0-9\u0600-\u06ff]+/).filter(Boolean)) {
+    if (raw.length < 3) continue;
+    for (const stem of stripEdge(raw)) {
+      if (stem.length < 3) continue;
+      if (!CAT_WORD.has(stem)) CAT_WORD.set(stem, []);
+      if (!CAT_WORD.get(stem).some((e) => e.id === entry.id && e.kind === entry.kind)) CAT_WORD.get(stem).push(entry);
+    }
+  }
+};
+for (const c of CATEGORIES) { addCatWord(c.fr, { kind: 'category', id: c.id }); addCatWord(c.ar, { kind: 'category', id: c.id }); }
+for (const [cat, subs] of Object.entries(SUBCATEGORIES)) for (const s of subs) {
+  addCatWord(s.fr, { kind: 'subcategory', id: s.id, category: cat });
+  addCatWord(s.ar, { kind: 'subcategory', id: s.id, category: cat });
+}
+
 const CONDITIONS = ['new', 'likenew', 'good', 'repair'];
 const pickConditions = (v) => String(v || '').split(',').filter((x) => CONDITIONS.includes(x));
 function searchWhere(query, user) {
@@ -385,6 +405,11 @@ function searchWhere(query, user) {
   if (req.query.mine === '1' && req.user) { where[0] = `l.status IN ('active','sold','hidden','fix','expired')`; where.push(`l.user_id=${add(req.user.id)}`); }
   for (const group of expandQuery(req.query.q)) {
     const ors = group.map((w) => `unaccent(lower(l.title || ' ' || l.description || ' ' || l.city)) LIKE '%' || unaccent(${add(w)}) || '%'`);
+    // Le mot tapé peut aussi désigner une catégorie ou une sous-catégorie (« jouet » → sous-cat « toys », « karhba » → cat « vehicles »).
+    const cats = new Set(), subs = new Set();
+    for (const w of group) for (const e of CAT_WORD.get(w) || []) { if (e.kind === 'category') cats.add(e.id); else subs.add(e.id); }
+    for (const id of cats) ors.push(`l.category=${add(id)}`);
+    for (const id of subs) ors.push(`l.subcategory=${add(id)}`);
     where.push('(' + ors.join(' OR ') + ')');
   }
   if (req.user?.personalize && (req.query.q || req.query.category)) {
