@@ -35,7 +35,7 @@ for (const group of SYNONYMS) for (const w of group) {
 // (consonnes, sans doublons, sans voyelles) : si le préfixe ou la fin varie
 // d'une lettre, l'annonce sort quand même. On ne touche pas aux vrais mots-clés
 // (synonymes reconnus), ni aux mots courts (moins de 5 lettres).
-const stripEdge = (w) => {
+export const stripEdge = (w) => {
   const out = new Set([w]);                                           // on garde toujours le mot tapé
   if (w.length >= 5) out.add(w.slice(0, -1));                        // « jouet » → « joue », « voitures » → « voiture », « jouer » → « joue »
   if (w.length >= 6) out.add(w.slice(0, -2));                        // « jouets » → « joue »
