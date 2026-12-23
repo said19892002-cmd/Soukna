@@ -45,7 +45,7 @@ test('« ya sahbi » pas à chaque réponse, et pas toujours le même', () => {
   assert.notEqual(b.match(/ya (.+?)!/)[1], c.m.cw, 'appel différent du précédent');
 });
 test('« chercher » en tounsi : tlawej, jamais t9alib', () => {
-  assert.equal(tounsify('Chnowa t9alib 3lih ?', 'tn'), 'Chnowa tlawej 3lih ?');
+  assert.equal(tounsify('Chnowa t9alib 3lih ?', 'tn'), 'Chniya tlawej 3lih ?');
   assert.equal(tounsify('ena n9alleblek', 'tn'), 'ena nlawajlek');
   assert.equal(tounsify('fi 9albi', 'tn'), 'fi 9albi');
   assert.equal(tounsify('شنوة تقلب ؟', 'ar'), 'شنوة تلوّج ؟');
@@ -57,8 +57,8 @@ test('« contacter » en tounsi : kallem, jamais 3ayet (= crier)', () => {
 });
 test('marocain du 19/12 soir remis en tounsi', () => {
   assert.equal(tounsify('3andek chi 7aja fil Swikna najam n3awnk biha?', 'tn'), '3andek 7aja fi Swikna najam n3awnk biha?');
-  assert.equal(tounsify('Chnowa t7eb, ena hna bech n3awnek!', 'tn'), 'Chnowa t7eb, ena hne bech n3awnek!');
+  assert.equal(tounsify('Chnowa t7eb, ena hna bech n3awnek!', 'tn'), 'Chniya t7eb, ena hne bech n3awnek!');
   assert.equal(tounsify('wach nta mli7 ?', 'tn'), 'ya3ni inti mli7 ?');
-  assert.equal(tounsify('Chnowa t7eb t3ml f Swikna?', 'tn'), 'Chnowa t7eb t3ml fi Swikna?');
+  assert.equal(tounsify('Chnowa t7eb t3ml f Swikna?', 'tn'), 'Chniya t7eb t3ml fi Swikna?');
   assert.equal(tounsify('Nchoufou chiraz w chikh', 'tn'), 'Nchoufou chiraz w chikh');
 });
