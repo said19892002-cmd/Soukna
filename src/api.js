@@ -215,7 +215,7 @@ api.get('/photos/:id/:size', wrap(async (req, res) => {
 
 // ---------- Annonces ----------
 const LISTING_COLS = `l.id, l.title, l.description, l.mod_note, l.price, l.category, l.subcategory, l.attrs, l.governorate, l.city, l.status,
-  l.negotiable, l.exchange, l.delivery, l.condition, u.whatsapp AS seller_whatsapp, (l.show_phone AND u.phone IS NOT NULL) AS show_phone, l.expires_at,
+  l.negotiable, l.exchange, l.delivery, l.is_gift, l.condition, u.whatsapp AS seller_whatsapp, (l.show_phone AND u.phone IS NOT NULL) AS show_phone, l.expires_at,
   l.created_at, l.user_id, l.user_id AS seller_id, u.display_name AS seller_name, u.created_at AS seller_since, u.verified AS seller_verified,
   (SELECT count(*)::int FROM listings x WHERE x.user_id=l.user_id AND x.status='active') AS seller_count,
   (SELECT round(avg(rating)::numeric, 1)::float FROM reviews r WHERE r.seller_id=l.user_id) AS seller_rating,
@@ -226,7 +226,9 @@ const favCol = (uid) => uid ? `, EXISTS(SELECT 1 FROM favorites f WHERE f.listin
 
 function validListing(b) {
   const title = str(b.title, 80), description = str(b.description, 3000), city = str(b.city, 60);
-  const price = b.price === '' || b.price == null ? null : Number(b.price);
+  const isGift = b.isGift === true || b.is_gift === true;
+  // Don gratuit : pas de prix, pas de négociation (l'objet est offert tel quel).
+  const price = isGift ? null : (b.price === '' || b.price == null ? null : Number(b.price));
   if (title.length < 3) return { error: 'bad_title' };
   if (!isCategory(b.category)) return { error: 'bad_category' };
   if (!isGovernorate(b.governorate)) return { error: 'bad_governorate' };
@@ -237,7 +239,8 @@ function validListing(b) {
   const miss = (subOf(b.category, subcategory)?.fields || []).find((f) => f.required && attrs[f.id] == null);
   if (miss) return { error: 'missing_' + miss.id };
   return { title, description, city, price, category: b.category, subcategory, attrs, governorate: b.governorate, condition,
-    negotiable: b.negotiable === true, exchange: b.exchange === true, delivery: b.delivery === true, showPhone: b.showPhone === true || b.show_phone === true };
+    negotiable: !isGift && b.negotiable === true, exchange: b.exchange === true, delivery: b.delivery === true, isGift,
+    showPhone: b.showPhone === true || b.show_phone === true };
 }
 
 async function attachPhotos(userId, listingId, ids) {
@@ -255,9 +258,9 @@ api.post('/listings', requireUser, limiter(20, 60), wrap(async (req, res) => {
   if (rude(res, v.title, v.description, v.city)) return;
   if (!Array.isArray(req.body.photos) || req.body.photos.length === 0) return bad(res, 'photo_needed');
   if (v.description.length < 20) return bad(res, 'desc_short');
-  const l = await one(`INSERT INTO listings(user_id,title,description,price,category,governorate,city,condition,negotiable,exchange,delivery,subcategory,attrs,show_phone)
-    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id`,
-    [req.user.id, v.title, v.description, v.price, v.category, v.governorate, v.city, v.condition, v.negotiable, v.exchange, v.delivery, v.subcategory, JSON.stringify(v.attrs), v.showPhone && !!req.user.phone]);
+  const l = await one(`INSERT INTO listings(user_id,title,description,price,category,governorate,city,condition,negotiable,exchange,delivery,subcategory,attrs,show_phone,is_gift)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id`,
+    [req.user.id, v.title, v.description, v.price, v.category, v.governorate, v.city, v.condition, v.negotiable, v.exchange, v.delivery, v.subcategory, JSON.stringify(v.attrs), v.showPhone && !!req.user.phone, v.isGift]);
   await attachPhotos(req.user.id, l.id, req.body.photos);
   matchSavedSearches({ id: l.id, userId: req.user.id, ...v }).catch(() => {});
   // Prévenir (gentiment) les abonnés du vendeur.
@@ -292,8 +295,8 @@ api.patch('/listings/:id', requireUser, wrap(async (req, res) => {
   if (v.error) return bad(res, v.error);
   if (rude(res, v.title, v.description, v.city)) return;
   const showPhone = (req.body.showPhone !== undefined || req.body.show_phone !== undefined ? v.showPhone : l.show_phone) && !!req.user.phone;
-  await q(`UPDATE listings SET title=$2,description=$3,price=$4,category=$5,governorate=$6,city=$7,condition=$8,negotiable=$9,exchange=$10,delivery=$11,subcategory=$12,attrs=$13,show_phone=$14 WHERE id=$1`,
-    [l.id, v.title, v.description, v.price, v.category, v.governorate, v.city, v.condition, v.negotiable, v.exchange, v.delivery, v.subcategory, JSON.stringify(v.attrs), showPhone]);
+  await q(`UPDATE listings SET title=$2,description=$3,price=$4,category=$5,governorate=$6,city=$7,condition=$8,negotiable=$9,exchange=$10,delivery=$11,subcategory=$12,attrs=$13,show_phone=$14,is_gift=$15 WHERE id=$1`,
+    [l.id, v.title, v.description, v.price, v.category, v.governorate, v.city, v.condition, v.negotiable, v.exchange, v.delivery, v.subcategory, JSON.stringify(v.attrs), showPhone, v.isGift]);
   if (req.body.photos) await attachPhotos(req.user.id, l.id, req.body.photos);
   // Annonce renvoyée « à corriger » : une fois modifiée par le vendeur, elle revient en ligne (et c'est noté au journal).
   if (l.status === 'fix') {
@@ -375,6 +378,7 @@ function searchWhere(query, user) {
   if (isGovernorate(req.query.governorate)) where.push(`l.governorate=${add(req.query.governorate)}`);
   if (req.query.delivery === '1') where.push('l.delivery');
   if (req.query.exchange === '1') where.push('l.exchange');
+  if (req.query.gift === '1') where.push('l.is_gift');
   if (pickConditions(req.query.condition).length) where.push(`l.condition = ANY(${add(pickConditions(req.query.condition))})`);
   if (req.query.min) where.push(`l.price>=${add(Number(req.query.min) || 0)}`);
   if (req.query.max) where.push(`l.price<=${add(Number(req.query.max) || 0)}`);
@@ -413,8 +417,8 @@ api.get('/guess', limiter(120, 60), wrap(async (req, res) => {
   // Recherche : on comprend la phrase comme Rjab (catégorie, sous-catégorie, filtres, ville, prix) pour afficher les bons filtres.
   if (req.query.mode === 'search') {
     const f = parseQuery(title);
-    if (!f.category && !f.governorate && !f.min && !f.max) return res.json({});
-    return res.json({ q: f.q, category: f.category, sub: f.category ? f.sub : null, attrs: f.category && f.sub ? f.attrs : {}, governorate: f.governorate, min: f.min, max: f.max, delivery: f.delivery, exchange: f.exchange });
+    if (!f.category && !f.governorate && !f.min && !f.max && !f.gift) return res.json({});
+    return res.json({ q: f.q, category: f.category, sub: f.category ? f.sub : null, attrs: f.category && f.sub ? f.attrs : {}, governorate: f.governorate, min: f.min, max: f.max, delivery: f.delivery, exchange: f.exchange, gift: f.gift });
   }
   const category = isCategory(req.query.category) ? req.query.category : parseQuery(title).category;
   if (!category) return res.json({});

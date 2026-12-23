@@ -76,7 +76,7 @@ export function fixSpelling(text) {
 export function parseQuery(text) {
   const raw = fixSpelling(String(text || '').slice(0, 300));
   let s = ' ' + norm(raw) + ' ';
-  const out = { q: '', category: null, sub: null, attrs: {}, governorate: null, min: null, max: null, delivery: false, exchange: false };
+  const out = { q: '', category: null, sub: null, attrs: {}, governorate: null, min: null, max: null, delivery: false, exchange: false, gift: false };
 
   // Prix : « 30 melyoun » (= 30 000 DT), « 20 alf », « 30k », « 30 000 dt », « moins de / taht / max » ou « plus de / fouk ».
   const priceRe = /(?<![\p{L}\d])(less than|under|below|cheaper than|ma t3adech|ma t3addech|ma tfoutech|ma yfoutech|ma ta3dich|ma tfoutch|pas plus de|lehna|more than|over|above|moins de|max|maximum|taht|ta7t|a9al men|akal men|اقل من|تحت|budget|jusqu a|plus de|fouk|akther men|aktar men|اكثر من|فوق|min|minimum|b|bi|a|à|ب)?\s*(\d[\d\s.,]*?)\s*(melyoun|mlyn|mlayen|mlayn|mlyoun|malyoun|malayen|million|millions|مليون|ملاين|alf|alef|ألف|الف|mille|k|dt|dinars?|د ت)?(?=\s|$)(?! ?km)/gu;
@@ -119,6 +119,9 @@ export function parseQuery(text) {
   for (const w of ex.used) s = s.replace(' ' + w + ' ', ' ');
   if (/livraison|twassel|توصيل|livr|delivery|deliver/.test(s)) out.delivery = true;
   if (/echange|tbadel|troc|تبديل|swap|exchange|trade/.test(s)) out.exchange = true;
+  // Dons gratuits : « b'lech / blech / belech », « nahdi / nehdi », « t3atih / na3tih », « gratuit », « mahabba / bel mahabba », « free », « cadeau », « hdiyya / هدية », « بالاش / مجاناً ».
+  const GIFT = /\b(b ?lech|belech|bellech|bleche|bel ?lech|gratuit|gratos|gratis|free|cadeau|cadeaux|hdiyya|hediya|hdiya|mahabba|bel mahabba|nahdi|nehdi|t3atih|na3tih|m3a jlali|بالاش|مجانا|مجاناً|هدية|هدايا|محبة|نهدي|نعطيه)\b/;
+  if (GIFT.test(s)) { out.gift = true; s = s.replace(new RegExp(GIFT.source, 'g'), ' '); }
 
   const kept = s.split(' ').filter((w) => w && !STOP.has(w) && !(out.category && GENERIC.has(w)));
   // Un nombre seul n'a pas de sens, mais à côté d'un modèle il compte (« golf 7 », « iphone 13 », « ps 5 »).

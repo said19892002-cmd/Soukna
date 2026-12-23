@@ -304,3 +304,7 @@ ALTER TABLE rjab_ai_answers ADD COLUMN IF NOT EXISTS down INTEGER NOT NULL DEFAU
 ALTER TABLE rjab_ai_answers ADD COLUMN IF NOT EXISTS note TEXT;
 -- Mots corrigés par l'admin : « mauvais mot » → « bon mot », appliqué tout de suite à toutes les réponses de Rjab.
 CREATE TABLE IF NOT EXISTS rjab_fixes (bad TEXT PRIMARY KEY, good TEXT NOT NULL DEFAULT '', note TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT now());
+
+-- Dons gratuits : annonce sans prix, pas de négociation, badge « Gratuit ».
+ALTER TABLE listings ADD COLUMN IF NOT EXISTS is_gift BOOLEAN NOT NULL DEFAULT FALSE;
+CREATE INDEX IF NOT EXISTS listings_gift_idx ON listings(status, bumped_at DESC) WHERE is_gift;

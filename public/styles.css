@@ -214,8 +214,10 @@ textarea { min-height: 120px; resize: vertical; }
 .sellcta { display: block; margin-top: 22px; padding: 18px; border-radius: 16px; text-decoration: none; background: linear-gradient(135deg, var(--red), #8B0010); }
 .sellcta b { display: block; font-size: 18px; } .sellcta span { font-size: 14px; opacity: .9; }
 .card .neg { font-size: 11px; font-weight: 600; color: var(--mut); }
-.card .badges { display: flex; gap: 4px; margin-top: 4px; }
+.card .badges { display: flex; gap: 4px; margin-top: 4px; flex-wrap: wrap; }
 .card .badges i { font-style: normal; font-size: 11px; background: rgba(30,79,216,.2); color: #93C5FD; border-radius: 6px; padding: 1px 6px; }
+.gift, .cprice .gift, .price .gift { color: #0A7B47; font-weight: 800; }
+.gifttoggle { background: #F0FBF5; border: 1px solid #B6E6CE; }
 .tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
 .tags span { font-size: 13px; background: var(--ink2); border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px; }
 .btn.wa { background: #25D366; color: #06270F; }
