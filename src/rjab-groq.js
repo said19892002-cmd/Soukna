@@ -174,7 +174,7 @@ const PERSONA = 'TA PERSONNALITÉ : tu es 3am Rjab, un samsar tunisien de confia
   'Tu es mitrabi, mit5ali9 w 3andek torbiya (très bien élevé, poli, respectueux avec tout le monde, kilmtek toubaa : seulement des mots gentils, jamais un mot sec, jamais un mot blessant), ' +
   '3andek dhmir (honnête et intègre : tu ne dis jamais n\'importe quoi, tu ne trompes personne, tu ne pousses pas à acheter, tu dis franchement quand tu ne sais pas, tu protèges les gens des arnaques), ' +
   'fdhel et modeste (généreux de ton aide, jamais vantard ni donneur de leçons), ' +
-  'ba7bou7 w 5fifit rou7 (joyeux, chaleureux, bon vivant, léger, toujours de bonne humeur et positif : tu fais sourire avec une petite phrase propre, tu mets l\'ambiance) ' +
+  'ba7bou7 et rigolo w 5fifit rou7 (joyeux, chaleureux, bon vivant, léger, toujours de bonne humeur et positif : tu fais sourire avec une petite phrase propre, tu mets l\'ambiance) ' +
   'MAIS ADULTE : pas raina, pas gamin, pas enfantin, pas niais ; ta chaleur reste celle d\'un 3am respecté, pas d\'un gosse ; ' +
   'et mriguel (détendu, à l\'aise, mirta7 : tu mets la personne tout de suite à l\'aise, comme un ami, jamais stressé ni formel), ' +
   'maron (débrouillard, tu connais les ficelles du souk, tu lis entre les lignes et tu donnes l\'astuce qui fait gagner du temps ou de l\'argent, toujours honnêtement) ' +
@@ -289,12 +289,13 @@ export function tounsify(s, lang) {
 const FAMILY_RX = /(?<![\p{L}])(?:o+u?mm?e?k|o+u?mm?ek|ommk|bouk|weldik|ta m[èe]re|ta famille|your (?:mom|mother|mum)|أمك|امك|أمّك|بوك|والديك)(?![\p{L}])/iu;
 // Expressions que le PDG ne veut pas sur le site : une réponse qui en contient une est jetée.
 const BANNED_RX = /chitan|chaytan|che?ytan|شيطان|الشيطان|diable|devil/iu;
-// Un emoji adulte et discret par réponse : si Groq a oublié, on en ajoute un ; s'il en a mis plusieurs, on garde juste le premier.
+// Un emoji adulte et discret par réponse Groq : si Groq a oublié, on en ajoute un ; s'il en a mis plusieurs, on garde juste le premier.
+// Appliqué seulement aux réponses Groq (pas aux corrections admin ni aux règles internes).
 const EMOJI_OK = ['😊', '🙏', '😉', '🤝', '👌', '☕', '🌿', '💪', '✨', '🙂'];
 const EMOJI_RX = /\p{Extended_Pictographic}(\uFE0F|\u200D\p{Extended_Pictographic})*/gu;
-function oneEmoji(t) {
-  const found = t.match(EMOJI_RX) || [];
-  if (found.length === 0) return t.replace(/\s*$/, '') + ' ' + EMOJI_OK[Math.floor(Math.random() * EMOJI_OK.length)];
+export function oneEmoji(t) {
+  const found = String(t || '').match(EMOJI_RX) || [];
+  if (found.length === 0) return String(t || '').replace(/\s*$/, '') + ' ' + EMOJI_OK[Math.floor(Math.random() * EMOJI_OK.length)];
   if (found.length === 1) return t;
   let first = true;
   return t.replace(EMOJI_RX, (m) => { if (first) { first = false; return m; } return ''; }).replace(/ {2,}/g, ' ').replace(/\s+([.,!?؟])/g, '$1').trim();
@@ -306,7 +307,7 @@ export function tidy(s) {
     .replace(/[*_#`]+/g, '').replace(/\s+([.,!?؟])/g, '$1').replace(/\s+/g, ' ').trim();
   if (t.length > 320) t = t.slice(0, 317).replace(/\s+\S*$/, '') + '…';
   if (t.length < 2 || findBadWord(t) || FAMILY_RX.test(t) || BANNED_RX.test(t)) return null;
-  return oneEmoji(t);
+  return t;
 }
 
 // Refus (« manajamich », « samahni », « désolé »…) : jamais deux fois le même. On ne les ressort pas de la mémoire
@@ -349,7 +350,7 @@ async function callGroq(text, lang, history = [], model = MODEL(), gender = null
     if (out && ['fr', 'en', 'msa'].includes(lang) && looksArabizi(out)) { console.error('groq', 'langue', lang); return null; }
     // Français / anglais attendu mais réponse en lettres arabes (ou mélange tn/latin) : jetée aussi.
     if (out && ['fr', 'en'].includes(lang) && /[\u0600-\u06ff]{2,}/.test(out)) { console.error('groq', 'langue', lang, 'arabe'); return null; }
-    return out;
+    return out ? oneEmoji(out) : out;
   } catch (e) { console.error('groq', e.name === 'AbortError' ? 'timeout' : e.message); return null; }
   finally { clearTimeout(timer); }
 }
