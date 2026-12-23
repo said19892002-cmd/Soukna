@@ -78,6 +78,7 @@ async function cleanup() {
 
 await migrate();
 { const c = await many(`SELECT current_database() db, to_regclass('public.admin_log') IS NOT NULL adm, (SELECT count(*)::int FROM listings) n`); console.log(`Base à jour : ${c[0].db}, administration ${c[0].adm ? 'OK' : 'MANQUANTE'}, ${c[0].n} annonces`); }
+import('./seed-test-gifts.js').then((m) => m.seedTestGifts(pool)).catch((e) => console.error('seed-test-gifts', e.message));
 await import('./rjab-learn.js').then((m) => m.loadLearned());
 await import('./profanity.js').then((m) => m.loadBadWords());
 await import('./rjab-groq.js').then((m) => m.loadAiMemory());
