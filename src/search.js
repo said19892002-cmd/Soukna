@@ -36,12 +36,12 @@ for (const group of SYNONYMS) for (const w of group) {
 // d'une lettre, l'annonce sort quand même. On ne touche pas aux vrais mots-clés
 // (synonymes reconnus), ni aux mots courts (moins de 5 lettres).
 const stripEdge = (w) => {
-  const out = new Set([w]);
+  const out = new Set([w]);                                           // on garde toujours le mot tapé
   if (w.length >= 5) out.add(w.slice(0, -1));                        // « jouet » → « joue », « voitures » → « voiture », « jouer » → « joue »
   if (w.length >= 6) out.add(w.slice(0, -2));                        // « jouets » → « joue »
   if (/s$/.test(w) && w.length >= 4) out.add(w.slice(0, -1));        // pluriel → singulier
   else if (w.length >= 4) out.add(w + 's');                           // singulier → pluriel
-  return [...out].filter((x) => x.length >= 4);
+  return [...out];
 };
 
 // Renvoie une liste de groupes : chaque mot tapé doit correspondre (ET), via un de ses équivalents (OU).
