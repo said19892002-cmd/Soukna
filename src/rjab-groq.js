@@ -407,34 +407,38 @@ async function rawGroqCall(text, lang, history, model, gender) {
   finally { clearTimeout(timer); }
 }
 
-// Appel Groq « poli » : file d'attente, modèle principal, bascule sur le modèle de secours si besoin,
-// retry une fois sur 429 (après 15 à 30 s), et coupure automatique après 3 x 429 d'affilée.
-async function callGroq(text, lang, history = [], _model = null, gender = null) {
-  if (!budgetOk()) return null;
-  return queueGroq(async () => {
-    let r = await rawGroqCall(text, lang, history, MODEL(), gender);
+// Fait un appel Groq avec bascule sur le modèle de secours en cas de refus 4xx. Partagé entre l'appel
+// interactif (passé dans la file) et la session d'apprentissage (qui a déjà sa propre pause).
+async function callGroqOnce(text, lang, history, gender, { retryOn429 } = {}) {
+  let r = await rawGroqCall(text, lang, history, MODEL(), gender);
+  if (r.reply) return r.reply;
+  if ([400, 403, 404, 429].includes(r.status)) {
+    if (r.status === 429) note429();
+    if (Date.now() < QSTATE.pauseUntil) { QSTATE.pausedCalls++; return null; }
+    r = await rawGroqCall(text, lang, history, MODEL_BACKUP(), gender);
     if (r.reply) return r.reply;
-    // Modèle refusé ou quota du modèle dépassé : un essai avec le modèle de secours.
-    if ([400, 403, 404, 429].includes(r.status)) {
-      if (r.status === 429) note429();
+  }
+  if (r.status === 429) {
+    note429();
+    if (retryOn429 && Date.now() >= QSTATE.pauseUntil) {
+      QSTATE.retries++;
+      await sleep(rnd(RATE.retryMinMs, RATE.retryMaxMs));
       if (Date.now() < QSTATE.pauseUntil) { QSTATE.pausedCalls++; return null; }
       r = await rawGroqCall(text, lang, history, MODEL_BACKUP(), gender);
       if (r.reply) return r.reply;
+      if (r.status === 429) note429();
     }
-    // Le secours a aussi renvoyé 429 : un seul retry après 15 à 30 s.
-    if (r.status === 429) {
-      note429();
-      if (Date.now() >= QSTATE.pauseUntil) {
-        QSTATE.retries++;
-        await sleep(rnd(RATE.retryMinMs, RATE.retryMaxMs));
-        if (Date.now() < QSTATE.pauseUntil) { QSTATE.pausedCalls++; return null; }
-        r = await rawGroqCall(text, lang, history, MODEL_BACKUP(), gender);
-        if (r.reply) return r.reply;
-        if (r.status === 429) note429();
-      }
-    }
-    return null;
-  });
+  }
+  return null;
+}
+
+// Appel Groq « poli » depuis le chat : file d'attente, retry une fois sur 429, coupure automatique.
+// opts.skipQueue : appel en arrière-plan (session d'apprentissage) : il a sa propre pause, on ne le met
+// pas dans la file interactive et on ne lui ajoute pas de retry 15-30 s.
+async function callGroq(text, lang, history = [], _model = null, gender = null, opts = {}) {
+  if (!budgetOk()) return null;
+  if (opts.skipQueue) return callGroqOnce(text, lang, history, gender, { retryOn429: false });
+  return queueGroq(() => callGroqOnce(text, lang, history, gender, { retryOn429: true }));
 }
 
 export const rateStats = () => ({
@@ -509,7 +513,7 @@ export async function startBatch() {
       if (!budgetOk()) { JOB.failed += list.length - JOB.done; JOB.stopped = 'budget'; break; }
       // Groq refuse (clé, modèle, quota) 3 fois de suite : on arrête au lieu de gaspiller les 50 phrases.
       if (fails >= 3 && LAST_ERROR) { JOB.failed += list.length - JOB.done; JOB.stopped = 'groq_error'; break; }
-      const reply = await callGroq(m.text, m.lang);
+      const reply = await callGroq(m.text, m.lang, [], null, null, { skipQueue: true });
       fails = reply ? 0 : fails + 1;
       if (reply && await remember(m.text, m.lang, reply, 'groq_batch')) {
         JOB.learned++;
