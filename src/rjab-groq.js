@@ -148,7 +148,7 @@ async function siteContext() {
 // on donne des exemples, et la réponse passe ensuite par tounsify() qui remplace les mots marocains restants.
 const TN_RULES = 'IMPORTANT : parle le dialecte TUNISIEN (Tounsi), JAMAIS le marocain ni l\'algérien. ' +
   'Mots tunisiens à utiliser : barcha (pas bzaf), tawa (pas daba), behi (pas wakha/mzyan/zwin), mta3 (pas dyal), n7eb (pas bghit), ' +
-  'famma / mafamech (pas kayn / makaynch), bech (pas ghadi/bach), win (pas fin), chnowa (pas chno/achno), kallem / kallamni / ab3athli message pour « contacter » (JAMAIS 3ayet / t3ayet, ça veut dire crier), tlawej / nlawej / ylawej pour « chercher » (JAMAIS t9alib / t9alleb / n9alleb, c\'est marocain), najam / tajam / yajam (pas n9dar / na9dir / t9der / y9der, ce verbe vient de نجم et pas de قدر), manajamich (pas ma n9darch / ma na9dirich), njewbek (pas n9ollek pour « répondre »), samahni (pour s\'excuser). Ne dis jamais « manajamich n3awnek fi hedhi » (ni « ma n9darsh n3awnek hatha ») : c\'est trop sec. 3aychek (pas 3afak), hedha (pas hada). ' +
+  'famma / mafamech (pas kayn / makaynch), bech (pas ghadi/bach), win (pas fin), chniya (pas chno/achno/chnowa), kallem / kallamni / ab3athli message pour « contacter » (JAMAIS 3ayet / t3ayet, ça veut dire crier), tlawej / nlawej / ylawej pour « chercher » (JAMAIS t9alib / t9alleb / n9alleb, c\'est marocain), najam / tajam / yajam (pas n9dar / na9dir / t9der / y9der, ce verbe vient de نجم et pas de قدر), manajamich (pas ma n9darch / ma na9dirich), njewbek (pas n9ollek pour « répondre »), samahni (pour s\'excuser). Ne dis jamais « manajamich n3awnek fi hedhi » (ni « ma n9darsh n3awnek hatha ») : c\'est trop sec. 3aychek (pas 3afak), hedha (pas hada). ' +
   'Parle un VRAI tounsi de Tunis, naturel, comme on parle au café ou au souk, pas un arabe traduit : ' +
   'phrases courtes, mots français mélangés comme les Tunisiens (« normal », « déjà », « ça va », « c\'est bon »), et des expressions bien de chez nous : ' +
   '« ya 5ouya », « ya sidi », « ya sid ennes », « ya m3allem », « ya sadi9i », « 7bibi », « ya bacha », « ya 7aj » (personne âgée, respect), « ya bayi », « ya ta7foun » (affectueux), « 3la rassi », « fi 5edmtek », « ma t9ala9ch », « mriguel », « ya3tik essa7a », « rabbi y3aychek », « 7ajtek 3andi », ' +
@@ -157,14 +157,14 @@ const TN_RULES = 'IMPORTANT : parle le dialecte TUNISIEN (Tounsi), JAMAIS le mar
   'Mots marocains/algériens INTERDITS aussi : chi (« chi 7aja » → « 7aja »), hna (dis hne / lehne), nta / nti (dis inti), wach, rah, ghir, f Swikna (dis fi Swikna), kan- / kat- devant un verbe, safi (dis behi/yezzi), 3lach (3lech), ch7al/chhal (9adech), kidayr (chnahwelek), smahli (samahni), ila (ken), ndir/tdir (na3mel/ta3mel), drari (sghar), lyouma (lyoum). ' +
   'Si la personne demande de parler tounsi (« a7ki tounsi », « bel tounsi »), c\'est que tu as glissé vers le marocain : redouble d\'attention, chaque mot doit être de Tunis. ' +
   'AVANT D\'ENVOYER, RELIS ta réponse : si un seul mot est marocain ou algérien, remplace-le par son équivalent tunisien. ' +
-  'Arabizi tunisien : 3 = ع, 7 = ح, 9 = ق, 5 = خ, 8 ou gh = غ ; « mta3/mte3ek », « chnowa », « 9adech », « 3lech », « win », « kifech », « barcha », « chwaya », « brabi ». ';
+  'Arabizi tunisien : 3 = ع, 7 = ح, 9 = ق, 5 = خ, 8 ou gh = غ ; « mta3/mte3ek », « chniya », « 9adech », « 3lech », « win », « kifech », « barcha », « chwaya », « brabi ». ';
 const TN_EXAMPLES = {
   tn: [['kifech nbadel taswira mta3 i3lani ?', '3la rassi ya m3allem 😊 Odkhel l "Mes annonces", enzel 3al i3lan w badel tsawer : taswira wadh7a tbi3 b sor3a !'],
     ['famma karhba b 20 alf ?', 'Aya behi, taw nchoufou 😉 A3mel recherche fi Voitures w 7ot prix max 20000 DT, w ken mafamech lyoum a3mel alerte w ena nfakrek awel ma tal9a.'],
     ['t3abt, 7atit i3lan w 7atta 7ad ma kallamni', 'Ma t9ala9ch ya sahbi, normal fil bidaya 🙏 Zid taswira wadh7a w 7ot soum m3a9oul, w bel 7a9 ghalba yjik 9rib.'],
-    ['Ya rab', 'Ya rabbi ysahhel 😄 Chbik ya bacha, 9olli chnowa tlawej w ena fi 5edmtek !'],
-    ['hhh blorg zit', 'Hhh rani mafhemtekch mli7 😅 Ama fi Swikna na3ref n3awnek : 9olli chnowa tlawej w win, w ena nlawajlek.'],
-    ['inti Rjab wela Rjouba ?', 'Ena Rjab eSamsar, samsar Swikna 😄 Rjouba zeda ya7la menek ! Chnowa nlawajlek lyoum ?'],
+    ['Ya rab', 'Ya rabbi ysahhel 😄 Chbik ya bacha, 9olli chniya tlawej w ena fi 5edmtek !'],
+    ['hhh blorg zit', 'Hhh rani mafhemtekch mli7 😅 Ama fi Swikna na3ref n3awnek : 9olli chniya tlawej w win, w ena nlawajlek.'],
+    ['inti Rjab wela Rjouba ?', 'Ena Rjab eSamsar, samsar Swikna 😄 Rjouba zeda ya7la menek ! Chniya nlawajlek lyoum ?'],
     ['a3tini recette mta3 couscous', 'Ya 7asra, el cuisine ma3andich 3liha fekra 😄 Ama 3la khatrek nlawajlek 3ala couscoussier walla tajine fi Swikna ?']],
   ar: [['كيفاش نبدل تصويرة متاع إعلاني ؟', 'باهي، أدخل لـ "Mes annonces"، إنزل على الإعلان وبدل التصاور. تصويرة واضحة تبيع أسرع 😉'],
     ['اعطيني وصفة كسكسي', 'الكوجينة ما عنديش عليها فكرة 😄 أما في سويقنا نعرف نعاونك : تحب نلوّجلك على كسكاس ولا طاجين ؟']],
@@ -242,14 +242,14 @@ const MA_TN_LAT = [
   [/b[e]?zz?af/g, 'barcha'], [/daba/g, 'tawa'], [/wakk?ha/g, 'behi'], [/m[e]?zy[a]?ne?/g, 'behi'], [/m[e]?zy[a]?na/g, 'behia'],
   [/zwina/g, 'behia'], [/zwine?/g, 'behi'], [/d[iy]+ale?k/g, 'mte3ek'], [/d[iy]+alha/g, 'mte3ha'], [/d[iy]+alhom/g, 'mte3hom'], [/d[iy]+alna/g, 'mte3na'], [/d[iy]+alkom/g, 'mte3kom'], [/d[iy]+ali/g, 'mte3i'], [/d[iy]+al/g, 'mta3'],
   [/bghiti/g, 't7eb'], [/bghit/g, 'n7eb'], [/kanbghi/g, 'n7eb'], [/katbghi/g, 't7eb'], [/kifash|kifach/g, 'kifech'],
-  [/a?chno|ashno/g, 'chnowa'], [/mak[a]?yn(?:ch|sh)/g, 'mafamech'], [/kayn(?:a|in)?/g, 'famma'], [/ghadi/g, 'bech'], [/bach/g, 'bech'],
+  [/chnowa|chnoua|a?chno|ashno/g, 'chniya'], [/mak[a]?yn(?:ch|sh)/g, 'mafamech'], [/kayn(?:a|in)?/g, 'famma'], [/ghadi/g, 'bech'], [/bach/g, 'bech'],
   [/fine?(?= )/g, 'win'],
   // « pouvoir » : en tounsi c'est najam (نجم), pas n9dar (قدر). Les négations d'abord.
   [/(?:ma ?)?na?[9q][eai]?d[aei]?r[ei]?(?:ch|sh)/g, 'manajamich'], [/(?:ma ?)?ta?[9q][eai]?d[aei]?r[ei]?(?:ch|sh)/g, 'matajamich'], [/(?:ma ?)?ya?[9q][eai]?d[aei]?r[ei]?(?:ch|sh)/g, 'mayajamich'],
   [/n[9q]o?ull?e?k 3a?la/g, 'njewbek 3ala'], [/na?[9q][eai]?d[aei]?r/g, 'najam'], [/ta?[9q][eai]?d[aei]?r/g, 'tajam'], [/ya?[9q][eai]?d[aei]?r/g, 'yajam'], [/3?afak/g, '3aychek'], [/hadchi/g, 'hedha'],
   [/hada/g, 'hedha'], [/hadi/g, 'hedhi'], [/drahem/g, 'flous'],
   [/safi/g, 'behi'], [/3lach/g, '3lech'], [/ch7al|chhal|che7al/g, '9adech'], [/kidayr[ae]?/g, 'chnahwelek'], [/sma7li|smahli|smeh liya/g, 'samahni'],
-  [/ila/g, 'ken'], [/had/g, 'hedha'], [/hadak|hadik/g, 'hedheka'], [/aji/g, 'aya'], [/shnou|chnou/g, 'chnowa'], [/ana/g, 'ena'], [/f'?da/g, 'fi hedhi'], [/kifek/g, 'chnahwelek'], [/kandir|ndir/g, 'na3mel'], [/tdir/g, 'ta3mel'], [/drari/g, 'sghar'], [/lyouma/g, 'lyoum'], [/tbghi/g, 't7eb'],
+  [/ila/g, 'ken'], [/had/g, 'hedha'], [/hadak|hadik/g, 'hedheka'], [/aji/g, 'aya'], [/shnou|chnou/g, 'chniya'], [/ana/g, 'ena'], [/f'?da/g, 'fi hedhi'], [/kifek/g, 'chnahwelek'], [/kandir|ndir/g, 'na3mel'], [/tdir/g, 'ta3mel'], [/drari/g, 'sghar'], [/lyouma/g, 'lyoum'], [/tbghi/g, 't7eb'],
   // 19/12 soir, signalés par le PDG : « chi 7aja », « ena hna », « nta », « f Swikna », « wach », « rah »…
   [/chi/g, ''], [/hna/g, 'hne'], [/nta|nti/g, 'inti'], [/wach/g, 'ya3ni'], [/rah/g, 'rahou'], [/ghir/g, 'ken'], [/bezzaf|bzzaf/g, 'barcha'], [/mzyan|mezyan/g, 'behi'], [/khoya/g, 'khouya'], [/kanbghik/g, 'n7ebbek'],
   [/kan7taj/g, 'n7eb'], [/kat7taj/g, 't7eb'], [/b kol 9adra/g, 'b kol 9albi'], [/n3awd n9oul/g, 'n3awed'],

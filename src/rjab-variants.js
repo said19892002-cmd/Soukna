@@ -36,7 +36,7 @@ export const MORE = {
   alertAsk: {
     fr: ['Je surveille quoi pour toi ? Dis-moi l\'objet, la ville et le prix max 🔔', 'Une alerte, bonne idée ! Sur quoi ? Ex : « alerte Golf 7 diesel à Sousse ».'],
     en: ['What should I watch for you? Item, city and max price 🔔', 'An alert, good idea! For what? E.g. "alert Golf 7 diesel in Sousse".'],
-    tn: ['Chnowa nraqbelek ? 9olli el 7aja, el blasa w a9sa soum 🔔', 'Alerte, fekra behia ! 3la chnowa ? Mathalan « alerte Golf 7 diesel fi Sousse ».'],
+    tn: ['Chnowa nraqbelek ? 9olli el 7aja, el blasa w a9sa soum 🔔', 'Alerte, fekra behia ! 3la chniya ? Mathalan « alerte Golf 7 diesel fi Sousse ».'],
     ar: ['شنوة نراقبلك؟ قلّي الحاجة، البلاصة وأقصى سوم 🔔', 'تنبيه، فكرة باهية! على شنوة؟ مثلا «تنبيه قولف 7 مازوط في سوسة».'],
     msa: ['ماذا أراقب لك؟ أخبرني بالغرض والمدينة وأقصى سعر 🔔', 'تنبيه، فكرة جيدة! عن ماذا؟ مثلًا «تنبيه غولف 7 ديزل في سوسة».'],
   },
@@ -95,7 +95,7 @@ export const MORE = {
   priceAsk: {
     fr: ['Le prix de quoi ? Donne-moi le modèle, ex : « prix d\'une Golf 7 ».', 'Dis-moi l\'objet et je regarde les annonces semblables 🔍'],
     en: ['The price of what? Give me the model, e.g. "price of a Golf 7".', 'Tell me the item and I\'ll check similar listings 🔍'],
-    tn: ['Soum chnowa ? 9olli el modèle, mathalan « 9addech Golf 7 ».', '9olli el 7aja w nchouf el i3lanet elli kifha 🔍'],
+    tn: ['Soum chniya ? 9olli el modèle, mathalan « 9addech Golf 7 ».', '9olli el 7aja w nchouf el i3lanet elli kifha 🔍'],
     ar: ['سوم شنوة؟ قلّي الموديل، مثلا «قداش قولف 7».', 'قلّي الحاجة ونشوف الإعلانات اللي كيفها 🔍'],
     msa: ['سعر ماذا؟ أخبرني بالطراز، مثلًا «سعر غولف 7».', 'أخبرني بالغرض وسأطّلع على الإعلانات المشابهة 🔍'],
   },
@@ -124,7 +124,7 @@ export const MORE = {
   recoNew: {
     fr: [' Regarde ce qui vient d\'arriver :', ' Tout frais sur Swikna :', ' Les dernières pépites du souk :'],
     en: [' Look what just came in:', ' Fresh on Swikna:', ' Latest gems from the souk:'],
-    tn: [' Chouf chnowa ja tawa :', ' Jdid Swikna :', ' Akher el 7ajet el behia fel souk :'],
+    tn: [' Chouf chniya ja tawa :', ' Jdid Swikna :', ' Akher el 7ajet el behia fel souk :'],
     ar: [' شوف شنوة جا توة:', ' جديد سويقنا:', ' آخر الحاجات الباهية في السوق:'],
     msa: [' انظر ما وصل للتوّ:', ' جديد سويقنا:', ' أحدث ما في السوق:'],
   },
@@ -132,7 +132,7 @@ export const MORE = {
   searchEmpty: {
     fr: ['Tu cherches quoi aujourd\'hui ? Un objet, une ville, un budget 😎', 'Vas-y, je t\'écoute : quoi, où, à quel prix ? 🔍'],
     en: ['What are you after today? Item, city, budget 😎', 'Go ahead, I\'m listening: what, where, what price? 🔍'],
-    tn: ['Chnowa tlawej lyoum ? El 7aja, el blasa, el budget 😎', 'Yalla, hani nesma3 fik : chnowa, win, w b9addech ? 🔍'],
+    tn: ['Chnowa tlawej lyoum ? El 7aja, el blasa, el budget 😎', 'Yalla, hani nesma3 fik : chniya, win, w b9addech ? 🔍'],
     ar: ['شنوة تلوّج اليوم؟ الحاجة، البلاصة، والبودجي 😎', 'يزّي، هاني نسمع فيك: شنوة، وين، وبقداش؟ 🔍'],
     msa: ['عمّ تبحث اليوم؟ الغرض والمدينة والميزانية 😎', 'تفضّل، أنا أسمعك: ماذا، وأين، وبأيّ سعر؟ 🔍'],
   },
@@ -246,7 +246,7 @@ export const MORE = {
   'miss.3': {
     fr: ['Bon, je crois que je ne suis pas assez malin pour ça 😅 Voici ce que je sais faire, choisis un bouton 👇', 'On ne se comprend pas aujourd\'hui 😄 Prends un de ces raccourcis 👇'],
     en: ['Ok, I\'m not clever enough for that one 😅 Here\'s what I can do, pick a button 👇', 'We\'re not clicking today 😄 Take one of these shortcuts 👇'],
-    tn: ['Behi, yodhherli ma nefhemch hedhi 😅 Hedha chnowa na3ref na3mel, ekhtar bouton 👇', 'Lyoum ma tfehemnech 😄 Ekhtar wa7ed men hedhom 👇'],
+    tn: ['Behi, yodhherli ma nefhemch hedhi 😅 Hedha chniya na3ref na3mel, ekhtar bouton 👇', 'Lyoum ma tfehemnech 😄 Ekhtar wa7ed men hedhom 👇'],
     ar: ['باهي، يظهرلي ما نفهمش هاذي 😅 هذا شنوة نعرف نعمل، اختار بوتون 👇', 'اليوم ما تفاهمناش 😄 اختار واحد من هاذم 👇'],
     msa: ['يبدو أنني لا أفهم هذا 😅 هذا ما أستطيع فعله، اختر زرًا 👇', 'لم نتفاهم اليوم 😄 اختر أحد هذه الاختصارات 👇'],
   },
