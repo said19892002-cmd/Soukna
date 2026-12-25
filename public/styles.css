@@ -277,6 +277,15 @@ textarea { min-height: 120px; resize: vertical; }
 .rj-tip-x { position: absolute; top: 4px; inset-inline-end: 6px; border: 0; background: none; color: #888; font-size: 12px; cursor: pointer; padding: 4px; }
 @keyframes rjpop { from { opacity: 0; transform: translateY(8px) scale(.9); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .rj-fab, .rj-tip { animation: none; } }
+/* Accueil des nouveaux visiteurs (2 ou 3 premières visites, puis plus jamais) */
+#rjabfab.is-new .rj-fab { width: 76px; height: 76px; box-shadow: 0 10px 26px rgba(0,0,0,.5); }
+@media (min-width: 1024px) { #rjabfab.is-new .rj-fab { width: 72px; height: 72px; } }
+#rjabfab.is-new .rj-tip { max-width: 240px; font-size: 14.5px; }
+#rjabfab.is-waving .rj-fab { animation: rjbob 3.2s ease-in-out infinite, rjabWave 1.4s ease-in-out 2; transform-origin: 70% 90%; }
+#rjabfab.is-winking .rj-fab { animation: rjbob 3.2s ease-in-out infinite, rjabWink .9s ease-in-out 1; }
+@keyframes rjabWave { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(12deg); } 50% { transform: rotate(-8deg); } 75% { transform: rotate(6deg); } }
+@keyframes rjabWink { 0% { transform: scale(1); box-shadow: 0 6px 18px rgba(0,0,0,.45); } 40% { transform: scale(1.12); box-shadow: 0 0 0 10px rgba(227,6,19,.18); } 100% { transform: scale(1); box-shadow: 0 6px 18px rgba(0,0,0,.45); } }
+@media (prefers-reduced-motion: reduce) { #rjabfab.is-waving .rj-fab, #rjabfab.is-winking .rj-fab { animation: none; } }
 .seg { display: flex; gap: 6px; background: var(--ink2); border-radius: 12px; padding: 4px; margin: 12px 0 4px; }
 .seg button { flex: 1; border: 0; background: none; color: var(--mut, #aaa); padding: 10px; border-radius: 9px; font: inherit; font-weight: 700; cursor: pointer; }
 .seg button.on { background: var(--white, #fff); color: #111; }

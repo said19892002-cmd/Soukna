@@ -1799,7 +1799,36 @@ function openFilters(f = {}) {
 // ---------- 3am Rjab flottant en bas de l'écran, façon assistant des sites d'antan ----------
 const RJAB_HIDDEN = /^\/(decouvrir|c\/|sell|login|admin|legal)/;
 let rjabTipTimer;
+let rjabHelloTimer;
 let voteSeq = 0;
+// 3am Rjab et les nouveaux : compteur par visite, remis une seule fois par session.
+// Dès que l'utilisateur ouvre Rjab une seule fois, on arrête tout pour toujours.
+function rjabIsNew() {
+  try {
+    if (localStorage.rjabOpenedOnce === '1') return 0;
+    if (!sessionStorage.rjVisitCounted) {
+      const n = Math.min(Number(localStorage.rjabVisitCount || 0) + 1, 9);
+      localStorage.rjabVisitCount = String(n);
+      sessionStorage.rjVisitCounted = '1';
+    }
+    const n = Number(localStorage.rjabVisitCount || 0);
+    return n >= 1 && n <= 3 ? n : 0;
+  } catch { return 0; }
+}
+function rjabMarkOpened() { try { localStorage.rjabOpenedOnce = '1'; } catch {} }
+function rjabInputFocused() {
+  const a = document.activeElement;
+  return !!(a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.isContentEditable));
+}
+function rjabPickHello() {
+  const list = t('rjabHelloBubble').split('||').map((x) => x.trim()).filter(Boolean);
+  if (!list.length) return '';
+  const prev = Number(sessionStorage.rjHelloIdx ?? -1);
+  let i = Math.floor(Math.random() * list.length);
+  if (i === prev && list.length > 1) i = (i + 1) % list.length;
+  sessionStorage.rjHelloIdx = String(i);
+  return list[i];
+}
 const VOTE_TXT = { tn: { thanks: '3aychek 🙏', up: 'Jawba behia', down: 'Jawba mouch behia' }, ar: { thanks: 'يعيشك 🙏', up: 'جواب باهي', down: 'جواب موش باهي' }, msa: { thanks: 'شكرًا لك 🙏', up: 'إجابة جيدة', down: 'إجابة غير جيدة' },
   fr: { thanks: 'Merci 🙏', up: 'Bonne réponse', down: 'Réponse pas terrible' }, en: { thanks: 'Thanks 🙏', up: 'Good answer', down: 'Not a good answer' } };
 function renderRjabFab(path) {
@@ -1815,8 +1844,32 @@ function renderRjabFab(path) {
   }
   const hideTip = () => { fab.querySelector('.rj-tip').hidden = true; };
   fab.hidden = RJAB_HIDDEN.test(path.slice(0)) ;
-  hideTip(); clearTimeout(rjabTipTimer); fab.dataset.ask = '';
-  if (fab.hidden || sessionStorage.rjTipOff) return;
+  hideTip(); clearTimeout(rjabTipTimer); clearTimeout(rjabHelloTimer); fab.dataset.ask = '';
+  const newVisit = rjabIsNew();
+  fab.classList.toggle('is-new', newVisit > 0);
+  fab.classList.remove('is-waving', 'is-winking');
+  if (fab.hidden) return;
+  // Accueil des nouveaux visiteurs : salut + bulle sur l'accueil, uniquement pour les 2 premières visites.
+  if (newVisit && path === '/' && !sessionStorage.rjTipOff) {
+    const delay = newVisit === 1 ? 2500 : 3500;
+    const anim = newVisit === 1 ? 'is-waving' : 'is-winking';
+    const animDur = newVisit === 1 ? 1600 : 900;
+    rjabHelloTimer = setTimeout(() => {
+      if (window.scrollY > 80 || rjabInputFocused()) return;
+      fab.classList.add(anim);
+      setTimeout(() => fab.classList.remove(anim), animDur);
+      const text = rjabPickHello();
+      if (text) {
+        fab.querySelector('.rj-tip span').textContent = text;
+        fab.querySelector('.rj-tip').hidden = false;
+        sessionStorage.rjTips = String(Number(sessionStorage.rjTips || 0) + 1);
+        clearTimeout(rjabTipTimer);
+        rjabTipTimer = setTimeout(hideTip, 5500);
+      }
+    }, delay);
+    return;
+  }
+  if (sessionStorage.rjTipOff) return;
   const shown = Number(sessionStorage.rjTips || 0);
   if (shown >= 3) return;
   rjabTipTimer = setTimeout(() => {
@@ -1867,6 +1920,7 @@ function fixForm(host, { text, lang, reply, voteId }, done) {
   };
 }
 function openRjab(prefill = '') {
+  rjabMarkOpened();
   const el = sheet(html`<div class="rjab-head"><img src="${RJAB_IMG}" alt=""><div><b>Rjab eSamsar</b><small>${t('rjabTag')}</small></div><button class="ibtn" data-close aria-label="${t('back')}" style="margin-inline-start:auto;background:none">✕</button></div>
     <div class="rjab-chat" id="rchat"><div class="bubble">${rjabWelcome()}</div>
       <div class="chips" style="flex-wrap:wrap">${t('rjabExamples').split('|').map((x) => html`<button type="button" data-ex="${x}">${x}</button>`)}</div></div>
