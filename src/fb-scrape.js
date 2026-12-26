@@ -42,6 +42,51 @@ export function normalizeUrl(input) {
   return u.toString();
 }
 
+// Reconnaît les URL de PARTAGE Facebook qui ne sont pas des posts canoniques :
+// facebook.com/share/p/<id>, share/v/<id>, share/r/<id>, share/<id>, et story.php?story_fbid.
+// Facebook refuse ces URL dans le plugin d'embed (400), donc on les résout vers la vraie URL
+// du post avant de scraper.
+export function isShareUrl(url) {
+  try {
+    const u = new URL(url);
+    return /\/share\/(p|v|r)\/[^/]+/.test(u.pathname) || u.pathname === '/share';
+  } catch { return false; }
+}
+
+// Suit l'URL de partage jusqu'à la vraie URL du post (via mbasic qui redirige vers la page).
+// Retourne l'URL canonique, ou l'URL de départ si pas de redirection.
+// On passe par mbasic pour éviter le JS, et on lit l'URL finale après follow.
+export async function resolveShareUrl(url, { fetchImpl = globalThis.fetch } = {}) {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
+  try {
+    // mbasic redirige plus proprement que www vers la vraie URL du post.
+    const u = new URL(url); u.hostname = 'mbasic.facebook.com';
+    const r = await fetchImpl(u.toString(), {
+      method: 'GET',
+      redirect: 'follow',
+      signal: ctrl.signal,
+      headers: { 'User-Agent': UA, 'Accept': 'text/html' },
+    });
+    // r.url est l'URL finale après les redirections.
+    const finalUrl = r.url || url;
+    // Si la page finale est encore une URL de partage ou un login, on rend l'URL d'origine.
+    if (isShareUrl(finalUrl) || /\/login|\/checkpoint/.test(finalUrl)) {
+      // Dernière chance : regarder dans le HTML si une balise canonical ou og:url pointe vers un post.
+      try {
+        const buf = await readLimited(r.body, 256_000);
+        const html = new TextDecoder('utf-8', { fatal: false }).decode(buf);
+        const canonical = /<link[^>]+rel=["']canonical["'][^>]+href=["']([^"']+)["']/i.exec(html)?.[1]
+          || /<meta[^>]+property=["']og:url["'][^>]+content=["']([^"']+)["']/i.exec(html)?.[1];
+        if (canonical && !isShareUrl(canonical) && /facebook\.com/.test(canonical)) return canonical;
+      } catch { /* on rend l'URL d'origine */ }
+      return url;
+    }
+    return finalUrl;
+  } catch { return url; }
+  finally { clearTimeout(t); }
+}
+
 // URL du plugin d'embed de post Facebook. Rend du HTML pour les posts publics,
 // sans exiger de connexion, parce que c'est fait pour être intégré dans une page tierce.
 // C'est le chemin le plus fiable aujourd'hui ; mbasic et OG sont des secours.
@@ -224,8 +269,16 @@ export async function downloadImage(url, { fetchImpl = globalThis.fetch } = {}) 
 //   2) mbasic.facebook.com : utile quand l'embed renvoie une page vide (certains posts).
 //   3) balises OpenGraph de la version bureau : quand les deux précédents échouent.
 export async function scrapeFacebook(inputUrl, { fetchImpl = globalThis.fetch, log = console } = {}) {
-  const url = normalizeUrl(inputUrl);
+  let url = normalizeUrl(inputUrl);
   if (!url) { log.warn?.('fb-scrape bad_url'); return { ok: false, reason: 'bad_url' }; }
+
+  // 0) Les URL facebook.com/share/p/<id> ne passent pas dans l'embed (400) ni dans mbasic
+  //    (login wall) : on les résout d'abord vers l'URL canonique du post.
+  if (isShareUrl(url)) {
+    const before = url;
+    url = await resolveShareUrl(url, { fetchImpl });
+    log.info?.(`fb-scrape share_resolve ${urlTag(before)} -> ${urlTag(url)}`);
+  }
   const tag = urlTag(url);
 
   // 1) Embed plugin (public, sans connexion).
