@@ -6,10 +6,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { bookmarkletCode } from '../src/bookmarklet.js';
 
-test('bookmarkletCode : contient l\'origine, le jeton, et l\'URL d\'envoi', () => {
+test('bookmarkletCode : contient l\'origine, le jeton, et l\'URL d\'envoi (chemin formulaire)', () => {
   const js = bookmarkletCode({ token: 'abc123_token', origin: 'https://swikna.com' });
   assert.match(js, /abc123_token/);
-  assert.match(js, /swikna\.com\/bookmarklet\/reprises/);
+  // Le POST passe maintenant par /reprises-form (urlencoded) pour contourner le CSP de facebook.com.
+  assert.match(js, /swikna\.com\/bookmarklet\/reprises-form/);
   assert.match(js, /og:url/);
   assert.match(js, /og:description/);
   assert.match(js, /scontent\|fbcdn/);
@@ -26,7 +27,7 @@ test('bookmarkletCode : filtre les caractères dangereux (pas d\'injection)', ()
   // Les caractères dangereux ont été nettoyés : plus d'apostrophe, pas de () ni de ;.
   assert.match(js, /token:'abcalert1'/);
   // L'origine n'est pas altérée (caractères autorisés uniquement).
-  assert.match(js, /https:\/\/ok\.com\/bookmarklet\/reprises/);
+  assert.match(js, /https:\/\/ok\.com\/bookmarklet\/reprises-form/);
 });
 
 test('bookmarkletCode : variables séparées pour texte et jeton (pas de collision)', () => {
@@ -36,8 +37,18 @@ test('bookmarkletCode : variables séparées pour texte et jeton (pas de collisi
   assert.match(js, /token:'MY_TOKEN_42'/);
 });
 
-test('bookmarkletCode : JSON.stringify utilisé pour le POST', () => {
+test('bookmarkletCode : soumission de formulaire, pas fetch (contournement du CSP connect-src de facebook.com)', () => {
   const js = bookmarkletCode({ token: 'x', origin: 'https://swikna.com' });
-  assert.match(js, /JSON\.stringify/);
-  assert.match(js, /Content-Type.*application\/json/);
+  // Création d'un <form> et submit() : CSP form-action est absent de facebook.com, donc ça passe.
+  assert.match(js, /createElement\('form'\)/);
+  assert.match(js, /\.submit\(\)/);
+  assert.match(js, /name='payload'/);
+  // L'ancien chemin fetch+JSON.stringify ne doit plus être là.
+  assert.ok(!/fetch\('https?:\/\/[^']*\/bookmarklet\/reprises'/.test(js), 'ne doit plus poster via fetch');
+});
+
+test('bookmarkletCode : ouvre l\'onglet d\'attente sous le clic (anti-popup)', () => {
+  const js = bookmarkletCode({ token: 'x', origin: 'https://swikna.com' });
+  // window.open appelé AVANT les await : garde le gesture utilisateur, sinon Chrome bloquerait.
+  assert.match(js, /window\.open\('about:blank'/);
 });

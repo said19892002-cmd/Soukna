@@ -2058,6 +2058,11 @@ route(/^\/admin\/reprises\/bouton$/, async (app) => {
   let tok;
   try { tok = await api('/admin/reprises/bookmarklet-token'); }
   catch (e) { return mount(app, html`<div class="page"><p>Erreur : ${e.message}</p></div>`); }
+  // Repli : le serveur peut nous rediriger ici avec ?err=bad_token ou ?err=rate_limited
+  // quand la soumission depuis le bookmarklet échoue (jeton inconnu ou trop d'essais).
+  const ERR = { bad_token: 'Jeton invalide : refais l\'étape 2 avec le nouveau lien.', rate_limited: 'Trop d\'appels d\'un coup. Attends une petite heure.' };
+  const errParam = new URLSearchParams(location.search).get('err');
+  if (errParam && ERR[errParam]) toast(ERR[errParam]);
   const draw = () => {
     const origin = location.origin;
     const js = buildBookmarkletJs(origin, tok.token);
@@ -2106,11 +2111,14 @@ route(/^\/admin\/reprises\/bouton$/, async (app) => {
 
 // Construit le JS du bookmarklet. Doit rester identique à bookmarkletCode() côté serveur.
 // Sur un post Facebook : lit og:url + og:description, prend jusqu'à 8 images visibles
-// grandes, fetch chacune en blob, encode en base64, POST vers Swikna, ouvre le brouillon.
+// grandes, fetch chacune en blob, encode en base64, POSTe le tout vers Swikna
+// via un formulaire (pour contourner le CSP connect-src de facebook.com qui
+// bloque fetch cross-origin), et affiche le brouillon dans un onglet d'attente
+// ouvert sous le clic.
 function buildBookmarkletJs(origin, token) {
   const o = String(origin).replace(/[^a-zA-Z0-9:/.-]/g, '');
   const t = String(token).replace(/[^a-zA-Z0-9_-]/g, '');
-  return `(async()=>{try{const u=document.querySelector('meta[property="og:url"]')?.content||location.href;const x=document.querySelector('meta[property="og:description"]')?.content||document.querySelector('meta[name="description"]')?.content||'';const ii=[...document.querySelectorAll('img')].filter(i=>i.naturalWidth>400&&/scontent|fbcdn/.test(i.src)).slice(0,8);const bs=await Promise.all(ii.map(i=>fetch(i.src).then(r=>r.blob()).catch(()=>null)));const ds=(await Promise.all(bs.filter(Boolean).map(b=>new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.onerror=()=>r('');f.readAsDataURL(b);})))).filter(Boolean);const r=await fetch('${o}/bookmarklet/reprises',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:'${t}',url:u,text:x,images:ds})});const j=await r.json();if(j.draft_id)window.open('${o}'+j.redirect,'_blank');else alert('Swikna : '+(j.error||'erreur'));}catch(e){alert('Swikna : '+e.message);}})();`;
+  return `(async()=>{const n='swikna_fb_'+Date.now();const w=window.open('about:blank',n);if(w){try{w.document.write('<title>Swikna</title><p style=font:14px/1.4 system-ui;padding:20px>Reprise en cours...</p>');}catch(e){}}try{const u=document.querySelector('meta[property="og:url"]')?.content||location.href;const x=document.querySelector('meta[property="og:description"]')?.content||document.querySelector('meta[name="description"]')?.content||'';const ii=[...document.querySelectorAll('img')].filter(i=>i.naturalWidth>400&&/scontent|fbcdn/.test(i.src)).slice(0,8);const bs=await Promise.all(ii.map(i=>fetch(i.src).then(r=>r.blob()).catch(()=>null)));const ds=(await Promise.all(bs.filter(Boolean).map(b=>new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.onerror=()=>r('');f.readAsDataURL(b);})))).filter(Boolean);const p=JSON.stringify({token:'${t}',url:u,text:x,images:ds});const f=document.createElement('form');f.method='POST';f.action='${o}/bookmarklet/reprises-form';f.target=w?n:'_blank';f.style.display='none';const i=document.createElement('input');i.type='hidden';i.name='payload';i.value=p;f.appendChild(i);document.body.appendChild(f);f.submit();setTimeout(()=>f.remove(),2000);}catch(e){if(w){try{w.close();}catch(e2){}}alert('Swikna : '+e.message);}})();`;
 }
 
 route(/^\/admin\/u\/(\d+)$/, async (app, m) => {
