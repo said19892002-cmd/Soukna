@@ -387,3 +387,33 @@ CREATE TABLE IF NOT EXISTS meta_posts (
 );
 CREATE INDEX IF NOT EXISTS meta_posts_draft_idx ON meta_posts(draft_id);
 CREATE INDEX IF NOT EXISTS meta_posts_created_idx ON meta_posts(created_at DESC);
+
+-- Lot 19 (26/12) : reprise d'annonces Facebook. L'admin voit une annonce sur Facebook, prépare un
+-- brouillon chez nous (texte, photos, numéro, lien profil FB, langue du vendeur), envoie à la main
+-- un message privé sur Messenger et, une fois le OUI reçu, publie l'annonce en 1 tap. L'annonce
+-- est publiée au nom du compte admin, avec mention en description de l'accord du vendeur.
+CREATE TABLE IF NOT EXISTS repost_drafts (
+  id BIGSERIAL PRIMARY KEY,
+  admin_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  fb_link TEXT NOT NULL DEFAULT '',             -- lien du post Facebook (ou du profil)
+  fb_profile TEXT NOT NULL DEFAULT '',          -- lien vers le profil Facebook du vendeur
+  fb_text TEXT NOT NULL DEFAULT '',             -- texte de l'annonce copié depuis Facebook
+  lang TEXT NOT NULL DEFAULT 'ar',              -- ar | tn | fr : langue du message au vendeur
+  seller_name TEXT NOT NULL DEFAULT '',
+  seller_phone TEXT NOT NULL DEFAULT '',        -- +216XXXXXXXX
+  title TEXT NOT NULL DEFAULT '',
+  price INTEGER,
+  category TEXT NOT NULL DEFAULT '',
+  governorate TEXT NOT NULL DEFAULT '',
+  photo_ids BIGINT[] NOT NULL DEFAULT '{}',     -- ids dans la table photos (user_id = admin_id)
+  message TEXT NOT NULL DEFAULT '',             -- message privé rédigé pour le vendeur
+  status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','sent','yes','no','published')),
+  listing_id BIGINT REFERENCES listings(id) ON DELETE SET NULL,
+  sent_at TIMESTAMPTZ,
+  decided_at TIMESTAMPTZ,
+  published_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS repost_drafts_status_idx ON repost_drafts(status, created_at DESC);
+CREATE INDEX IF NOT EXISTS repost_drafts_admin_idx ON repost_drafts(admin_id, created_at DESC);

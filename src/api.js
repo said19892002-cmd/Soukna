@@ -29,6 +29,7 @@ import { normalizePhone, normalizeMobile, hashCode, createSession, destroySessio
 import { getTotp, startTotpSetup, confirmTotpSetup, checkTotpCode, resetTotp, openTotpSession, totpSessionValid, closeTotpSession, otpauthUrl } from './totp.js';
 import { bureauState, runBureau, readDay, decideDraft, editDraft, setBureauEnabled, PERSONAS, suggestMissions, runMission } from './bureau.js';
 import { metaStatus, publishToFacebook, publishToInstagram, metaHistory, metaConfiguredAsync, metaInstaReadyAsync, metaAppConfigured, metaOauthStartUrl, metaOauthFinish, clearConnection, metaRedirectUri } from './meta.js';
+import { detect as repostDetect, buildMessage as repostMsg, buildDescription as repostDesc, REPOST_LANGS, LANG_NAMES as REPOST_LANG_NAMES } from './reposts.js';
 
 export const api = express.Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 12 * 1024 * 1024, files: 1 } });
@@ -1813,5 +1814,118 @@ api.get('/admin/bureau/meta/oauth/callback', requireUser, requireAdmin, wrap(asy
 api.post('/admin/bureau/meta/disconnect', requireUser, requireBureau, wrap(async (req, res) => {
   await clearConnection();
   await alog(req, 'meta_disconnect', 'bureau', null, null);
+  res.json({ ok: true });
+}));
+
+// ---------- Reprise d'annonces Facebook (/admin/reprises) ----------
+// L'admin prépare un brouillon, envoie le message privé lui-même sur Messenger,
+// puis publie l'annonce en un tap quand le vendeur dit oui. Rien ne part sans son geste.
+const REPOST_DRAFT_COLS = 'id, admin_id, fb_link, fb_profile, fb_text, lang, seller_name, seller_phone, title, price, category, governorate, photo_ids, message, status, listing_id, sent_at, decided_at, published_at, created_at, updated_at';
+
+api.get('/admin/reposts', requireUser, requireAdmin, wrap(async (req, res) => {
+  const st = str(req.query.status, 20);
+  const where = st && ['draft', 'sent', 'yes', 'no', 'published'].includes(st) ? 'WHERE status=$1' : '';
+  const params = where ? [st] : [];
+  const rows = await many(`SELECT ${REPOST_DRAFT_COLS} FROM repost_drafts ${where} ORDER BY created_at DESC LIMIT 100`, params);
+  const counts = await many(`SELECT status, count(*)::int n FROM repost_drafts GROUP BY status`);
+  res.json({ drafts: rows, counts: Object.fromEntries(counts.map((c) => [c.status, c.n])), langs: REPOST_LANG_NAMES, categories: CATEGORIES, governorates: GOVERNORATES });
+}));
+
+api.post('/admin/reposts', requireUser, requireAdmin, wrap(async (req, res) => {
+  const fbLink = str(req.body.fb_link || req.body.url, 500);
+  const fbText = str(req.body.fb_text || req.body.text, 4000);
+  if (!fbLink && !fbText) return bad(res, 'need_link_or_text');
+  const d = repostDetect(fbText);
+  const lang = REPOST_LANGS.includes(req.body.lang) ? req.body.lang : d.lang;
+  const nameTag = str(req.body.name_tag, 40);
+  const message = repostMsg({ kind: 'ask', lang, nameTag });
+  const row = await one(`INSERT INTO repost_drafts(admin_id, fb_link, fb_text, lang, seller_phone, title, price, category, message)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING ${REPOST_DRAFT_COLS}`,
+    [req.user.id, fbLink, fbText, lang, d.phone, d.title, d.price, d.category || '', message]);
+  await alog(req, 'repost_new', 'repost', row.id, fbLink || '');
+  res.json({ draft: row });
+}));
+
+api.get('/admin/reposts/:id', requireUser, requireAdmin, wrap(async (req, res) => {
+  const row = await one(`SELECT ${REPOST_DRAFT_COLS} FROM repost_drafts WHERE id=$1`, [Number(req.params.id) || 0]);
+  if (!row) return res.sendStatus(404);
+  res.json({ draft: row, langs: REPOST_LANG_NAMES, categories: CATEGORIES, governorates: GOVERNORATES });
+}));
+
+api.put('/admin/reposts/:id', requireUser, requireAdmin, wrap(async (req, res) => {
+  const id = Number(req.params.id) || 0;
+  const row = await one('SELECT * FROM repost_drafts WHERE id=$1', [id]);
+  if (!row) return res.sendStatus(404);
+  if (row.status === 'published') return bad(res, 'already_published');
+  const b = req.body || {};
+  const fbLink = b.fb_link !== undefined ? str(b.fb_link, 500) : row.fb_link;
+  const fbProfile = b.fb_profile !== undefined ? str(b.fb_profile, 500) : row.fb_profile;
+  const fbText = b.fb_text !== undefined ? str(b.fb_text, 4000) : row.fb_text;
+  const lang = REPOST_LANGS.includes(b.lang) ? b.lang : row.lang;
+  const sellerName = b.seller_name !== undefined ? str(b.seller_name, 100) : row.seller_name;
+  const sellerPhone = b.seller_phone !== undefined ? str(b.seller_phone, 20) : row.seller_phone;
+  const title = b.title !== undefined ? str(b.title, 60) : row.title;
+  const price = b.price === null || b.price === '' ? null : (b.price !== undefined ? Number(b.price) || null : row.price);
+  const category = b.category !== undefined ? (isCategory(b.category) ? b.category : '') : row.category;
+  const governorate = b.governorate !== undefined ? (isGovernorate(b.governorate) ? b.governorate : '') : row.governorate;
+  const photoIds = Array.isArray(b.photo_ids) ? b.photo_ids.map((x) => Number(x)).filter((n) => Number.isSafeInteger(n) && n > 0).slice(0, 10) : row.photo_ids;
+  const nameTag = str(b.name_tag, 40);
+  const message = b.message !== undefined && String(b.message).trim()
+    ? str(b.message, 2000)
+    : repostMsg({ kind: 'ask', lang, nameTag });
+  const out = await one(`UPDATE repost_drafts SET fb_link=$2, fb_profile=$3, fb_text=$4, lang=$5, seller_name=$6, seller_phone=$7, title=$8, price=$9, category=$10, governorate=$11, photo_ids=$12, message=$13, updated_at=now() WHERE id=$1 RETURNING ${REPOST_DRAFT_COLS}`,
+    [id, fbLink, fbProfile, fbText, lang, sellerName, sellerPhone, title, price, category, governorate, photoIds, message]);
+  res.json({ draft: out });
+}));
+
+api.post('/admin/reposts/:id/mark-sent', requireUser, requireAdmin, wrap(async (req, res) => {
+  const id = Number(req.params.id) || 0;
+  const out = await one(`UPDATE repost_drafts SET status='sent', sent_at=now(), updated_at=now() WHERE id=$1 AND status IN ('draft','sent') RETURNING ${REPOST_DRAFT_COLS}`, [id]);
+  if (!out) return res.sendStatus(404);
+  await alog(req, 'repost_sent', 'repost', id, '');
+  res.json({ draft: out });
+}));
+
+api.post('/admin/reposts/:id/decide', requireUser, requireAdmin, wrap(async (req, res) => {
+  const id = Number(req.params.id) || 0;
+  const choice = String(req.body.choice || '');
+  if (!['yes', 'no'].includes(choice)) return bad(res, 'bad_choice');
+  const out = await one(`UPDATE repost_drafts SET status=$2, decided_at=now(), updated_at=now() WHERE id=$1 AND status IN ('draft','sent','yes','no') RETURNING ${REPOST_DRAFT_COLS}`, [id, choice]);
+  if (!out) return res.sendStatus(404);
+  await alog(req, 'repost_' + choice, 'repost', id, '');
+  res.json({ draft: out });
+}));
+
+api.post('/admin/reposts/:id/publish', requireUser, requireAdmin, wrap(async (req, res) => {
+  const id = Number(req.params.id) || 0;
+  const row = await one('SELECT * FROM repost_drafts WHERE id=$1', [id]);
+  if (!row) return res.sendStatus(404);
+  if (row.status === 'published') return bad(res, 'already_published');
+  if (row.status !== 'yes') return bad(res, 'need_yes');
+  if (!row.title || row.title.length < 3) return bad(res, 'title_short');
+  if (!isCategory(row.category)) return bad(res, 'bad_category');
+  if (!isGovernorate(row.governorate)) return bad(res, 'bad_governorate');
+  if (!Array.isArray(row.photo_ids) || row.photo_ids.length === 0) return bad(res, 'photo_needed');
+  if (rude(res, row.title, row.fb_text)) return;
+  const description = repostDesc({ text: row.fb_text, phone: row.seller_phone, fbLink: row.fb_profile || row.fb_link, sellerName: row.seller_name });
+  const price = row.price == null ? null : Number(row.price);
+  const l = await one(`INSERT INTO listings(user_id,title,description,price,category,governorate,city,condition)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
+    [req.user.id, row.title, description, price, row.category, row.governorate, '', 'good']);
+  await attachPhotos(req.user.id, l.id, row.photo_ids);
+  const thanks = repostMsg({ kind: 'thanks', lang: row.lang, listingUrl: `https://${process.env.PUBLIC_URL?.replace(/^https?:\/\//, '') || 'swikna.tn'}/annonce/${l.id}` });
+  const out = await one(`UPDATE repost_drafts SET status='published', listing_id=$2, message=$3, published_at=now(), updated_at=now() WHERE id=$1 RETURNING ${REPOST_DRAFT_COLS}`, [id, l.id, thanks]);
+  await alog(req, 'repost_publish', 'listing', l.id, `brouillon #${id}`);
+  res.json({ draft: out, listing_id: l.id });
+}));
+
+api.delete('/admin/reposts/:id', requireUser, requireAdmin, wrap(async (req, res) => {
+  const id = Number(req.params.id) || 0;
+  const row = await one('SELECT * FROM repost_drafts WHERE id=$1', [id]);
+  if (!row) return res.sendStatus(404);
+  if (row.status === 'published') return bad(res, 'already_published');
+  await q('UPDATE photos SET listing_id=NULL WHERE user_id=$1 AND listing_id IS NULL AND id = ANY($2)', [req.user.id, row.photo_ids || []]);
+  await q('DELETE FROM repost_drafts WHERE id=$1', [id]);
+  await alog(req, 'repost_delete', 'repost', id, '');
   res.json({ ok: true });
 }));
