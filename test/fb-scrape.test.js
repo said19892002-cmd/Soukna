@@ -3,8 +3,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  normalizeUrl, toMbasic, toDesktop, isLoginWall,
-  extractMbasicImages, extractMbasicText, scrapeFacebook,
+  normalizeUrl, toMbasic, toDesktop, toEmbed, isLoginWall,
+  extractMbasicImages, extractMbasicText, extractEmbedText, extractEmbedImages, scrapeFacebook,
 } from '../src/fb-scrape.js';
 
 // Fabrique un fetchImpl : accepte une table { urlOuSubstring: { status, html } } et renvoie
@@ -28,14 +28,46 @@ function mockFetch(routes) {
   };
 }
 
-test('normalizeUrl : garde facebook/m/mbasic/fb.watch, refuse le reste', () => {
+test('normalizeUrl : garde facebook/m/mbasic/fb.watch, déballe l.facebook.com, refuse le reste', () => {
   assert.equal(normalizeUrl('https://www.facebook.com/post/123'), 'https://facebook.com/post/123');
   assert.equal(normalizeUrl('https://m.facebook.com/x'), 'https://m.facebook.com/x');
   assert.equal(normalizeUrl('https://mbasic.facebook.com/abc'), 'https://mbasic.facebook.com/abc');
   assert.equal(normalizeUrl('https://fb.watch/abc'), 'https://fb.watch/abc');
+  // l.facebook.com/l.php?u=<url> est déballé vers l'URL cible.
+  assert.equal(
+    normalizeUrl('https://l.facebook.com/l.php?u=https%3A%2F%2Fwww.facebook.com%2Ftest%2Fposts%2F1'),
+    'https://facebook.com/test/posts/1',
+  );
+  assert.equal(normalizeUrl('https://l.facebook.com/l.php'), null);
   assert.equal(normalizeUrl('https://evil.com/fb'), null);
   assert.equal(normalizeUrl('pas une url'), null);
   assert.equal(normalizeUrl(''), null);
+});
+
+test('toEmbed : construit l\'URL du plugin facebook.com/plugins/post.php', () => {
+  const e = toEmbed('https://facebook.com/username/posts/123');
+  assert.ok(e.startsWith('https://www.facebook.com/plugins/post.php?href='));
+  assert.ok(e.includes(encodeURIComponent('/username/posts/123')));
+  assert.ok(e.includes('show_text=true'));
+});
+
+test('extractEmbedText : prend le bloc post_message / userContent', () => {
+  const html = `<div data-testid="post_message"><p>Villa à louer Hammamet 800 DT/mois, pas d'intermédiaire. Visite libre.</p></div>`;
+  assert.ok(extractEmbedText(html).includes('Villa à louer Hammamet'));
+  const html2 = `<div class="userContent"><p>Picanto 2015 bon état, 9500 DT, négociable. Contact 22 333 444.</p></div>`;
+  assert.ok(extractEmbedText(html2).includes('Picanto 2015'));
+});
+
+test('extractEmbedImages : garde scontent/fbcdn, inclut background-image CSS', () => {
+  const html = `
+    <img src="https://scontent.xx.fbcdn.net/photo1.jpg">
+    <div style="background-image:url('https://scontent-cdg.xx.fbcdn.net/photo2.webp')"></div>
+    <img src="https://external.com/pub.gif">
+  `;
+  const imgs = extractEmbedImages(html);
+  assert.ok(imgs.includes('https://scontent.xx.fbcdn.net/photo1.jpg'));
+  assert.ok(imgs.includes('https://scontent-cdg.xx.fbcdn.net/photo2.webp'));
+  assert.ok(!imgs.some((u) => u.includes('external.com')));
 });
 
 test('toMbasic/toDesktop : réécrit le host', () => {
@@ -88,7 +120,25 @@ test('scrapeFacebook : bad_url pour un lien non Facebook', async () => {
   assert.deepEqual(r, { ok: false, reason: 'bad_url' });
 });
 
-test('scrapeFacebook : succès via mbasic, texte + photos', async () => {
+test('scrapeFacebook : succès via le plugin d\'embed en 1er choix', async () => {
+  const embedHtml = `
+    <html><body>
+      <div data-testid="post_message">
+        <p>Appartement S+2 à louer à La Marsa. 800 DT/mois. Pas d'intermédiaire. Contact 55 123 456.</p>
+      </div>
+      <img src="https://scontent.xx.fbcdn.net/v/t39/photo-embed.jpg">
+    </body></html>
+  `;
+  const r = await scrapeFacebook('https://www.facebook.com/x/posts/1', {
+    fetchImpl: mockFetch({ 'plugins/post.php': { status: 200, html: embedHtml } }),
+  });
+  assert.equal(r.ok, true);
+  assert.ok(r.text.includes('Appartement S+2'));
+  assert.equal(r.images.length, 1);
+  assert.equal(r.source, 'embed');
+});
+
+test('scrapeFacebook : succès via mbasic quand l\'embed est vide', async () => {
   const html = `
     <html><body>
       <p>Appartement S+2 à louer à La Marsa. 800 DT/mois. Pas d'intermédiaire. Contact 55 123 456.</p>
@@ -96,7 +146,10 @@ test('scrapeFacebook : succès via mbasic, texte + photos', async () => {
     </body></html>
   `;
   const r = await scrapeFacebook('https://www.facebook.com/x/posts/1', {
-    fetchImpl: mockFetch({ 'mbasic.facebook.com': { status: 200, html } }),
+    fetchImpl: mockFetch({
+      'plugins/post.php': { status: 200, html: '<html><body></body></html>' },
+      'mbasic.facebook.com': { status: 200, html },
+    }),
   });
   assert.equal(r.ok, true);
   assert.ok(r.text.includes('Appartement S+2'));
