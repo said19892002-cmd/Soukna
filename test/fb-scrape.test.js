@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  normalizeUrl, toMbasic, toDesktop, toEmbed, isLoginWall,
+  normalizeUrl, toMbasic, toDesktop, toEmbed, isLoginWall, isShareUrl, resolveShareUrl,
   extractMbasicImages, extractMbasicText, extractEmbedText, extractEmbedImages, scrapeFacebook,
 } from '../src/fb-scrape.js';
 
@@ -114,6 +114,43 @@ test('extractMbasicText : prend le bloc le plus long, ignore le chrome mbasic', 
   assert.ok(t.includes('Polo diesel 2015'));
   assert.ok(!t.includes('J\'aime'));
 });
+
+test('isShareUrl : reconnaît facebook.com/share/p/<id> et variantes', () => {
+  assert.equal(isShareUrl('https://facebook.com/share/p/1GC8YKa1xyz/'), true);
+  assert.equal(isShareUrl('https://www.facebook.com/share/v/abc/'), true);
+  assert.equal(isShareUrl('https://facebook.com/share/r/xyz'), true);
+  assert.equal(isShareUrl('https://facebook.com/user/posts/123'), false);
+});
+
+test('resolveShareUrl : suit la redirection vers l\'URL canonique du post', async () => {
+  const mock = async (url) => {
+    // La vraie URL finale (après redirection) est publique.
+    if (url.includes('mbasic.facebook.com/share/p/')) {
+      return { status: 200, ok: true, url: 'https://mbasic.facebook.com/alice/posts/1', body: emptyBody() };
+    }
+    throw new Error('no_route:' + url);
+  };
+  const r = await resolveShareUrl('https://facebook.com/share/p/abc', { fetchImpl: mock });
+  assert.ok(r.includes('/alice/posts/1'));
+});
+
+test('resolveShareUrl : si FB bloque, lit <link rel=canonical> ou og:url du HTML', async () => {
+  const mock = async (url) => ({
+    status: 200, ok: true,
+    url: 'https://mbasic.facebook.com/share/p/abc',  // bloqué, pas de redirection
+    body: streamOf('<link rel="canonical" href="https://facebook.com/alice/posts/42">'),
+  });
+  const r = await resolveShareUrl('https://facebook.com/share/p/abc', { fetchImpl: mock });
+  assert.ok(r.includes('/alice/posts/42'));
+});
+
+function emptyBody() {
+  return { getReader() { return { read: async () => ({ done: true }), cancel: async () => {} }; } };
+}
+function streamOf(s) {
+  const bytes = new TextEncoder().encode(s);
+  return { getReader() { let sent = false; return { read: async () => sent ? { done: true } : (sent = true, { value: bytes, done: false }), cancel: async () => {} }; } };
+}
 
 test('scrapeFacebook : bad_url pour un lien non Facebook', async () => {
   const r = await scrapeFacebook('https://google.com/x', { fetchImpl: mockFetch({}) });
