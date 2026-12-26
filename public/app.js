@@ -1564,13 +1564,15 @@ async function bureauMain(app, backupsToShow) {
   const face = (k) => PERSONA_FACES[k] || PERSONA_FACES.system;
 
   const render = async () => {
-    const [state, day] = await Promise.all([
+    const [state, day, meta] = await Promise.all([
       api('/admin/bureau/state'),
       api('/admin/bureau/day').catch(() => ({ day: '', tasks: [], drafts: [], messages: [] })),
+      api('/admin/bureau/meta/status').catch(() => ({ configured: false })),
     ]);
     if (!Object.keys(suggestions).length) {
       suggestions = await api('/admin/bureau/suggestions').catch(() => ({}));
     }
+    window.__swiknaMeta = meta;
     const pending = day.drafts.filter((d) => d.status === 'pending');
     const approved = day.drafts.filter((d) => d.status === 'approved');
     const rejected = day.drafts.filter((d) => d.status === 'rejected');
@@ -1611,6 +1613,13 @@ async function bureauMain(app, backupsToShow) {
         <div class="adm-kpi"><b>${pending.length}</b><span>rapports à relire</span></div>
       </div>
       ${state.lastError ? html`<p class="groq-err">⚠️ Dernière erreur : ${state.lastError.status} ${state.lastError.message || ''}</p>` : ''}
+
+      <div class="bu-meta ${meta.ok ? 'ok' : 'off'}">
+        ${meta.ok ? html`<span>📘 Connecté à <b>${meta.pageName || 'ta page Facebook'}</b>${meta.linkedIgId ? html` + 📸 Instagram` : ''}${meta.lastPost ? html` · dernier envoi ${dt(meta.lastPost.created_at)}` : ''}</span>
+          <span class="mut small">${meta.tokenExpiresAt ? `Jeton expire : ${new Date(meta.tokenExpiresAt).toLocaleDateString('fr-FR')}` : 'Jeton longue durée'}</span>`
+          : html`<span>🔌 Pas encore connecté à Meta. Pose les 3 variables dans Render : <code>META_FB_PAGE_ID</code>, <code>META_FB_PAGE_TOKEN</code>, <code>META_IG_USER_ID</code>. Guide : <a href="/mnt/project-files/meta/Swikna-brancher-meta.pdf" target="_blank">PDF</a>.</span>
+          ${meta.reason === 'token_error' ? html`<span class="mut small">⚠️ ${meta.error || 'jeton refusé'}</span>` : ''}`}
+      </div>
 
       <div class="bu-team">
         ${PERSONA_ORDER.map((k) => {
@@ -1702,6 +1711,26 @@ async function bureauMain(app, backupsToShow) {
     app.querySelectorAll('[data-copy]').forEach((b) => b.addEventListener('click', async () => {
       try { await navigator.clipboard.writeText(b.dataset.copy); toast('Texte copié ✔'); } catch { toast('Copie impossible'); }
     }));
+    // Publication Meta : pour Instagram, Meta exige une image publique en HTTPS.
+    app.querySelectorAll('[data-pub]').forEach((b) => b.addEventListener('click', async () => {
+      const id = b.dataset.id, kind = b.dataset.pub;
+      let imageUrl = null;
+      if (kind === 'ig') {
+        imageUrl = prompt('URL d\'une image publique (HTTPS) pour Instagram :\n(ex : https://swikna.com/visuels/carre-1080x1080.png)');
+        if (!imageUrl) return;
+      } else if (confirm('Ajouter une image à ce post Facebook ?')) {
+        imageUrl = prompt('URL de l\'image (HTTPS). Laisse vide pour un post texte seul :') || null;
+      }
+      b.disabled = true; b.textContent = '… en cours';
+      try {
+        const r = await api(`/admin/bureau/drafts/${id}/publish-${kind}`, { method: 'POST', body: { imageUrl } });
+        if (r.ok) {
+          toast(kind === 'ig' ? 'Publié sur Instagram ✔' : 'Publié sur Facebook ✔');
+          if (r.externalUrl) window.open(r.externalUrl, '_blank', 'noopener');
+        } else toast('Non publié : ' + (r.error || 'erreur inconnue'));
+      } catch (e) { toast('Erreur : ' + (e.code || e.message || 'inconnue')); }
+      finally { await render(); }
+    }));
     app.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', async () => {
       const id = b.dataset.edit;
       const card = b.closest('.bu-draft');
@@ -1768,6 +1797,8 @@ const PERSONAS_LABEL = { leila: 'Leïla', amira: 'Amira', hichem: 'Hichem', wali
 function draftCard(d) {
   const face = PERSONA_FACES[d.persona] || PERSONA_FACES.system;
   const pending = d.status === 'pending';
+  const meta = window.__swiknaMeta || { ok: false };
+  const canPublish = d.status === 'approved' && d.kind === 'post_fb' && meta.ok;
   return html`<div class="bu-draft" data-id="${d.id}" data-title="${d.title}" style="--c:${face.color}">
     <div class="bu-draft-head"><span>${face.emoji} <b>${d.title}</b></span>
       <span class="mut small">${DRAFT_KIND_LABEL[d.kind] || d.kind} · ${d.persona}${d.meta?.target ? ' · ' + d.meta.target : ''}</span></div>
@@ -1776,6 +1807,8 @@ function draftCard(d) {
       ${pending ? html`<button class="btn blue small" data-dec="${d.id}" data-v="approve">✅ Valider</button>
         <button class="btn ghost small" data-dec="${d.id}" data-v="reject">❌ Refuser</button>
         <button class="btn ghost small" data-edit="${d.id}">✏️ Modifier</button>` : ''}
+      ${canPublish ? html`<button class="btn small" data-pub="fb" data-id="${d.id}">📘 Publier sur Facebook</button>
+        ${meta.linkedIgId ? html`<button class="btn small" data-pub="ig" data-id="${d.id}">📸 Publier sur Instagram</button>` : ''}` : ''}
       <button class="btn ghost small" data-copy="${d.body}">📋 Copier le texte</button>
       ${!pending ? html`<span class="mut small">${d.status === 'approved' ? '✅ validé' : '❌ refusé'} · ${d.decided_at ? dt(d.decided_at) : ''}</span>` : ''}
     </div>

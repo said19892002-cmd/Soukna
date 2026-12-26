@@ -371,3 +371,19 @@ CREATE TABLE IF NOT EXISTS admin_totp_sessions (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS admin_totp_sessions_user ON admin_totp_sessions(user_id);
+
+-- Journal des publications Meta (Facebook Page + Instagram pro) envoyées depuis le bureau virtuel.
+-- Chaque ligne correspond à une tentative : réussie, elle garde l'URL du post ; échouée, elle garde l'erreur.
+CREATE TABLE IF NOT EXISTS meta_posts (
+  id BIGSERIAL PRIMARY KEY,
+  draft_id BIGINT REFERENCES bureau_drafts(id) ON DELETE SET NULL,
+  platform TEXT NOT NULL,                             -- facebook | instagram
+  external_id TEXT,                                   -- id Meta du post ou du média
+  external_url TEXT,                                  -- URL publique du post quand disponible
+  status TEXT NOT NULL,                               -- published | failed
+  error TEXT,
+  meta JSONB NOT NULL DEFAULT '{}'::jsonb,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS meta_posts_draft_idx ON meta_posts(draft_id);
+CREATE INDEX IF NOT EXISTS meta_posts_created_idx ON meta_posts(created_at DESC);

@@ -28,6 +28,7 @@ import { waConfigured, startCheck } from './whatsapp.js';
 import { normalizePhone, normalizeMobile, hashCode, createSession, destroySession, requireUser, requireAdmin } from './auth.js';
 import { getTotp, startTotpSetup, confirmTotpSetup, checkTotpCode, resetTotp, openTotpSession, totpSessionValid, closeTotpSession, otpauthUrl } from './totp.js';
 import { bureauState, runBureau, readDay, decideDraft, editDraft, setBureauEnabled, PERSONAS, suggestMissions, runMission } from './bureau.js';
+import { metaStatus, publishToFacebook, publishToInstagram, metaHistory, metaConfigured, metaInstaReady } from './meta.js';
 
 export const api = express.Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 12 * 1024 * 1024, files: 1 } });
@@ -1745,4 +1746,41 @@ api.put('/admin/bureau/drafts/:id', requireUser, requireBureau, wrap(async (req,
   const out = await editDraft(req.params.id, str(req.body.title, 200), str(req.body.body, 4000));
   if (!out) return res.status(404).json({ error: 'not_found_or_decided' });
   res.json(out);
+}));
+
+// ---- Publication Meta (Facebook Page + Instagram pro) depuis un brouillon validé ----
+// La config vit dans les variables Render : META_FB_PAGE_ID, META_FB_PAGE_TOKEN, META_IG_USER_ID.
+api.get('/admin/bureau/meta/status', requireUser, requireBureau, wrap(async (_req, res) => {
+  res.json(await metaStatus());
+}));
+api.get('/admin/bureau/meta/history', requireUser, requireBureau, wrap(async (req, res) => {
+  res.json({ history: await metaHistory(req.query.limit) });
+}));
+
+async function approvedDraftOr404(req, res) {
+  const id = Number(req.params.id) || 0;
+  const row = await one(`SELECT id::int, title, body, status FROM bureau_drafts WHERE id=$1`, [id]);
+  if (!row) { res.status(404).json({ error: 'not_found' }); return null; }
+  if (row.status !== 'approved') { res.status(409).json({ error: 'not_approved' }); return null; }
+  return row;
+}
+
+api.post('/admin/bureau/drafts/:id/publish-fb', requireUser, requireBureau, limiter(10, 60), wrap(async (req, res) => {
+  if (!metaConfigured()) return res.status(409).json({ error: 'meta_not_configured' });
+  const draft = await approvedDraftOr404(req, res); if (!draft) return;
+  const text = str(req.body?.text, 5000) || `${draft.title}\n\n${draft.body}`.trim();
+  const imageUrl = str(req.body?.imageUrl, 500) || null;
+  const out = await publishToFacebook({ draftId: draft.id, text, imageUrl });
+  await alog(req, out.ok ? 'meta_fb_ok' : 'meta_fb_ko', 'draft', draft.id, out.ok ? (out.externalId || '') : (out.error || ''));
+  res.status(out.ok ? 200 : 502).json(out);
+}));
+api.post('/admin/bureau/drafts/:id/publish-ig', requireUser, requireBureau, limiter(10, 60), wrap(async (req, res) => {
+  if (!metaInstaReady()) return res.status(409).json({ error: 'meta_not_configured' });
+  const draft = await approvedDraftOr404(req, res); if (!draft) return;
+  const caption = str(req.body?.text, 2200) || `${draft.title}\n\n${draft.body}`.trim();
+  const imageUrl = str(req.body?.imageUrl, 500);
+  if (!imageUrl) return bad(res, 'image_required');
+  const out = await publishToInstagram({ draftId: draft.id, caption, imageUrl });
+  await alog(req, out.ok ? 'meta_ig_ok' : 'meta_ig_ko', 'draft', draft.id, out.ok ? (out.externalId || '') : (out.error || ''));
+  res.status(out.ok ? 200 : 502).json(out);
 }));
