@@ -1976,7 +1976,11 @@ async function repostsOne(app, id) {
         if (Object.keys(patch).length) { await save(patch); toast('Lecture OK' + (s.photo_ids?.length ? ` · ${s.photo_ids.length} photo(s)` : '')); draw(); }
         else toast('Rien à reprendre sur ce post');
       } catch (e) {
-        const why = { login_wall: 'le post demande une connexion Facebook. Depuis le téléphone, ouvre le post dans l\'app Facebook et utilise « Partager » vers Swikna, ça marche souvent. Sinon copie le texte à la main', not_found: 'le post n\'est plus visible', bad_url: 'le lien n\'est pas reconnu', empty: 'rien de lisible sur ce post', rate_limited: 'ralentis un peu' }[e.message] || e.message;
+        const isShare = /facebook\.com\/share\/p\//i.test(url);
+        const wallHint = isShare
+          ? 'les liens facebook.com/share/p/... sont bloqués par Facebook pour les visiteurs anonymes. Ouvre le post dans ton navigateur (où tu es connecté à Facebook), attends qu\'il s\'ouvre en entier, puis copie l\'URL depuis la barre d\'adresse (facebook.com/<nom>/posts/<id>). Colle celle-là. Sinon colle le texte et les photos à la main.'
+          : 'le post demande une connexion Facebook. Ouvre-le dans ton navigateur et copie l\'URL depuis la barre d\'adresse après ouverture complète. Sinon colle le texte à la main.';
+        const why = { login_wall: wallHint, not_found: 'le post n\'est plus visible', bad_url: 'le lien n\'est pas reconnu', empty: 'rien de lisible sur ce post', rate_limited: 'ralentis un peu' }[e.message] || e.message;
         toast('Lecture impossible : ' + why);
       } finally { btn.disabled = false; btn.textContent = prev; }
     };
@@ -2036,8 +2040,12 @@ route(/^\/admin\/reprises\/partage$/, async (app) => {
       if (s.photo_ids?.length) toast(`${s.photo_ids.length} photo(s) reprise(s)`);
     } catch (e) {
       // Repli propre : on dit à l'admin de coller le texte à la main, puis on ouvre l'éditeur.
-      const why = { login_wall: 'le post demande une connexion Facebook', not_found: 'le post n\'est plus visible', bad_url: 'le lien n\'est pas reconnu', empty: 'rien de lisible sur ce post', rate_limited: 'Facebook nous demande de ralentir' }[e.message] || 'lecture refusée par Facebook';
-      toast('Impossible de lire le post (' + why + '). Colle le texte et les photos à la main.');
+      const isShare = /facebook\.com\/share\/p\//i.test(fbLink);
+      const wallHint = isShare
+        ? 'Facebook bloque les liens share/p/... pour les visiteurs. Colle le texte et les photos à la main dans le brouillon.'
+        : 'le post demande une connexion Facebook. Colle le texte et les photos à la main.';
+      const why = { login_wall: wallHint, not_found: 'le post n\'est plus visible', bad_url: 'le lien n\'est pas reconnu', empty: 'rien de lisible sur ce post', rate_limited: 'Facebook nous demande de ralentir' }[e.message] || 'lecture refusée par Facebook';
+      toast('Impossible de lire le post : ' + why);
     }
   }
   go('/admin?t=reposts&id=' + draftId);
