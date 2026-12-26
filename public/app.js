@@ -907,7 +907,7 @@ ${u.hasPhone ? html`<div class="toggle"><div><b>${t('whatsappSetting')}</b><p cl
   };
   $('#pers').onchange = async (e) => { state.user = (await api('/me', { method: 'PATCH', body: { personalize: e.target.checked } })).user; toast(t('saved')); };
   $('#lo').onclick = async () => { await api('/auth/logout', { method: 'POST' }); state.user = null; state.unread = 0; go('/'); };
-  $('#del').onclick = async () => { if (!confirm(t('confirmDeleteAccount'))) return; await api('/me', { method: 'DELETE' }); state.user = null; go('/'); };
+  $('#del').onclick = async () => { if (!(await confirmSheet(t('confirmDeleteAccount'), t('delete')))) return; await api('/me', { method: 'DELETE' }); state.user = null; go('/'); };
   const { listings } = await api('/listings?mine=1');
   const mine = $('#mine');
   mount(mine, listings.length ? html`<div class="grid">${listings.map((l) => html`<div>${cardTpl(l)}
@@ -917,7 +917,7 @@ ${u.hasPhone ? html`<div class="toggle"><div><b>${t('whatsappSetting')}</b><p cl
       <div class="row myacts" style="margin-top:6px">${!['hidden', 'fix', 'expired'].includes(l.status) ? html`<button class="btn ghost small" data-st="${l.id}" data-to="${l.status === 'sold' ? 'active' : 'sold'}">${l.status === 'sold' ? t('markActive') : t('markSold')}</button>` : ''}
       <button class="btn ghost small" data-del="${l.id}">${t('delete')}</button></div></div>`)}</div>` : html`<p class="mut">${t('noListings')}</p>`);
   mine.querySelectorAll('[data-st]').forEach((b) => b.onclick = async () => { await api('/listings/' + b.dataset.st, { method: 'PATCH', body: { status: b.dataset.to } }); render(); });
-  mine.querySelectorAll('[data-del]').forEach((b) => b.onclick = async () => { if (!confirm(t('confirmDelete'))) return; await api('/listings/' + b.dataset.del, { method: 'DELETE' }); render(); });
+  mine.querySelectorAll('[data-del]').forEach((b) => b.onclick = async () => { if (!(await confirmSheet(t('confirmDelete'), t('delete')))) return; await api('/listings/' + b.dataset.del, { method: 'DELETE' }); render(); });
   mine.querySelectorAll('[data-ext]').forEach((b) => b.onclick = async () => { await api('/listings/' + b.dataset.ext, { method: 'PATCH', body: { extend: true } }); toast(t('extended')); render(); });
 });
 
@@ -1018,8 +1018,10 @@ route(/^\/sell$/, async (app, _m, params) => {
   // Brouillon : si l'appli se ferme pendant « Vendre » (réseau, appel), on retrouve tout. Les photos non publiées sont gardées 1 jour par le serveur.
   const DRAFT = 'sellDraft:' + state.user.id;
   let draft = null;
-  if (!editId && ![...params.keys()].length) { try { draft = JSON.parse(localStorage[DRAFT] || 'null'); } catch { draft = null; } }
+  if (!editId) { try { draft = JSON.parse(localStorage[DRAFT] || 'null'); } catch { draft = null; } }
   if (draft && Date.now() - draft.at > 7 * 864e5) { localStorage.removeItem(DRAFT); draft = null; }
+  // Un brouillon n'est digne de la question « reprendre ? » que s'il a vraiment du contenu.
+  if (draft && !(draft.d?.photos?.length || draft.d?.title || draft.d?.description)) { localStorage.removeItem(DRAFT); draft = null; }
   let photosAt = draft?.photosAt || null;
   const keepDraft = () => {
     if (editId || !(d.photos.length || d.title || d.description)) return;
@@ -1169,6 +1171,8 @@ route(/^\/sell$/, async (app, _m, params) => {
       };
       $('#fgift').onchange = () => { save(); draw(); };
       app.querySelectorAll('input, select').forEach((i) => { if (i.id !== 'fgift') i.addEventListener('change', save); });
+      // Les champs texte (prix, ville) ne déclenchent « change » qu'à la perte de focus. On garde le brouillon à chaque frappe aussi.
+      ['pr', 'ci'].forEach((id) => { const el = $('#' + id); if (el) el.addEventListener('input', save); });
       $('#bk').onclick = () => { save(); step = 2; draw(); };
       rjabCheck();
       $('#pub').onclick = async (e) => {
@@ -1262,21 +1266,21 @@ route(/^\/c\/(\d+)$/, async (app, m) => {
   box.addEventListener('click', async (e) => {
     const r = e.target.closest('[data-mrep]');
     if (r) {
-      if (r.disabled || !confirm(t('reportMsgQ'))) return;
+      if (r.disabled || !(await confirmSheet(t('reportMsgQ'), t('reportMsg')))) return;
       try { await api(`/conversations/${id}/messages/${r.dataset.mrep}/report`, { method: 'POST', body: {} }); r.disabled = true; r.classList.add('done'); toast(t('reportMsgDone')); } catch { toast(t('errorGeneric')); }
       return;
     }
     const b = e.target.closest('[data-mdel]'); if (!b) return;
-    if (!confirm(t('delMsgQ'))) return;
+    if (!(await confirmSheet(t('delMsgQ'), t('delete')))) return;
     try { await api(`/conversations/${id}/messages/${b.dataset.mdel}`, { method: 'DELETE' }); const el = b.closest('.bubble'); el.classList.add('gone'); el.innerHTML = `🚫 ${t('msgDeleted')}`; } catch { toast(t('errorGeneric')); }
   });
   // Bloquer : plus aucun message entre vous deux (et il ne voit plus ton numéro).
   $('#dblock').onclick = async () => {
-    if (!c.blockedByMe && !confirm(t('blockQ').replace('%s', c.otherName || '?'))) return;
+    if (!c.blockedByMe && !(await confirmSheet(t('blockQ').replace('%s', c.otherName || '?'), t('block')))) return;
     await api(`/users/${c.otherId}/block`, { method: c.blockedByMe ? 'DELETE' : 'PUT' });
     toast(c.blockedByMe ? t('unblocked') : t('blockedDone')); render();
   };
-  $('#dconv').onclick = async () => { if (!confirm(t('delConvQ'))) return; await api(`/conversations/${id}`, { method: 'DELETE' }); refreshUnread(); go('/messages'); };
+  $('#dconv').onclick = async () => { if (!(await confirmSheet(t('delConvQ'), t('delConv')))) return; await api(`/conversations/${id}`, { method: 'DELETE' }); refreshUnread(); go('/messages'); };
   // Après un vrai échange, l'acheteur peut noter le vendeur (étoiles + petit mot).
   if (c.canReview) {
     let stars = 0;
@@ -1948,6 +1952,18 @@ function sheet(content) {
   requestAnimationFrame(() => el.classList.add('open'));
   return el;
 }
+// confirm() natif = bloque sur certains navigateurs (PWA Windows, in-app Instagram…). On garde la main avec une feuille.
+function confirmSheet(message, okLabel = null, cancelLabel = null) {
+  return new Promise((resolve) => {
+    const el = sheet(html`<div class="confirm-ask"><p>${message}</p>
+      <div class="row"><button type="button" class="btn ghost" data-no>${cancelLabel || t('cancel')}</button><button type="button" class="btn danger" data-yes>${okLabel || t('confirm')}</button></div></div>`);
+    let done = false;
+    const finish = (v) => { if (done) return; done = true; el.remove(); resolve(v); };
+    el.querySelector('[data-yes]').onclick = () => finish(true);
+    el.querySelector('[data-no]').onclick = () => finish(false);
+    el.addEventListener('click', (e) => { if (e.target === el) finish(false); }, true);
+  });
+}
 function openFilters(f = {}) {
   const el = sheet(html`<h2>${t('filters')}</h2><form id="ff" data-live="1">
     <div class="toggle gifttoggle"><span>🎁 ${t('gifts')}</span><input type="checkbox" name="gift" value="1" ${raw(f.gift ? 'checked' : '')}></div>
@@ -1991,9 +2007,38 @@ function openFilters(f = {}) {
 
 // ---------- Rjab eSamsar : recherche assistée ----------
 // ---------- 3am Rjab flottant en bas de l'écran, façon assistant des sites d'antan ----------
-const RJAB_HIDDEN = /^\/(decouvrir|c\/|sell|login|admin|legal)/;
+const RJAB_HIDDEN = /^\/(decouvrir|c\/|login|admin|legal)/;
 let rjabTipTimer;
+let rjabHelloTimer;
 let voteSeq = 0;
+// 3am Rjab et les nouveaux : compteur par visite, remis une seule fois par session.
+// Dès que l'utilisateur ouvre Rjab une seule fois, on arrête tout pour toujours.
+function rjabIsNew() {
+  try {
+    if (localStorage.rjabOpenedOnce === '1') return 0;
+    if (!sessionStorage.rjVisitCounted) {
+      const n = Math.min(Number(localStorage.rjabVisitCount || 0) + 1, 9);
+      localStorage.rjabVisitCount = String(n);
+      sessionStorage.rjVisitCounted = '1';
+    }
+    const n = Number(localStorage.rjabVisitCount || 0);
+    return n >= 1 && n <= 3 ? n : 0;
+  } catch { return 0; }
+}
+function rjabMarkOpened() { try { localStorage.rjabOpenedOnce = '1'; } catch {} }
+function rjabInputFocused() {
+  const a = document.activeElement;
+  return !!(a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.isContentEditable));
+}
+function rjabPickHello() {
+  const list = t('rjabHelloBubble').split('||').map((x) => x.trim()).filter(Boolean);
+  if (!list.length) return '';
+  const prev = Number(sessionStorage.rjHelloIdx ?? -1);
+  let i = Math.floor(Math.random() * list.length);
+  if (i === prev && list.length > 1) i = (i + 1) % list.length;
+  sessionStorage.rjHelloIdx = String(i);
+  return list[i];
+}
 const VOTE_TXT = { tn: { thanks: '3aychek 🙏', up: 'Jawba behia', down: 'Jawba mouch behia' }, ar: { thanks: 'يعيشك 🙏', up: 'جواب باهي', down: 'جواب موش باهي' }, msa: { thanks: 'شكرًا لك 🙏', up: 'إجابة جيدة', down: 'إجابة غير جيدة' },
   fr: { thanks: 'Merci 🙏', up: 'Bonne réponse', down: 'Réponse pas terrible' }, en: { thanks: 'Thanks 🙏', up: 'Good answer', down: 'Not a good answer' } };
 function renderRjabFab(path) {
@@ -2009,8 +2054,32 @@ function renderRjabFab(path) {
   }
   const hideTip = () => { fab.querySelector('.rj-tip').hidden = true; };
   fab.hidden = RJAB_HIDDEN.test(path.slice(0)) ;
-  hideTip(); clearTimeout(rjabTipTimer); fab.dataset.ask = '';
-  if (fab.hidden || sessionStorage.rjTipOff) return;
+  hideTip(); clearTimeout(rjabTipTimer); clearTimeout(rjabHelloTimer); fab.dataset.ask = '';
+  const newVisit = rjabIsNew();
+  fab.classList.toggle('is-new', newVisit > 0);
+  fab.classList.remove('is-waving', 'is-winking');
+  if (fab.hidden) return;
+  // Accueil des nouveaux visiteurs : salut + bulle sur l'accueil, uniquement pour les 2 premières visites.
+  if (newVisit && path === '/' && !sessionStorage.rjTipOff) {
+    const delay = newVisit === 1 ? 2500 : 3500;
+    const anim = newVisit === 1 ? 'is-waving' : 'is-winking';
+    const animDur = newVisit === 1 ? 1600 : 900;
+    rjabHelloTimer = setTimeout(() => {
+      if (window.scrollY > 80 || rjabInputFocused()) return;
+      fab.classList.add(anim);
+      setTimeout(() => fab.classList.remove(anim), animDur);
+      const text = rjabPickHello();
+      if (text) {
+        fab.querySelector('.rj-tip span').textContent = text;
+        fab.querySelector('.rj-tip').hidden = false;
+        sessionStorage.rjTips = String(Number(sessionStorage.rjTips || 0) + 1);
+        clearTimeout(rjabTipTimer);
+        rjabTipTimer = setTimeout(hideTip, 5500);
+      }
+    }, delay);
+    return;
+  }
+  if (sessionStorage.rjTipOff) return;
   const shown = Number(sessionStorage.rjTips || 0);
   if (shown >= 3) return;
   rjabTipTimer = setTimeout(() => {
@@ -2061,6 +2130,7 @@ function fixForm(host, { text, lang, reply, voteId }, done) {
   };
 }
 function openRjab(prefill = '') {
+  rjabMarkOpened();
   const el = sheet(html`<div class="rjab-head"><img src="${RJAB_IMG}" alt=""><div><b>Rjab eSamsar</b><small>${t('rjabTag')}</small></div><button class="ibtn" data-close aria-label="${t('back')}" style="margin-inline-start:auto;background:none">✕</button></div>
     <div class="rjab-chat" id="rchat"><div class="bubble">${rjabWelcome()}</div>
       <div class="chips" style="flex-wrap:wrap">${t('rjabExamples').split('|').map((x) => html`<button type="button" data-ex="${x}">${x}</button>`)}</div></div>
