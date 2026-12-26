@@ -30,6 +30,7 @@ import { getTotp, startTotpSetup, confirmTotpSetup, checkTotpCode, resetTotp, op
 import { bureauState, runBureau, readDay, decideDraft, editDraft, setBureauEnabled, PERSONAS, suggestMissions, runMission } from './bureau.js';
 import { metaStatus, publishToFacebook, publishToInstagram, metaHistory, metaConfiguredAsync, metaInstaReadyAsync, metaAppConfigured, metaOauthStartUrl, metaOauthFinish, clearConnection, metaRedirectUri } from './meta.js';
 import { detect as repostDetect, buildMessage as repostMsg, buildDescription as repostDesc, REPOST_LANGS, LANG_NAMES as REPOST_LANG_NAMES } from './reposts.js';
+import { scrapeFacebook, downloadImage, normalizeUrl as normalizeFbUrl } from './fb-scrape.js';
 
 export const api = express.Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 12 * 1024 * 1024, files: 1 } });
@@ -1839,9 +1840,12 @@ api.post('/admin/reposts', requireUser, requireAdmin, wrap(async (req, res) => {
   const lang = REPOST_LANGS.includes(req.body.lang) ? req.body.lang : d.lang;
   const nameTag = str(req.body.name_tag, 40);
   const message = repostMsg({ kind: 'ask', lang, nameTag });
-  const row = await one(`INSERT INTO repost_drafts(admin_id, fb_link, fb_text, lang, seller_phone, title, price, category, message)
-    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING ${REPOST_DRAFT_COLS}`,
-    [req.user.id, fbLink, fbText, lang, d.phone, d.title, d.price, d.category || '', message]);
+  // On garde gouvernorat et catégorie seulement s'ils passent la validation du catalogue.
+  const detCat = isCategory(d.category) ? d.category : '';
+  const detGov = isGovernorate(d.governorate) ? d.governorate : '';
+  const row = await one(`INSERT INTO repost_drafts(admin_id, fb_link, fb_text, lang, seller_phone, title, price, category, governorate, message)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING ${REPOST_DRAFT_COLS}`,
+    [req.user.id, fbLink, fbText, lang, d.phone, d.title, d.price, detCat, detGov, message]);
   await alog(req, 'repost_new', 'repost', row.id, fbLink || '');
   res.json({ draft: row });
 }));
@@ -1907,7 +1911,10 @@ api.post('/admin/reposts/:id/publish', requireUser, requireAdmin, wrap(async (re
   if (!isGovernorate(row.governorate)) return bad(res, 'bad_governorate');
   if (!Array.isArray(row.photo_ids) || row.photo_ids.length === 0) return bad(res, 'photo_needed');
   if (rude(res, row.title, row.fb_text)) return;
-  const description = repostDesc({ text: row.fb_text, phone: row.seller_phone, fbLink: row.fb_profile || row.fb_link, sellerName: row.seller_name });
+  const description = repostDesc({
+    text: row.fb_text, phone: row.seller_phone, fbLink: row.fb_profile || row.fb_link,
+    sellerName: row.seller_name, rental: repostDetect(row.fb_text).rental,
+  });
   const price = row.price == null ? null : Number(row.price);
   const l = await one(`INSERT INTO listings(user_id,title,description,price,category,governorate,city,condition)
     VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
@@ -1917,6 +1924,41 @@ api.post('/admin/reposts/:id/publish', requireUser, requireAdmin, wrap(async (re
   const out = await one(`UPDATE repost_drafts SET status='published', listing_id=$2, message=$3, published_at=now(), updated_at=now() WHERE id=$1 RETURNING ${REPOST_DRAFT_COLS}`, [id, l.id, thanks]);
   await alog(req, 'repost_publish', 'listing', l.id, `brouillon #${id}`);
   res.json({ draft: out, listing_id: l.id });
+}));
+
+// Récupère le texte et les photos d'un post Facebook public à partir de son URL.
+// On lit seulement ce qu'un visiteur non connecté verrait (mbasic + OpenGraph).
+// Les photos téléchargées entrent dans /photos comme n'importe quelle photo de l'admin
+// et peuvent ensuite être attachées au brouillon.
+// Rate limit serré (10 / 5 min) pour ne jamais ressembler à du crawling automatique.
+api.post('/admin/reprises/scrape', requireUser, requireAdmin, limiter(10, 5), wrap(async (req, res) => {
+  const url = normalizeFbUrl(req.body.url);
+  if (!url) return bad(res, 'bad_url');
+  const scraped = await scrapeFacebook(url);
+  if (!scraped.ok) return bad(res, scraped.reason || 'scrape_failed');
+
+  // On télécharge chaque image, on la nettoie via sharp (mêmes dimensions que /photos)
+  // et on l'insère sous le compte de l'admin. On n'arrête pas tout si une photo échoue.
+  const photoIds = [];
+  for (const src of scraped.images.slice(0, 10)) {
+    const buf = await downloadImage(src);
+    if (!buf) continue;
+    let out; try { out = await processPhoto(buf); } catch { continue; }
+    try {
+      if (r2On()) {
+        const key = `p/${crypto.randomUUID()}`;
+        await Promise.all([putPhoto(key + '/full.webp', out.full), putPhoto(key + '/thumb.webp', out.thumb)]);
+        const p = await one('INSERT INTO photos(user_id, storage_key) VALUES ($1,$2) RETURNING id', [req.user.id, key]);
+        photoIds.push(p.id);
+      } else {
+        const p = await one('INSERT INTO photos(user_id, full_data, thumb_data) VALUES ($1,$2,$3) RETURNING id', [req.user.id, out.full, out.thumb]);
+        photoIds.push(p.id);
+      }
+    } catch { /* on continue avec les photos suivantes */ }
+  }
+
+  await alog(req, 'repost_scrape', 'repost', null, `${scraped.source || ''} · ${photoIds.length} photo(s)`);
+  res.json({ text: scraped.text || '', photo_ids: photoIds, source: scraped.source || '' });
 }));
 
 api.delete('/admin/reposts/:id', requireUser, requireAdmin, wrap(async (req, res) => {

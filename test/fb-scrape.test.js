@@ -1,0 +1,155 @@
+// Tests du scraper Facebook (src/fb-scrape.js). On n'appelle PAS facebook.com depuis
+// les tests : on passe un fetchImpl de remplacement qui renvoie le HTML voulu.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  normalizeUrl, toMbasic, toDesktop, isLoginWall,
+  extractMbasicImages, extractMbasicText, scrapeFacebook,
+} from '../src/fb-scrape.js';
+
+// Fabrique un fetchImpl : accepte une table { urlOuSubstring: { status, html } } et renvoie
+// la 1re entrée dont l'URL d'appel contient la clé. Simule stream.body comme la vraie fetch.
+function mockFetch(routes) {
+  return async (url) => {
+    const found = Object.entries(routes).find(([k]) => url.includes(k));
+    if (!found) throw new Error('no_route:' + url);
+    const { status = 200, html = '' } = found[1];
+    const bytes = new TextEncoder().encode(html);
+    const body = {
+      getReader() {
+        let sent = false;
+        return {
+          read: async () => sent ? { done: true } : (sent = true, { value: bytes, done: false }),
+          cancel: async () => { },
+        };
+      },
+    };
+    return { status, ok: status >= 200 && status < 300, url, body };
+  };
+}
+
+test('normalizeUrl : garde facebook/m/mbasic/fb.watch, refuse le reste', () => {
+  assert.equal(normalizeUrl('https://www.facebook.com/post/123'), 'https://facebook.com/post/123');
+  assert.equal(normalizeUrl('https://m.facebook.com/x'), 'https://m.facebook.com/x');
+  assert.equal(normalizeUrl('https://mbasic.facebook.com/abc'), 'https://mbasic.facebook.com/abc');
+  assert.equal(normalizeUrl('https://fb.watch/abc'), 'https://fb.watch/abc');
+  assert.equal(normalizeUrl('https://evil.com/fb'), null);
+  assert.equal(normalizeUrl('pas une url'), null);
+  assert.equal(normalizeUrl(''), null);
+});
+
+test('toMbasic/toDesktop : réécrit le host', () => {
+  assert.equal(toMbasic('https://facebook.com/p/1'), 'https://mbasic.facebook.com/p/1');
+  assert.equal(toMbasic('https://m.facebook.com/p/1'), 'https://mbasic.facebook.com/p/1');
+  assert.equal(toMbasic('https://fb.watch/xyz'), 'https://fb.watch/xyz');
+  assert.equal(toDesktop('https://mbasic.facebook.com/p/1'), 'https://www.facebook.com/p/1');
+});
+
+test('isLoginWall : détecte redirection /login et formulaire', () => {
+  assert.equal(isLoginWall('', 'https://m.facebook.com/login/'), true);
+  assert.equal(isLoginWall('<form id="login_form"><input></form>', 'https://m.facebook.com/x'), true);
+  assert.equal(isLoginWall('<p>Vous devez vous connecter pour voir ce post</p>', 'https://m.facebook.com/x'), true);
+  assert.equal(isLoginWall('<p>Voiture à vendre</p>', 'https://m.facebook.com/x'), false);
+});
+
+test('extractMbasicImages : garde scontent/fbcdn, laisse le reste', () => {
+  const html = `
+    <img src="https://scontent-cdg.xx.fbcdn.net/v/t39/photo1.jpg" alt="">
+    <img src="https://static.xx.fbcdn.net/rsrc.php/avatar.png" alt="">
+    <img src="https://scontent-mrs.xx.fbcdn.net/photo2.webp" alt="">
+    <img src="https://external.com/pub.gif" alt="">
+  `;
+  const imgs = extractMbasicImages(html);
+  assert.ok(imgs.includes('https://scontent-cdg.xx.fbcdn.net/v/t39/photo1.jpg'));
+  assert.ok(imgs.includes('https://scontent-mrs.xx.fbcdn.net/photo2.webp'));
+  assert.ok(imgs.some((u) => u.includes('fbcdn') && u.includes('avatar')));
+  assert.ok(!imgs.some((u) => u.includes('external.com')));
+});
+
+test('extractMbasicText : prend le bloc le plus long, ignore le chrome mbasic', () => {
+  const html = `
+    <div>J'aime · Commenter · Partager</div>
+    <p>Polo diesel 2015, boîte manuelle, 160 000 km. Papiers en règle, visite OK. Prix 18500 DT, légèrement négociable. Contact 22 333 444.</p>
+    <nav><a href="/login">Se connecter</a></nav>
+  `;
+  const t = extractMbasicText(html);
+  assert.ok(t.includes('Polo diesel 2015'));
+  assert.ok(!t.includes('J\'aime'));
+});
+
+test('scrapeFacebook : bad_url pour un lien non Facebook', async () => {
+  const r = await scrapeFacebook('https://google.com/x', { fetchImpl: mockFetch({}) });
+  assert.deepEqual(r, { ok: false, reason: 'bad_url' });
+});
+
+test('scrapeFacebook : succès via mbasic, texte + photos', async () => {
+  const html = `
+    <html><body>
+      <p>Appartement S+2 à louer à La Marsa. 800 DT/mois. Pas d'intermédiaire. Contact 55 123 456.</p>
+      <img src="https://scontent.xx.fbcdn.net/v/t39/photo.jpg">
+    </body></html>
+  `;
+  const r = await scrapeFacebook('https://www.facebook.com/x/posts/1', {
+    fetchImpl: mockFetch({ 'mbasic.facebook.com': { status: 200, html } }),
+  });
+  assert.equal(r.ok, true);
+  assert.ok(r.text.includes('Appartement S+2'));
+  assert.equal(r.images.length, 1);
+  assert.equal(r.source, 'mbasic');
+});
+
+test('scrapeFacebook : login wall sur mbasic, repli OpenGraph sur desktop', async () => {
+  const login = '<form id="login_form"><input name="email"></form>';
+  const og = `
+    <html><head>
+      <meta property="og:description" content="Clio 2012 bon état, 15 000 DT">
+      <meta property="og:image" content="https://scontent.xx.fbcdn.net/og.jpg">
+    </head></html>
+  `;
+  const r = await scrapeFacebook('https://www.facebook.com/x', {
+    fetchImpl: mockFetch({ 'mbasic.facebook.com': { status: 200, html: login }, 'www.facebook.com': { status: 200, html: og } }),
+  });
+  assert.equal(r.ok, true);
+  assert.ok(r.text.includes('Clio 2012'));
+  assert.equal(r.images[0], 'https://scontent.xx.fbcdn.net/og.jpg');
+  assert.equal(r.source, 'og');
+});
+
+test('scrapeFacebook : login wall sur mbasic ET sur desktop → login_wall', async () => {
+  const login = '<form id="login_form"><input name="email"></form>';
+  const r = await scrapeFacebook('https://www.facebook.com/priv/posts/1', {
+    fetchImpl: mockFetch({ 'mbasic.facebook.com': { status: 200, html: login }, 'www.facebook.com': { status: 200, html: login } }),
+  });
+  assert.equal(r.ok, false);
+  assert.equal(r.reason, 'login_wall');
+});
+
+test('scrapeFacebook : 404 propre', async () => {
+  const r = await scrapeFacebook('https://www.facebook.com/x', {
+    fetchImpl: mockFetch({ 'mbasic.facebook.com': { status: 404, html: '' } }),
+  });
+  assert.deepEqual(r, { ok: false, reason: 'not_found' });
+});
+
+test('scrapeFacebook : 429 → rate_limited', async () => {
+  const r = await scrapeFacebook('https://www.facebook.com/x', {
+    fetchImpl: mockFetch({ 'mbasic.facebook.com': { status: 429, html: '' } }),
+  });
+  assert.deepEqual(r, { ok: false, reason: 'rate_limited' });
+});
+
+test('scrapeFacebook : page vide (ni texte ni photo) → empty', async () => {
+  const r = await scrapeFacebook('https://www.facebook.com/x', {
+    fetchImpl: mockFetch({ 'mbasic.facebook.com': { status: 200, html: '<html><body></body></html>' } }),
+  });
+  assert.equal(r.ok, false);
+  assert.equal(r.reason, 'empty');
+});
+
+test('scrapeFacebook : fetch échoué → fetch_failed', async () => {
+  const r = await scrapeFacebook('https://www.facebook.com/x', {
+    fetchImpl: async () => { throw new Error('boom'); },
+  });
+  assert.equal(r.ok, false);
+  assert.equal(r.reason, 'fetch_failed');
+});

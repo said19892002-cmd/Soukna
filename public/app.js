@@ -1895,7 +1895,8 @@ async function repostsOne(app, id) {
       <label for="rfbl">Lien du post Facebook</label><input id="rfbl" value="${d.fb_link}" placeholder="https://facebook.com/...">
       <label for="rfbp">Lien du profil Facebook du vendeur</label><input id="rfbp" value="${d.fb_profile}" placeholder="https://facebook.com/username">
       <label for="rfbt">Texte de l'annonce (colle depuis Facebook)</label><textarea id="rfbt" rows="5" placeholder="Colle ici le texte de l'annonce">${d.fb_text}</textarea>
-      <div class="row wrap"><button class="btn ghost small" id="rpaste">📋 Coller depuis le presse-papier</button> <button class="btn ghost small" id="rdetect">🔎 Deviner (langue, numéro, titre)</button></div>
+      <div class="row wrap"><button class="btn ghost small" id="rpaste">📋 Coller depuis le presse-papier</button> <button class="btn ghost small" id="rdetect">🔎 Deviner (langue, numéro, titre)</button> <button class="btn ghost small" id="rscrape">📥 Lire depuis Facebook</button></div>
+      <p class="mut small">« Lire depuis Facebook » essaie de prendre le texte et les photos d'un post public. Si le post demande une connexion, colle à la main.</p>
 
       <h2>2 · Photos (depuis ta galerie ou celle que Facebook partage)</h2>
       <div class="thumbs">${d.photo_ids.map((pid, i) => html`<div class="t"><img src="${photo(pid, 'thumb')}" alt=""><button data-rm="${i}" aria-label="Retirer">×</button></div>`)}
@@ -1962,6 +1963,23 @@ async function repostsOne(app, id) {
       catch { toast('Autorise l\'accès au presse-papier'); }
     };
     $('#rdetect').onclick = async () => { await autosave(); const r = await api('/admin/reposts/' + id); Object.assign(d, r.draft); draw(); toast('Détection faite'); };
+    $('#rscrape').onclick = async () => {
+      const url = $('#rfbl').value.trim();
+      if (!url) return toast('Colle d\'abord le lien du post Facebook');
+      await autosave();
+      const btn = $('#rscrape'); btn.disabled = true; const prev = btn.textContent; btn.textContent = '⏳ Lecture...';
+      try {
+        const s = await api('/admin/reprises/scrape', { method: 'POST', body: { url } });
+        const patch = {};
+        if (s.text) patch.fb_text = (d.fb_text ? d.fb_text + '\n\n' : '') + s.text;
+        if (Array.isArray(s.photo_ids) && s.photo_ids.length) patch.photo_ids = [...(d.photo_ids || []), ...s.photo_ids].slice(0, 10);
+        if (Object.keys(patch).length) { await save(patch); toast('Lecture OK' + (s.photo_ids?.length ? ` · ${s.photo_ids.length} photo(s)` : '')); draw(); }
+        else toast('Rien à reprendre sur ce post');
+      } catch (e) {
+        const why = { login_wall: 'le post demande une connexion Facebook', not_found: 'le post n\'est plus visible', bad_url: 'le lien n\'est pas reconnu', empty: 'rien de lisible sur ce post', rate_limited: 'ralentis un peu' }[e.message] || e.message;
+        toast('Lecture impossible : ' + why);
+      } finally { btn.disabled = false; btn.textContent = prev; }
+    };
     $('#rprep').onclick = async () => { await save({ ...readForm(), name_tag: $('#rname').value.trim(), message: '' }); draw(); toast('Message prêt'); };
     $('#rcopy').onclick = async () => { try { await navigator.clipboard.writeText($('#rmsg').value); toast('Message copié ✔'); } catch { toast('Copie impossible, sélectionne et copie à la main'); } };
     $('#rsent').onclick = async () => { await autosave(); await admAct('/admin/reposts/' + id + '/mark-sent', {}, 'Marqué comme envoyé'); go('/admin?t=reposts&id=' + id); };
@@ -1995,10 +2013,34 @@ route(/^\/admin\/reprises\/partage$/, async (app) => {
   const sp = new URLSearchParams(location.search);
   const fbLink = (sp.get('url') || '').slice(0, 500);
   const parts = [sp.get('title'), sp.get('text')].filter(Boolean);
-  const fbText = parts.join('\n').slice(0, 4000);
-  mount(app, html`<div class="page"><h1>Reprise d'annonce en cours...</h1><div class="loader"></div></div>`);
-  try { const n = await api('/admin/reposts', { method: 'POST', body: { fb_link: fbLink, fb_text: fbText } }); go('/admin?t=reposts&id=' + n.draft.id); }
-  catch (e) { toast('Erreur : ' + e.message); go('/admin?t=reposts'); }
+  let fbText = parts.join('\n').slice(0, 4000);
+  mount(app, html`<div class="page"><h1>Reprise d'annonce en cours...</h1>
+    <p class="mut" id="rstep">On prépare le brouillon...</p><div class="loader"></div></div>`);
+  let draftId = 0;
+  try {
+    const n = await api('/admin/reposts', { method: 'POST', body: { fb_link: fbLink, fb_text: fbText } });
+    draftId = n.draft.id;
+  } catch (e) { toast('Erreur : ' + e.message); return go('/admin?t=reposts'); }
+
+  // Si on a un lien Facebook, on tente l'extraction auto (texte + photos). L'admin peut
+  // continuer sans attendre : on l'enverra sur l'éditeur même si la lecture échoue.
+  const step = document.getElementById('rstep');
+  if (fbLink && /facebook|fb\.watch|fb\.me/i.test(fbLink)) {
+    if (step) step.textContent = 'On lit le post Facebook (texte et photos)...';
+    try {
+      const s = await api('/admin/reprises/scrape', { method: 'POST', body: { url: fbLink } });
+      const patch = {};
+      if (s.text && !fbText) patch.fb_text = s.text.slice(0, 4000);
+      if (Array.isArray(s.photo_ids) && s.photo_ids.length) patch.photo_ids = s.photo_ids.slice(0, 10);
+      if (Object.keys(patch).length) await api('/admin/reposts/' + draftId, { method: 'PUT', body: patch });
+      if (s.photo_ids?.length) toast(`${s.photo_ids.length} photo(s) reprise(s)`);
+    } catch (e) {
+      // Repli propre : on dit à l'admin de coller le texte à la main, puis on ouvre l'éditeur.
+      const why = { login_wall: 'le post demande une connexion Facebook', not_found: 'le post n\'est plus visible', bad_url: 'le lien n\'est pas reconnu', empty: 'rien de lisible sur ce post', rate_limited: 'Facebook nous demande de ralentir' }[e.message] || 'lecture refusée par Facebook';
+      toast('Impossible de lire le post (' + why + '). Colle le texte et les photos à la main.');
+    }
+  }
+  go('/admin?t=reposts&id=' + draftId);
 });
 route(/^\/admin\/u\/(\d+)$/, async (app, m) => {
   if (state.user?.role !== 'admin') return go('/');
