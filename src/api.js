@@ -1972,3 +1972,26 @@ api.delete('/admin/reposts/:id', requireUser, requireAdmin, wrap(async (req, res
   await alog(req, 'repost_delete', 'repost', id, '');
   res.json({ ok: true });
 }));
+
+// ─── Bouton Facebook (bookmarklet), côté admin ──────────────────────────────
+// Un petit lien à glisser dans la barre des favoris de Chrome. Depuis un post
+// Facebook où l'admin est connecté, un clic envoie URL + texte + photos vers
+// /bookmarklet/reprises (monté hors de /api dans server.js, à cause de
+// sameOrigin et de la limite de corps). Ici on gère seulement le jeton.
+api.get('/admin/reprises/bookmarklet-token', requireUser, requireAdmin, wrap(async (req, res) => {
+  let row = await one('SELECT token, created_at, last_used_at FROM admin_bookmarklet_tokens WHERE admin_id=$1', [req.user.id]);
+  if (!row) {
+    const token = crypto.randomBytes(24).toString('base64url');
+    row = await one('INSERT INTO admin_bookmarklet_tokens(admin_id, token) VALUES ($1,$2) RETURNING token, created_at, last_used_at', [req.user.id, token]);
+  }
+  res.json({ token: row.token, created_at: row.created_at, last_used_at: row.last_used_at });
+}));
+
+api.post('/admin/reprises/bookmarklet-token/rotate', requireUser, requireAdmin, wrap(async (req, res) => {
+  const token = crypto.randomBytes(24).toString('base64url');
+  const row = await one(`INSERT INTO admin_bookmarklet_tokens(admin_id, token) VALUES ($1,$2)
+    ON CONFLICT (admin_id) DO UPDATE SET token=EXCLUDED.token, created_at=now(), last_used_at=NULL
+    RETURNING token, created_at, last_used_at`, [req.user.id, token]);
+  await alog(req, 'bookmarklet_rotate', 'bookmarklet', null, '');
+  res.json({ token: row.token, created_at: row.created_at, last_used_at: row.last_used_at });
+}));

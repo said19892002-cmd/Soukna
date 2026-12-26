@@ -417,3 +417,16 @@ CREATE TABLE IF NOT EXISTS repost_drafts (
 );
 CREATE INDEX IF NOT EXISTS repost_drafts_status_idx ON repost_drafts(status, created_at DESC);
 CREATE INDEX IF NOT EXISTS repost_drafts_admin_idx ON repost_drafts(admin_id, created_at DESC);
+
+-- Bouton Facebook (bookmarklet) : un jeton par admin, qu'il copie dans un lien
+-- posé dans la barre des favoris de son navigateur. Depuis un post Facebook où
+-- il est connecté, un clic sur le bouton envoie l'URL, le texte et les images
+-- vers /admin/reprises/bookmarklet. Le jeton tient lieu d'authentification
+-- (CORS cross-origin, les cookies Swikna ne passent pas depuis facebook.com).
+CREATE TABLE IF NOT EXISTS admin_bookmarklet_tokens (
+  id BIGSERIAL PRIMARY KEY,
+  admin_id BIGINT NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+  token TEXT NOT NULL UNIQUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  last_used_at TIMESTAMPTZ
+);
