@@ -1976,7 +1976,7 @@ async function repostsOne(app, id) {
         if (Object.keys(patch).length) { await save(patch); toast('Lecture OK' + (s.photo_ids?.length ? ` · ${s.photo_ids.length} photo(s)` : '')); draw(); }
         else toast('Rien à reprendre sur ce post');
       } catch (e) {
-        const why = { login_wall: 'le post demande une connexion Facebook', not_found: 'le post n\'est plus visible', bad_url: 'le lien n\'est pas reconnu', empty: 'rien de lisible sur ce post', rate_limited: 'ralentis un peu' }[e.message] || e.message;
+        const why = { login_wall: 'le post demande une connexion Facebook. Depuis le téléphone, ouvre le post dans l\'app Facebook et utilise « Partager » vers Swikna, ça marche souvent. Sinon copie le texte à la main', not_found: 'le post n\'est plus visible', bad_url: 'le lien n\'est pas reconnu', empty: 'rien de lisible sur ce post', rate_limited: 'ralentis un peu' }[e.message] || e.message;
         toast('Lecture impossible : ' + why);
       } finally { btn.disabled = false; btn.textContent = prev; }
     };
