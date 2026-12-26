@@ -53,39 +53,60 @@ export function isShareUrl(url) {
   } catch { return false; }
 }
 
-// Suit l'URL de partage jusqu'à la vraie URL du post (via mbasic qui redirige vers la page).
-// Retourne l'URL canonique, ou l'URL de départ si pas de redirection.
-// On passe par mbasic pour éviter le JS, et on lit l'URL finale après follow.
+// Suit l'URL de partage jusqu'à la vraie URL du post. On tente d'abord la version
+// bureau avec un UA de navigateur : Facebook y sert une page HTML avec og:url qui
+// pointe vers l'URL canonique du post, même pour un visiteur déconnecté. Si ça ne
+// donne rien, on retombe sur mbasic, qui parfois suit la redirection.
 export async function resolveShareUrl(url, { fetchImpl = globalThis.fetch } = {}) {
+  // Tente 1 : desktop www.facebook.com + UA navigateur + lecture og:url.
+  const desktop = await tryResolveFrom(toDesktop(url), { fetchImpl, ua: UA_DESKTOP });
+  if (desktop) return desktop;
+  // Tente 2 : mbasic suit mieux les redirections HTTP classiques.
+  const mb = await tryResolveFrom(toMbasic(url), { fetchImpl, ua: UA });
+  if (mb) return mb;
+  return url;
+}
+
+async function tryResolveFrom(targetUrl, { fetchImpl, ua }) {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
   try {
-    // mbasic redirige plus proprement que www vers la vraie URL du post.
-    const u = new URL(url); u.hostname = 'mbasic.facebook.com';
-    const r = await fetchImpl(u.toString(), {
+    const r = await fetchImpl(targetUrl, {
       method: 'GET',
       redirect: 'follow',
       signal: ctrl.signal,
-      headers: { 'User-Agent': UA, 'Accept': 'text/html' },
+      headers: { 'User-Agent': ua, 'Accept': 'text/html,application/xhtml+xml', 'Accept-Language': 'fr,ar,en;q=0.8' },
     });
-    // r.url est l'URL finale après les redirections.
-    const finalUrl = r.url || url;
-    // Si la page finale est encore une URL de partage ou un login, on rend l'URL d'origine.
-    if (isShareUrl(finalUrl) || /\/login|\/checkpoint/.test(finalUrl)) {
-      // Dernière chance : regarder dans le HTML si une balise canonical ou og:url pointe vers un post.
-      try {
-        const buf = await readLimited(r.body, 256_000);
-        const html = new TextDecoder('utf-8', { fatal: false }).decode(buf);
-        const canonical = /<link[^>]+rel=["']canonical["'][^>]+href=["']([^"']+)["']/i.exec(html)?.[1]
-          || /<meta[^>]+property=["']og:url["'][^>]+content=["']([^"']+)["']/i.exec(html)?.[1];
-        if (canonical && !isShareUrl(canonical) && /facebook\.com/.test(canonical)) return canonical;
-      } catch { /* on rend l'URL d'origine */ }
-      return url;
+    const finalUrl = r.url || targetUrl;
+    // Cas idéal : la redirection HTTP nous a emmenés vers l'URL canonique.
+    if (!isShareUrl(finalUrl) && !/\/login|\/checkpoint/.test(finalUrl) && /facebook\.com/.test(finalUrl)) {
+      return finalUrl;
     }
-    return finalUrl;
-  } catch { return url; }
+    // Sinon : chercher og:url / al:web:url / canonical dans le HTML (Facebook y met
+    // l'URL vraie du post pour le partage social, même sur une page de partage).
+    try {
+      const buf = await readLimited(r.body, 512_000);
+      const html = new TextDecoder('utf-8', { fatal: false }).decode(buf);
+      const candidates = [
+        /<meta[^>]+property=["']og:url["'][^>]+content=["']([^"']+)["']/i,
+        /<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:url["']/i,
+        /<meta[^>]+property=["']al:web:url["'][^>]+content=["']([^"']+)["']/i,
+        /<link[^>]+rel=["']canonical["'][^>]+href=["']([^"']+)["']/i,
+      ];
+      for (const re of candidates) {
+        const m = re.exec(html);
+        const cand = m && decodeEntities(m[1]);
+        if (cand && !isShareUrl(cand) && /facebook\.com/.test(cand) && !/\/login|\/checkpoint/.test(cand)) return cand;
+      }
+    } catch { /* on tombe sur le retour null */ }
+    return null;
+  } catch { return null; }
   finally { clearTimeout(t); }
 }
+
+// UA navigateur de bureau. Facebook sert le HTML riche (avec og:url) aux visiteurs
+// desktop, et un placeholder quasi vide aux visiteurs mobiles anonymes.
+const UA_DESKTOP = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
 
 // URL du plugin d'embed de post Facebook. Rend du HTML pour les posts publics,
 // sans exiger de connexion, parce que c'est fait pour être intégré dans une page tierce.
