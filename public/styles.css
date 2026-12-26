@@ -498,8 +498,10 @@ html, body { overflow-x: clip; }
 /* ---------- Administration ---------- */
 .page.adm { max-width: 1100px; }
 .adm-head h1 { margin: 4px 0 10px; }
-.adm-tabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 14px; scrollbar-width: none; }
-.adm-tabs a { flex: none; text-decoration: none; padding: 8px 12px; border-radius: 999px; background: #fff; border: 1px solid var(--line); font-weight: 600; font-size: 14px; color: var(--dark); }
+/* Barre d'onglets /admin : les onglets s'empilent sur plusieurs lignes dès qu'ils ne tiennent plus,
+   pour que tous soient visibles (y compris « Bureau virtuel »), sur mobile comme sur ordinateur. */
+.adm-tabs { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 6px; margin-bottom: 14px; }
+.adm-tabs a { flex: none; text-decoration: none; padding: 8px 12px; border-radius: 999px; background: #fff; border: 1px solid var(--line); font-weight: 600; font-size: 14px; color: var(--dark); white-space: nowrap; }
 .adm-tabs a.on { background: var(--red); border-color: var(--red); color: #fff; }
 .adm-kpis { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 14px; }
 .adm-kpi { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 14px; text-decoration: none; color: var(--dark); display: flex; flex-direction: column; gap: 2px; }
