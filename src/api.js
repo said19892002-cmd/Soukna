@@ -28,6 +28,7 @@ import { waConfigured, startCheck } from './whatsapp.js';
 import { normalizePhone, normalizeMobile, hashCode, createSession, destroySession, requireUser, requireAdmin } from './auth.js';
 import { getTotp, startTotpSetup, confirmTotpSetup, checkTotpCode, resetTotp, openTotpSession, totpSessionValid, closeTotpSession, otpauthUrl } from './totp.js';
 import { bureauState, runBureau, readDay, decideDraft, editDraft, setBureauEnabled, PERSONAS, suggestMissions, runMission } from './bureau.js';
+import { metaStatus, publishToFacebook, publishToInstagram, metaHistory, metaConfiguredAsync, metaInstaReadyAsync, metaAppConfigured, metaOauthStartUrl, metaOauthFinish, clearConnection, metaRedirectUri } from './meta.js';
 import { detect as repostDetect, buildMessage as repostMsg, buildDescription as repostDesc, REPOST_LANGS, LANG_NAMES as REPOST_LANG_NAMES } from './reposts.js';
 
 export const api = express.Router();
@@ -1746,6 +1747,74 @@ api.put('/admin/bureau/drafts/:id', requireUser, requireBureau, wrap(async (req,
   const out = await editDraft(req.params.id, str(req.body.title, 200), str(req.body.body, 4000));
   if (!out) return res.status(404).json({ error: 'not_found_or_decided' });
   res.json(out);
+}));
+
+// ---- Publication Meta (Facebook Page + Instagram pro) depuis un brouillon validé ----
+// La config vit dans les variables Render : META_FB_PAGE_ID, META_FB_PAGE_TOKEN, META_IG_USER_ID.
+api.get('/admin/bureau/meta/status', requireUser, requireBureau, wrap(async (_req, res) => {
+  res.json(await metaStatus());
+}));
+api.get('/admin/bureau/meta/history', requireUser, requireBureau, wrap(async (req, res) => {
+  res.json({ history: await metaHistory(req.query.limit) });
+}));
+
+async function approvedDraftOr404(req, res) {
+  const id = Number(req.params.id) || 0;
+  const row = await one(`SELECT id::int, title, body, status FROM bureau_drafts WHERE id=$1`, [id]);
+  if (!row) { res.status(404).json({ error: 'not_found' }); return null; }
+  if (row.status !== 'approved') { res.status(409).json({ error: 'not_approved' }); return null; }
+  return row;
+}
+
+api.post('/admin/bureau/drafts/:id/publish-fb', requireUser, requireBureau, limiter(10, 60), wrap(async (req, res) => {
+  if (!(await metaConfiguredAsync())) return res.status(409).json({ error: 'meta_not_configured' });
+  const draft = await approvedDraftOr404(req, res); if (!draft) return;
+  const text = str(req.body?.text, 5000) || `${draft.title}\n\n${draft.body}`.trim();
+  const imageUrl = str(req.body?.imageUrl, 500) || null;
+  const out = await publishToFacebook({ draftId: draft.id, text, imageUrl });
+  await alog(req, out.ok ? 'meta_fb_ok' : 'meta_fb_ko', 'draft', draft.id, out.ok ? (out.externalId || '') : (out.error || ''));
+  res.status(out.ok ? 200 : 502).json(out);
+}));
+api.post('/admin/bureau/drafts/:id/publish-ig', requireUser, requireBureau, limiter(10, 60), wrap(async (req, res) => {
+  if (!(await metaInstaReadyAsync())) return res.status(409).json({ error: 'meta_not_configured' });
+  const draft = await approvedDraftOr404(req, res); if (!draft) return;
+  const caption = str(req.body?.text, 2200) || `${draft.title}\n\n${draft.body}`.trim();
+  const imageUrl = str(req.body?.imageUrl, 500);
+  if (!imageUrl) return bad(res, 'image_required');
+  const out = await publishToInstagram({ draftId: draft.id, caption, imageUrl });
+  await alog(req, out.ok ? 'meta_ig_ok' : 'meta_ig_ko', 'draft', draft.id, out.ok ? (out.externalId || '') : (out.error || ''));
+  res.status(out.ok ? 200 : 502).json(out);
+}));
+
+// ---- OAuth : connecter / déconnecter Facebook depuis le bureau --------------------------------
+// 1) Start : l'admin clique "Connecter Facebook". On génère l'URL de Facebook et on la renvoie.
+// 2) Callback : Facebook rappelle le navigateur sur /api/admin/bureau/meta/oauth/callback?code=...&state=...
+//    On échange le code, on garde le jeton Page longue durée en base, on referme la page vers /admin.
+api.get('/admin/bureau/meta/oauth/info', requireUser, requireBureau, wrap(async (_req, res) => {
+  res.json({ appConfigured: metaAppConfigured(), redirectUri: metaRedirectUri(), appId: process.env.META_APP_ID || null });
+}));
+api.post('/admin/bureau/meta/oauth/start', requireUser, requireBureau, limiter(10, 60), wrap(async (req, res) => {
+  const out = await metaOauthStartUrl();
+  await alog(req, 'meta_oauth_start', 'bureau', null, out.ok ? '' : (out.error || ''));
+  res.json(out);
+}));
+// Le callback n'exige PAS requireBureau (pas de cookie TOTP depuis la redirection Meta) mais exige
+// d'être un admin connecté. Le state en base valide l'origine de la requête.
+api.get('/admin/bureau/meta/oauth/callback', requireUser, requireAdmin, wrap(async (req, res) => {
+  const code = str(req.query.code, 1000);
+  const state = str(req.query.state, 200);
+  const out = await metaOauthFinish({ code, state });
+  await alog(req, out.ok ? 'meta_oauth_ok' : 'meta_oauth_ko', 'bureau', null, out.ok ? (out.pageName || '') : (out.error || ''));
+  // On ferme sur une page de résultat qui renvoie vers /admin?t=bureau. En POST pur, un admin peut
+  // aussi appeler /meta/oauth/finish ; ici on reste simple : HTML minimal.
+  const safe = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const msg = out.ok ? `Facebook connecté ✔ Page : ${safe(out.pageName || '')}${out.igLinked ? ' + Instagram' : ''}` : `Erreur : ${safe(out.error || '')}`;
+  res.status(out.ok ? 200 : 400).type('html').send(`<!doctype html><meta charset="utf-8"><title>Swikna · Meta</title><style>body{font-family:system-ui;padding:3em;text-align:center;color:#0B1D3A}a{display:inline-block;background:#E63946;color:#fff;padding:.7em 1.5em;border-radius:999px;text-decoration:none;margin-top:1em}</style><h2>${msg}</h2><a href="/admin?t=bureau">Retour au bureau</a>`);
+}));
+api.post('/admin/bureau/meta/disconnect', requireUser, requireBureau, wrap(async (req, res) => {
+  await clearConnection();
+  await alog(req, 'meta_disconnect', 'bureau', null, null);
+  res.json({ ok: true });
 }));
 
 // ---------- Reprise d'annonces Facebook (/admin/reprises) ----------

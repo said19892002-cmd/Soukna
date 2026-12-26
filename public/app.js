@@ -1564,13 +1564,15 @@ async function bureauMain(app, backupsToShow) {
   const face = (k) => PERSONA_FACES[k] || PERSONA_FACES.system;
 
   const render = async () => {
-    const [state, day] = await Promise.all([
+    const [state, day, meta] = await Promise.all([
       api('/admin/bureau/state'),
       api('/admin/bureau/day').catch(() => ({ day: '', tasks: [], drafts: [], messages: [] })),
+      api('/admin/bureau/meta/status').catch(() => ({ configured: false })),
     ]);
     if (!Object.keys(suggestions).length) {
       suggestions = await api('/admin/bureau/suggestions').catch(() => ({}));
     }
+    window.__swiknaMeta = meta;
     const pending = day.drafts.filter((d) => d.status === 'pending');
     const approved = day.drafts.filter((d) => d.status === 'approved');
     const rejected = day.drafts.filter((d) => d.status === 'rejected');
@@ -1611,6 +1613,16 @@ async function bureauMain(app, backupsToShow) {
         <div class="adm-kpi"><b>${pending.length}</b><span>rapports à relire</span></div>
       </div>
       ${state.lastError ? html`<p class="groq-err">⚠️ Dernière erreur : ${state.lastError.status} ${state.lastError.message || ''}</p>` : ''}
+
+      <div class="bu-meta ${meta.ok ? 'ok' : 'off'}">
+        ${meta.ok ? html`<span>📘 Connecté à <b>${meta.pageName || 'ta page Facebook'}</b>${meta.linkedIgId ? html` + 📸 Instagram` : ''}${meta.lastPost ? html` · dernier envoi ${dt(meta.lastPost.created_at)}` : ''}</span>
+          <span class="bu-meta-actions"><span class="mut small">${meta.tokenExpiresAt ? `Jeton expire : ${new Date(meta.tokenExpiresAt).toLocaleDateString('fr-FR')}` : 'Jeton longue durée'}</span>
+            <button class="btn ghost small" id="metadis">Déconnecter</button></span>`
+          : meta.appConfigured ? html`<span>🔌 Pas encore connecté à Facebook.</span>
+            <button class="btn small" id="metacon">📘 Connecter Facebook</button>`
+          : html`<span>🔌 Pas connecté. Il manque <code>META_APP_ID</code> et <code>META_APP_SECRET</code> dans Render. <a href="#" id="metahlp">Comment faire ?</a></span>`}
+        ${meta.reason === 'token_error' ? html`<span class="mut small">⚠️ ${meta.error || 'jeton refusé'}</span>` : ''}
+      </div>
 
       <div class="bu-team">
         ${PERSONA_ORDER.map((k) => {
@@ -1702,6 +1714,47 @@ async function bureauMain(app, backupsToShow) {
     app.querySelectorAll('[data-copy]').forEach((b) => b.addEventListener('click', async () => {
       try { await navigator.clipboard.writeText(b.dataset.copy); toast('Texte copié ✔'); } catch { toast('Copie impossible'); }
     }));
+    // Connecter / déconnecter Facebook (OAuth Meta) depuis le bandeau du haut.
+    $('#metacon')?.addEventListener('click', async (e) => {
+      e.preventDefault();
+      try {
+        const r = await api('/admin/bureau/meta/oauth/start', { method: 'POST' });
+        if (r.ok && r.url) window.location.href = r.url;
+        else toast('Non démarré : ' + (r.error || 'inconnu'));
+      } catch (err) { toast('Erreur : ' + (err.code || err.message || 'inconnue')); }
+    });
+    $('#metadis')?.addEventListener('click', async () => {
+      if (!confirm('Déconnecter Facebook ? Les publications via l\'admin seront désactivées jusqu\'à la prochaine connexion.')) return;
+      await api('/admin/bureau/meta/disconnect', { method: 'POST' }).catch(() => {});
+      toast('Déconnecté');
+      await render();
+    });
+    $('#metahlp')?.addEventListener('click', async (e) => {
+      e.preventDefault();
+      const info = await api('/admin/bureau/meta/oauth/info').catch(() => ({}));
+      alert(`Étapes depuis ton téléphone :\n\n1) developers.facebook.com/apps -> Créer une app Business\n2) Paramètres -> De base : copie l\'ID d\'application (App ID) et le Secret\n3) Dans Render -> service soukna-h19h -> Environment : ajoute META_APP_ID et META_APP_SECRET\n4) Dans l\'app Meta -> Facebook Login -> Settings : colle cette URL exacte dans "Valid OAuth Redirect URIs" :\n\n${info.redirectUri || 'https://swikna.com/api/admin/bureau/meta/oauth/callback'}\n\n5) Reviens ici, clique "Connecter Facebook".`);
+    });
+
+    // Publication Meta : pour Instagram, Meta exige une image publique en HTTPS.
+    app.querySelectorAll('[data-pub]').forEach((b) => b.addEventListener('click', async () => {
+      const id = b.dataset.id, kind = b.dataset.pub;
+      let imageUrl = null;
+      if (kind === 'ig') {
+        imageUrl = prompt('URL d\'une image publique (HTTPS) pour Instagram :\n(ex : https://swikna.com/visuels/carre-1080x1080.png)');
+        if (!imageUrl) return;
+      } else if (confirm('Ajouter une image à ce post Facebook ?')) {
+        imageUrl = prompt('URL de l\'image (HTTPS). Laisse vide pour un post texte seul :') || null;
+      }
+      b.disabled = true; b.textContent = '… en cours';
+      try {
+        const r = await api(`/admin/bureau/drafts/${id}/publish-${kind}`, { method: 'POST', body: { imageUrl } });
+        if (r.ok) {
+          toast(kind === 'ig' ? 'Publié sur Instagram ✔' : 'Publié sur Facebook ✔');
+          if (r.externalUrl) window.open(r.externalUrl, '_blank', 'noopener');
+        } else toast('Non publié : ' + (r.error || 'erreur inconnue'));
+      } catch (e) { toast('Erreur : ' + (e.code || e.message || 'inconnue')); }
+      finally { await render(); }
+    }));
     app.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', async () => {
       const id = b.dataset.edit;
       const card = b.closest('.bu-draft');
@@ -1768,6 +1821,8 @@ const PERSONAS_LABEL = { leila: 'Leïla', amira: 'Amira', hichem: 'Hichem', wali
 function draftCard(d) {
   const face = PERSONA_FACES[d.persona] || PERSONA_FACES.system;
   const pending = d.status === 'pending';
+  const meta = window.__swiknaMeta || { ok: false };
+  const canPublish = d.status === 'approved' && d.kind === 'post_fb' && meta.ok;
   return html`<div class="bu-draft" data-id="${d.id}" data-title="${d.title}" style="--c:${face.color}">
     <div class="bu-draft-head"><span>${face.emoji} <b>${d.title}</b></span>
       <span class="mut small">${DRAFT_KIND_LABEL[d.kind] || d.kind} · ${d.persona}${d.meta?.target ? ' · ' + d.meta.target : ''}</span></div>
@@ -1776,6 +1831,8 @@ function draftCard(d) {
       ${pending ? html`<button class="btn blue small" data-dec="${d.id}" data-v="approve">✅ Valider</button>
         <button class="btn ghost small" data-dec="${d.id}" data-v="reject">❌ Refuser</button>
         <button class="btn ghost small" data-edit="${d.id}">✏️ Modifier</button>` : ''}
+      ${canPublish ? html`<button class="btn small" data-pub="fb" data-id="${d.id}">📘 Publier sur Facebook</button>
+        ${meta.linkedIgId ? html`<button class="btn small" data-pub="ig" data-id="${d.id}">📸 Publier sur Instagram</button>` : ''}` : ''}
       <button class="btn ghost small" data-copy="${d.body}">📋 Copier le texte</button>
       ${!pending ? html`<span class="mut small">${d.status === 'approved' ? '✅ validé' : '❌ refusé'} · ${d.decided_at ? dt(d.decided_at) : ''}</span>` : ''}
     </div>
