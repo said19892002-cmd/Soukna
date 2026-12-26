@@ -1872,7 +1872,7 @@ async function repostsPage(app, sp) {
   const chips = Object.entries(REPOST_STATUS).map(([k, label]) => html`<a class="pill ${st === k ? 'on' : ''}" href="/admin?t=reposts&st=${k}">${label}${r.counts[k] ? ` (${r.counts[k]})` : ''}</a>`);
   mount(app, html`<div class="page adm">${admHead(app, 'reposts')}
     <p class="mut">Tu reprends une annonce vue sur Facebook, avec l'accord du vendeur, et tu la publies sur Swikna. Rien ne part sans ton geste. Facebook interdit l'envoi automatique de messages à des inconnus (compte bloqué) : tu copies le message préparé et tu l'envoies toi-même sur Messenger.</p>
-    <div class="row wrap"><button class="btn" id="new">➕ Nouvelle reprise</button> <a class="pill ${!st ? 'on' : ''}" href="/admin?t=reposts">Toutes</a> ${chips}</div>
+    <div class="row wrap"><button class="btn" id="new">➕ Nouvelle reprise</button> <a class="pill" href="/admin/reprises/bouton">🧲 Bouton Facebook</a> <a class="pill ${!st ? 'on' : ''}" href="/admin?t=reposts">Toutes</a> ${chips}</div>
     <div class="adm-list">${r.drafts.length ? r.drafts.map((d) => html`<a class="adm-row link" href="/admin?t=reposts&id=${d.id}">
       <span><b>${d.title || '(sans titre)'}</b> <span class="mut">#${d.id}</span></span>
       <span class="mut">${REPOST_STATUS[d.status] || d.status}${d.seller_phone ? ' · ' + d.seller_phone : ''}${d.category ? ' · ' + (catName(d.category) || d.category) : ''}${d.listing_id ? html` · <a href="/annonce/${d.listing_id}" onclick="event.stopPropagation()">voir l'annonce</a>` : ''}</span>
@@ -2050,6 +2050,69 @@ route(/^\/admin\/reprises\/partage$/, async (app) => {
   }
   go('/admin?t=reposts&id=' + draftId);
 });
+
+// Bouton Facebook (bookmarklet) : page d'installation. L'admin voit le jeton,
+// un lien prêt à glisser dans la barre des favoris, et la procédure en 2 étapes.
+route(/^\/admin\/reprises\/bouton$/, async (app) => {
+  if (state.user?.role !== 'admin') return go('/');
+  let tok;
+  try { tok = await api('/admin/reprises/bookmarklet-token'); }
+  catch (e) { return mount(app, html`<div class="page"><p>Erreur : ${e.message}</p></div>`); }
+  const draw = () => {
+    const origin = location.origin;
+    const js = buildBookmarkletJs(origin, tok.token);
+    const href = 'javascript:' + js;
+    mount(app, html`<div class="page adm">${admHead(app, 'reposts')}
+      <h1>🧲 Bouton Facebook</h1>
+      <p class="mut">Un petit lien à glisser dans la barre des favoris de ton navigateur sur ton ordinateur. Quand tu es sur un post Facebook et que tu es connecté à ton compte, un clic sur le bouton lit le texte et les photos du post et crée un brouillon de reprise ici, sans rien demander à Facebook.</p>
+
+      <h2>Étape 1 · Afficher la barre des favoris</h2>
+      <p class="mut">Dans Chrome, appuie sur <b>Ctrl + Maj + B</b>. Une fine barre apparaît juste sous l'adresse.</p>
+
+      <h2>Étape 2 · Glisser le bouton</h2>
+      <p class="mut">Maintiens le bouton bleu ci-dessous enfoncé et glisse-le sur la barre des favoris. C'est tout, tu peux l'utiliser.</p>
+      <p><a id="bm" class="btn" href="${href}" draggable="true">📥 Reprendre depuis Facebook</a></p>
+
+      <h2>Comment s'en servir</h2>
+      <ol class="mut">
+        <li>Ouvre le post Facebook dans ton navigateur.</li>
+        <li>Quand le post est bien ouvert, clique sur le bouton <b>📥 Reprendre depuis Facebook</b> dans la barre des favoris.</li>
+        <li>Swikna s'ouvre dans un nouvel onglet avec le brouillon prêt. Tu complètes et tu publies.</li>
+      </ol>
+
+      <h2>Détails</h2>
+      <ul class="mut">
+        <li>Le bouton prend jusqu'à 8 photos du post.</li>
+        <li>Le texte et les photos passent par un jeton personnel : personne d'autre ne peut créer des brouillons à ta place avec ce bouton.</li>
+        <li>Jeton créé le ${dt(tok.created_at)}${tok.last_used_at ? ' · dernière utilisation ' + dt(tok.last_used_at) : ' · pas encore utilisé'}.</li>
+      </ul>
+
+      <details><summary class="mut">Si tu dois le remplacer</summary>
+        <p class="mut">Clique sur « Changer le jeton » : l'ancien bouton ne marche plus et tu recommences l'étape 2 avec le nouveau lien.</p>
+        <button class="btn ghost small" id="rot">🔄 Changer le jeton</button>
+      </details>
+    </div>`);
+    const bm = document.getElementById('bm');
+    if (bm) bm.onclick = (e) => { e.preventDefault(); toast('Ne clique pas ici. Glisse ce bouton vers la barre des favoris en haut.'); };
+    const rot = document.getElementById('rot');
+    if (rot) rot.onclick = async () => {
+      if (!confirm('Changer le jeton ? L\'ancien bouton ne marchera plus et tu devras le remettre sur ta barre des favoris.')) return;
+      try { tok = await api('/admin/reprises/bookmarklet-token/rotate', { method: 'POST' }); toast('Nouveau jeton créé. Reglisse le bouton bleu.'); draw(); }
+      catch (e) { toast('Erreur : ' + e.message); }
+    };
+  };
+  draw();
+});
+
+// Construit le JS du bookmarklet. Doit rester identique à bookmarkletCode() côté serveur.
+// Sur un post Facebook : lit og:url + og:description, prend jusqu'à 8 images visibles
+// grandes, fetch chacune en blob, encode en base64, POST vers Swikna, ouvre le brouillon.
+function buildBookmarkletJs(origin, token) {
+  const o = String(origin).replace(/[^a-zA-Z0-9:/.-]/g, '');
+  const t = String(token).replace(/[^a-zA-Z0-9_-]/g, '');
+  return `(async()=>{try{const u=document.querySelector('meta[property="og:url"]')?.content||location.href;const x=document.querySelector('meta[property="og:description"]')?.content||document.querySelector('meta[name="description"]')?.content||'';const ii=[...document.querySelectorAll('img')].filter(i=>i.naturalWidth>400&&/scontent|fbcdn/.test(i.src)).slice(0,8);const bs=await Promise.all(ii.map(i=>fetch(i.src).then(r=>r.blob()).catch(()=>null)));const ds=(await Promise.all(bs.filter(Boolean).map(b=>new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.onerror=()=>r('');f.readAsDataURL(b);})))).filter(Boolean);const r=await fetch('${o}/bookmarklet/reprises',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:'${t}',url:u,text:x,images:ds})});const j=await r.json();if(j.draft_id)window.open('${o}'+j.redirect,'_blank');else alert('Swikna : '+(j.error||'erreur'));}catch(e){alert('Swikna : '+e.message);}})();`;
+}
+
 route(/^\/admin\/u\/(\d+)$/, async (app, m) => {
   if (state.user?.role !== 'admin') return go('/');
   const { user: u, listings, reports, log, msgReports } = await api('/admin/users/' + m[1]);

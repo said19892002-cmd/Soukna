@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { migrate, q, many, pool } from './db.js';
 import { loadUser, sameOrigin } from './auth.js';
 import { api } from './api.js';
+import { bookmarklet } from './bookmarklet.js';
 import { listingPage, robots, sitemap, categoryPage, ogImage, helpPage } from './seo.js';
 import { initPush } from './push.js';
 import { whatsappHook } from './whatsapp.js';
@@ -36,6 +37,9 @@ app.use((req, res, next) => {
   next();
 });
 app.use('/webhooks/whatsapp', whatsappHook);
+// Bookmarklet : POST cross-origin depuis facebook.com, auth par jeton, corps
+// pouvant atteindre 60 MB (photos base64). Monté AVANT /api et sa limite 100kb.
+app.use('/bookmarklet', bookmarklet);
 app.use('/api', sameOrigin, loadUser, api);
 app.get('/robots.txt', robots);
 app.get('/sitemap.xml', sitemap);
