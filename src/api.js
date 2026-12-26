@@ -1835,7 +1835,8 @@ api.get('/admin/reposts', requireUser, requireAdmin, wrap(async (req, res) => {
 api.post('/admin/reposts', requireUser, requireAdmin, wrap(async (req, res) => {
   const fbLink = str(req.body.fb_link || req.body.url, 500);
   const fbText = str(req.body.fb_text || req.body.text, 4000);
-  if (!fbLink && !fbText) return bad(res, 'need_link_or_text');
+  // Un brouillon peut naître vide : l'admin ouvre l'éditeur, colle le lien ou le texte dedans,
+  // puis clique « Lire depuis Facebook ». La validation des champs se fait au moment de publier.
   const d = repostDetect(fbText);
   const lang = REPOST_LANGS.includes(req.body.lang) ? req.body.lang : d.lang;
   const nameTag = str(req.body.name_tag, 40);
