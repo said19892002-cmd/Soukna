@@ -897,3 +897,43 @@ textarea.chatbox:focus { outline: none; border-color: var(--blue); box-shadow: 0
 .sheet.rjab-sheet { display: flex; flex-direction: column; overflow: hidden; max-height: min(88dvh, var(--vvh, 88dvh)); }
 .sheet.rjab-sheet .rjab-chat { flex: 1 1 auto; min-height: 0; max-height: none; }
 .sheet.rjab-sheet .rjab-form { flex: none; padding-top: 6px; }
+
+/* --- Bureau virtuel (/admin?t=bureau) --- */
+.bu-lock { max-width: 560px; margin: 2em auto; padding: 1.5em; background: #fff; border: 1px solid #e5e7eb; border-radius: 14px; box-shadow: 0 6px 24px rgba(0,0,0,.05); }
+.bu-lock h2 { margin: 0 0 .4em; }
+.bu-lock form { display: flex; gap: .6em; margin: .8em 0; }
+.bu-lock input { flex: 1; padding: .7em .9em; font-size: 1.1em; letter-spacing: .2em; text-align: center; border: 1px solid #d1d5db; border-radius: 10px; }
+.bu-secret { display: flex; align-items: center; gap: .5em; padding: .8em; background: #f3f4f6; border: 1px dashed #9ca3af; border-radius: 10px; margin: .6em 0; }
+.bu-secret code { font-family: ui-monospace, monospace; font-size: 1.05em; letter-spacing: .1em; flex: 1; word-break: break-all; }
+.bu-backups { background: #fff7ed; border: 1px solid #fdba74; border-radius: 12px; padding: 1em; margin: 1em 0; }
+.bu-codes { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: .5em; margin: .6em 0; }
+.bu-codes code { background: #fff; border: 1px solid #fdba74; border-radius: 6px; padding: .4em .6em; text-align: center; font-family: ui-monospace, monospace; letter-spacing: .08em; }
+.bu-bar { display: flex; justify-content: space-between; align-items: center; gap: 1em; flex-wrap: wrap; background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; padding: .8em 1em; margin: .6em 0; }
+.bu-actions { display: flex; gap: .5em; flex-wrap: wrap; }
+/* Les 4 bureaux en open-space 2D */
+.bu-office { display: grid; grid-template-columns: repeat(4, 1fr); gap: .8em; margin: 1em 0; }
+@media (max-width: 760px) { .bu-office { grid-template-columns: repeat(2, 1fr); } }
+.bu-desk { background: #fff; border: 1px solid #e5e7eb; border-top: 4px solid var(--c, #3b82f6); border-radius: 12px; padding: .8em; min-height: 180px; display: flex; flex-direction: column; gap: .4em; }
+.bu-face { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; font-size: 2em; position: relative; margin: 0 auto; }
+.bu-dot { position: absolute; bottom: 2px; right: 2px; width: 12px; height: 12px; border-radius: 50%; background: #d1d5db; border: 2px solid #fff; }
+.bu-dot.on { background: #22c55e; animation: bu-pulse 1.4s ease-in-out infinite; }
+.bu-dot.idle { background: #fbbf24; }
+@keyframes bu-pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.3); } }
+.bu-nameplate { text-align: center; }
+.bu-nameplate b { display: block; font-size: 1em; }
+.bu-nameplate span { font-size: .85em; color: #6b7280; }
+.bu-tasks { list-style: none; padding: 0; margin: .3em 0 0; font-size: .85em; color: #4b5563; }
+.bu-tasks li { padding: .15em 0; }
+.bu-cols { display: grid; grid-template-columns: 1.6fr 1fr; gap: 1em; margin: 1em 0; }
+@media (max-width: 760px) { .bu-cols { grid-template-columns: 1fr; } }
+.bu-col h3 { margin: 0 0 .5em; font-size: 1.05em; }
+.bu-draft { background: #fff; border: 1px solid #e5e7eb; border-left: 4px solid var(--c, #3b82f6); border-radius: 10px; padding: .7em .9em; margin: .5em 0; }
+.bu-draft.editing { background: #fefce8; }
+.bu-draft-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .5em; margin-bottom: .4em; }
+.bu-draft-body { white-space: pre-wrap; font-family: inherit; font-size: .95em; background: #f9fafb; padding: .6em .8em; border-radius: 8px; margin: 0; }
+.bu-edit { width: 100%; padding: .6em .8em; border: 1px solid #d1d5db; border-radius: 8px; font-family: inherit; font-size: .95em; }
+.bu-draft-actions { display: flex; gap: .4em; margin-top: .5em; flex-wrap: wrap; align-items: center; }
+.bu-chat { max-height: 420px; overflow-y: auto; }
+.bu-msg { display: grid; grid-template-columns: auto 1fr auto; gap: .6em; padding: .5em; border-bottom: 1px solid #f3f4f6; align-items: baseline; }
+.bu-who { color: var(--c, #6b7280); font-weight: 600; font-size: .85em; }
+.bu-body { font-size: .9em; }

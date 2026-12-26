@@ -308,3 +308,66 @@ CREATE TABLE IF NOT EXISTS rjab_fixes (bad TEXT PRIMARY KEY, good TEXT NOT NULL 
 -- Dons gratuits : annonce sans prix, pas de négociation, badge « Gratuit ».
 ALTER TABLE listings ADD COLUMN IF NOT EXISTS is_gift BOOLEAN NOT NULL DEFAULT FALSE;
 CREATE INDEX IF NOT EXISTS listings_gift_idx ON listings(status, bumped_at DESC) WHERE is_gift;
+
+-- Bureau virtuel (lot 18) : équipe de 4 personas IA (Leïla, Hichem, Amira, Walid) qui préparent des brouillons
+-- pour l'admin la nuit (3h-6h Tunis), rien ne sort du site sans validation.
+CREATE TABLE IF NOT EXISTS bureau_tasks (
+  id BIGSERIAL PRIMARY KEY,
+  day DATE NOT NULL,
+  persona TEXT NOT NULL,                              -- leila | hichem | amira | walid
+  title TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'todo',                -- todo | doing | done | skipped
+  result TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  done_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS bureau_tasks_day_idx ON bureau_tasks(day DESC, persona);
+
+-- Brouillons produits : posts, DM, idées, rapports. Chaque ligne attend ta validation.
+CREATE TABLE IF NOT EXISTS bureau_drafts (
+  id BIGSERIAL PRIMARY KEY,
+  day DATE NOT NULL,
+  persona TEXT NOT NULL,
+  kind TEXT NOT NULL,                                 -- post_fb | post_ig | dm_pro | idea | report | video_script | summary
+  title TEXT NOT NULL,
+  body TEXT NOT NULL,
+  meta JSONB NOT NULL DEFAULT '{}'::jsonb,            -- cible (ex: nom du pro), image hints, ville, catégorie...
+  status TEXT NOT NULL DEFAULT 'pending',             -- pending | approved | rejected
+  admin_note TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  decided_at TIMESTAMPTZ,
+  decided_by BIGINT REFERENCES users(id) ON DELETE SET NULL
+);
+CREATE INDEX IF NOT EXISTS bureau_drafts_day_idx ON bureau_drafts(day DESC, persona);
+CREATE INDEX IF NOT EXISTS bureau_drafts_status_idx ON bureau_drafts(status, created_at DESC);
+
+-- Fil interne du bureau : qui parle à qui. C'est le « petit Slack » visible dans /admin/bureau.
+CREATE TABLE IF NOT EXISTS bureau_messages (
+  id BIGSERIAL PRIMARY KEY,
+  day DATE NOT NULL,
+  from_who TEXT NOT NULL,                             -- leila | hichem | amira | walid | admin | system
+  to_who TEXT,                                        -- NULL = fil général
+  body TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS bureau_messages_day_idx ON bureau_messages(day DESC, created_at);
+
+-- Double sécurité TOTP pour /admin/bureau (code à 6 chiffres d'une appli type Google Authenticator, gratuit, sans SMS).
+-- secret_b32 : secret en base32 (format TOTP). backup_codes : 8 codes de secours hachés (un seul usage).
+CREATE TABLE IF NOT EXISTS admin_totp (
+  user_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  secret_b32 TEXT,                                    -- NULL tant que pas confirmé par un code valide
+  pending_b32 TEXT,                                   -- en cours de configuration (QR affiché, pas encore validé)
+  backup_codes TEXT[] NOT NULL DEFAULT '{}',          -- codes hachés SHA256, retirés à l'usage
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  activated_at TIMESTAMPTZ
+);
+
+-- Jeton de passage TOTP : court (12 h), prouve que l'admin a validé un code 2FA dans sa session.
+CREATE TABLE IF NOT EXISTS admin_totp_sessions (
+  token_hash TEXT PRIMARY KEY,
+  user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires_at TIMESTAMPTZ NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS admin_totp_sessions_user ON admin_totp_sessions(user_id);

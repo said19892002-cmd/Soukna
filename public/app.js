@@ -1323,7 +1323,7 @@ async function resetCard(box) {
     catch (err) { box.querySelector('#rse').textContent = 'Erreur : ' + (err.code || err.message); }
   };
 }
-const ADM_TABS = [['dash', '📊 Tableau de bord'], ['reports', '🚩 Signalements'], ['listings', '📦 Annonces'], ['photos', '🖼 Photos'], ['users', '👥 Comptes'], ['words', '🤬 Mots interdits'], ['log', '📜 Journal'], ['brain', '🧠 Cerveau de Rjab'], ['rjab', '🎓 École de Rjab'], ['groq', '⚡ Rjab × Groq']];
+const ADM_TABS = [['dash', '📊 Tableau de bord'], ['reports', '🚩 Signalements'], ['listings', '📦 Annonces'], ['photos', '🖼 Photos'], ['users', '👥 Comptes'], ['words', '🤬 Mots interdits'], ['log', '📜 Journal'], ['brain', '🧠 Cerveau de Rjab'], ['rjab', '🎓 École de Rjab'], ['groq', '⚡ Rjab × Groq'], ['bureau', '🏢 Bureau virtuel']];
 const ADM_ACT = { brain_add: '🧠 Mot ajouté au cerveau', brain_del: '🧠 Mot retiré du cerveau', brain_import: '🧠 Import de mots', brain_reply: '🧠 Réponse de Rjab modifiée', good_add: '✅ Mot autorisé', good_del: 'Mot autorisé retiré', ban: '⛔ Banni', unban: '✅ Débanni / réactivé', suspend: '⏸ Suspendu', verify: '☑️ Vérifié', unverify: 'Vérification retirée', wa_reset: '📵 Vérification WhatsApp retirée', hide: '🙈 Annonce masquée', fix: '↩️ Renvoyée au vendeur pour correction', fixed: '✏️ Corrigée par le vendeur', word_add: '🤬 Mot interdit ajouté', word_del: 'Mot interdit retiré', restore: '👁 Annonce remise en ligne', delete: '🗑 Annonce supprimée', dismiss: '👌 Signalement classé', msg_report_done: '💬 Signalement de message traité', groq_on: '⚡ Groq activé pour Rjab', groq_off: '⏸ Groq coupé (Rjab seul)', groq_batch: '🎓 Session d\'apprentissage Groq', rjab_ai_del: '🧠 Réponse Groq retirée', rjab_ai_keep: '⭐ Réponse Groq gardée' };
 const ST_LABEL = { fix: 'À corriger', active: 'En ligne', sold: 'Vendue', hidden: 'Masquée', expired: 'Expirée', deleted: 'Supprimée', suspended: 'Suspendue (compte banni)' };
 const dt = (d) => d ? new Date(d).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—';
@@ -1475,6 +1475,198 @@ async function groqPage(app) {
   }, 2000); };
   const s = await api('/admin/groq/stats'); draw(s); if (s.job?.running) poll();
 }
+
+// ---- Bureau virtuel (/admin?t=bureau) : équipe de 4 personas IA, protégée par double code TOTP ----
+const PERSONA_FACES = {
+  leila: { emoji: '🧑🏻‍💼', color: '#3b82f6' },
+  hichem: { emoji: '🧔🏻', color: '#f59e0b' },
+  amira: { emoji: '👩🏻‍💻', color: '#ef4444' },
+  walid: { emoji: '🧑🏻‍🔬', color: '#10b981' },
+  admin: { emoji: '👑', color: '#111' },
+  system: { emoji: '⚙️', color: '#6b7280' },
+};
+const DRAFT_KIND_LABEL = { post_fb: 'Post Facebook / Insta', post_ig: 'Post Instagram', dm_pro: 'Message à un pro', idea: 'Idée', report: 'Rapport', video_script: 'Script vidéo', summary: 'Synthèse' };
+
+async function bureauPage(app) {
+  mount(app, html`<div class="page adm">${admHead(app, 'bureau')}<div class="loader"></div></div>`);
+  const state = await api('/admin/bureau/state');
+  if (!state.unlocked) { await bureauLock(app, state); return; }
+  await bureauMain(app);
+}
+
+// Écran de déverrouillage : si le TOTP n'est pas encore activé, on propose le setup (secret + QR).
+// Sinon, on demande le code à 6 chiffres.
+async function bureauLock(app, state) {
+  const row = await api('/admin/totp');
+  if (!row.hasSecret) {
+    // Setup : on génère un secret, on affiche l'URL otpauth (à ouvrir dans l'appli d'authentification ou à saisir à la main).
+    let setup = row.pending ? null : await api('/admin/totp/setup', { method: 'POST' });
+    const render = () => mount(app, html`<div class="page adm">${admHead(app, 'bureau')}
+      <div class="bu-lock">
+        <h2>🔐 Première ouverture du bureau</h2>
+        <p class="mut">Pour entrer dans le bureau virtuel, tu dois ajouter un deuxième code. Ouvre une appli d'authentification gratuite sur ton téléphone : Google Authenticator, FreeOTP, Authy, Microsoft Authenticator… N'importe laquelle. Aucun SMS, aucun coût, à vie.</p>
+        ${setup ? html`
+          <div class="bu-setup">
+            <p><b>1.</b> Dans l'appli, choisis « Ajouter » puis « Saisir une clé de configuration » et colle la clé ci-dessous :</p>
+            <div class="bu-secret"><code id="busk">${setup.secret.match(/.{1,4}/g).join(' ')}</code>
+              <button class="btn ghost small" id="bucp">Copier</button></div>
+            <p class="mut small">Nom du compte : « Swikna Bureau », type : « Clé à durée limitée (TOTP) ».</p>
+            <p><b>2.</b> L'appli va afficher un code à 6 chiffres qui change toutes les 30 secondes. Tape-le ici :</p>
+            <form id="buf"><input name="code" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="123456" required>
+              <button class="btn blue">Activer le bureau</button></form>
+            <p class="mut small"><a href="/admin?t=bureau" id="bur">Recommencer la configuration</a></p>
+          </div>` : html`<p class="mut">Configuration en cours mais le secret a été oublié. <a href="#" id="burr">Recommencer</a>.</p>`}
+      </div></div>`);
+    render();
+    $('#bucp')?.addEventListener('click', async () => { try { await navigator.clipboard.writeText(setup.secret); toast('Clé copiée ✔'); } catch { /* ignoré */ } });
+    $('#buf')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        const r = await api('/admin/totp/confirm', { method: 'POST', body: { code: new FormData(e.target).get('code') } });
+        toast('Bureau déverrouillé ✔');
+        if (r.backups?.length) { try { localStorage.setItem('bureauBackups', JSON.stringify(r.backups)); } catch { /* ignoré */ } }
+        await bureauMain(app, r.backups);
+      } catch (err) { toast(err.code === 'bad_code' ? 'Code refusé, réessaie' : 'Erreur : ' + (err.message || err.code || 'inconnue')); }
+    });
+    $('#burr')?.addEventListener('click', async (e) => { e.preventDefault(); await api('/admin/totp/reset', { method: 'POST' }); await bureauPage(app); });
+    return;
+  }
+  // Déjà activé : on demande juste le code.
+  mount(app, html`<div class="page adm">${admHead(app, 'bureau')}
+    <div class="bu-lock">
+      <h2>🔐 Bureau virtuel</h2>
+      <p class="mut">Ouvre ton appli d'authentification et tape le code à 6 chiffres. Un code de secours (XXXXX-XXXXX) marche aussi.</p>
+      <form id="buf"><input name="code" inputmode="text" autocomplete="one-time-code" maxlength="11" placeholder="123456" required autofocus>
+        <button class="btn blue">Déverrouiller</button></form>
+      <p class="mut small">${row.backups} code(s) de secours restant(s). <a href="#" id="burs">Remettre la 2FA à zéro</a> (tu devras rescanner).</p>
+    </div></div>`);
+  $('#buf').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      await api('/admin/totp/check', { method: 'POST', body: { code: new FormData(e.target).get('code') } });
+      await bureauMain(app);
+    } catch (err) { toast(err.code === 'bad_code' ? 'Code refusé' : 'Erreur : ' + (err.message || err.code || 'inconnue')); }
+  });
+  $('#burs').addEventListener('click', async (ev) => { ev.preventDefault(); if (!confirm('Remettre la 2FA à zéro ? Tu devras rescanner avec l\'appli d\'authentification.')) return; await api('/admin/totp/reset', { method: 'POST' }); await bureauPage(app); });
+}
+
+async function bureauMain(app, backupsToShow) {
+  const render = async () => {
+    const [state, day] = await Promise.all([api('/admin/bureau/state'), api('/admin/bureau/day').catch(() => ({ day: '', tasks: [], drafts: [], messages: [] }))]);
+    const pending = day.drafts.filter((d) => d.status === 'pending');
+    const approved = day.drafts.filter((d) => d.status === 'approved');
+    const rejected = day.drafts.filter((d) => d.status === 'rejected');
+    const pct = Math.min(100, Math.round((state.calls / (state.dailyMax || 1)) * 100));
+    const busy = (k) => day.tasks.some((t) => t.persona === k && t.status !== 'done');
+    const face = (k) => PERSONA_FACES[k] || PERSONA_FACES.system;
+    mount(app, html`<div class="page adm">${admHead(app, 'bureau')}
+      ${backupsToShow?.length ? html`<div class="bu-backups">
+        <b>📝 8 codes de secours (garde-les en lieu sûr, chacun ne marche qu'une seule fois)</b>
+        <div class="bu-codes">${backupsToShow.map((c) => html`<code>${c}</code>`)}</div>
+        <p class="mut small">Imprime-les ou copie-les. Je ne pourrai pas te les montrer à nouveau.</p>
+      </div>` : ''}
+      <div class="bu-bar">
+        <div><b>${state.enabled ? 'Bureau ouvert' : 'Bureau fermé'}</b> · ${state.hasKey ? '' : html`<span class="pill r">pas de clé Groq</span>`}
+          ${state.running ? html`<span class="pill g">en train de travailler…</span>` : ''}
+          ${state.lastRunDay ? html`<span class="mut">dernière journée : ${state.lastRunDay}</span>` : html`<span class="mut">jamais lancé</span>`}</div>
+        <div class="bu-actions">
+          <button class="btn ${state.enabled ? 'ghost' : ''}" id="buto">${state.enabled ? '⏸ Fermer' : '▶️ Rouvrir'}</button>
+          <button class="btn blue" id="burun" ${raw(state.running || !state.enabled || !state.hasKey ? 'disabled' : '')}>🌙 Lancer la journée maintenant</button>
+          <button class="btn ghost small" id="bulock">🔒 Verrouiller</button>
+        </div>
+      </div>
+      <div class="adm-kpis">
+        <div class="adm-kpi"><b>${state.calls}</b><span>appels du bureau aujourd'hui · plafond ${state.dailyMax}</span></div>
+        <div class="adm-kpi"><b>${pct} %</b><span>plafond du bureau consommé</span></div>
+        <div class="adm-kpi"><b>${state.rjabPct} %</b><span>Rjab a consommé · seuil ${state.rjabSafe} % (au-delà, le bureau saute)</span></div>
+        <div class="adm-kpi"><b>${state.tunisHour}h</b><span>heure Tunis · créneau nocturne ${state.nightStart}h-${state.nightEnd}h</span></div>
+        <div class="adm-kpi"><b>${pending.length}</b><span>brouillons en attente de ta validation</span></div>
+        <div class="adm-kpi"><b>${approved.length}</b><span>prêts à publier (validés)</span></div>
+      </div>
+      ${state.lastError ? html`<p class="groq-err">⚠️ Dernière erreur : ${state.lastError.status} ${state.lastError.message || ''}</p>` : ''}
+      <div class="bu-office">
+        ${['leila', 'hichem', 'amira', 'walid'].map((k) => {
+          const p = state.personas.find((x) => x.key === k) || { name: k, title: '' };
+          const f = face(k);
+          const active = busy(k) || state.running;
+          return html`<div class="bu-desk" style="--c:${f.color}">
+            <div class="bu-face" style="background:${f.color}1a">${f.emoji}
+              <i class="bu-dot ${active ? 'on' : 'idle'}" title="${active ? 'en train de travailler' : 'disponible'}"></i></div>
+            <div class="bu-nameplate"><b>${p.name}</b><span>${p.title}</span></div>
+            <ul class="bu-tasks">${day.tasks.filter((t) => t.persona === k).map((t) => html`<li>${t.status === 'done' ? '✓' : t.status === 'skipped' ? '⤫' : '…'} ${t.title}${t.status === 'skipped' && t.result ? html` <span class="mut">(${t.result})</span>` : ''}</li>`) || ''}</ul>
+          </div>`;
+        })}
+      </div>
+      <div class="bu-cols">
+        <div class="bu-col">
+          <h3>📬 Brouillons prêts à valider${day.day ? ` · ${day.day}` : ''}</h3>
+          ${pending.length ? pending.map(draftCard) : html`<p class="mut">Aucun brouillon en attente.</p>`}
+          ${approved.length ? html`<h3 style="margin-top:1.5em">✅ Validés, prêts à copier</h3>${approved.map(draftCard)}` : ''}
+          ${rejected.length ? html`<details><summary class="mut">${rejected.length} brouillon(s) refusé(s)</summary>${rejected.map(draftCard)}</details>` : ''}
+        </div>
+        <div class="bu-col">
+          <h3>💬 Fil du bureau</h3>
+          ${day.messages.length ? html`<div class="bu-chat">${day.messages.map((m) => html`<div class="bu-msg" style="--c:${face(m.from_who).color}">
+            <span class="bu-who">${face(m.from_who).emoji} ${m.from_who}</span>
+            <span class="bu-body">${m.body}</span>
+            <span class="mut small">${dt(m.created_at)}</span></div>`)}</div>` : html`<p class="mut">Aucune discussion aujourd'hui.</p>`}
+        </div>
+      </div>
+    </div>`);
+    $('#buto').addEventListener('click', async () => { await api('/admin/bureau/toggle', { method: 'POST', body: { on: !state.enabled } }); await render(); });
+    $('#burun').addEventListener('click', async () => {
+      if (!confirm('Lancer la journée maintenant ? (hors du créneau nocturne, cela consommera du quota Groq tout de suite)')) return;
+      const r = await api('/admin/bureau/run', { method: 'POST', body: { force: true } }).catch((e) => ({ ok: false, reason: e.code || e.message }));
+      if (!r.ok) toast('Session non lancée : ' + (r.reason || 'inconnu'));
+      else toast('Session terminée · ' + (r.summary ? `synthèse #${r.summary}` : 'ok'));
+      await render();
+    });
+    $('#bulock').addEventListener('click', async () => { await api('/admin/totp/lock', { method: 'POST' }); await bureauPage(app); });
+    app.querySelectorAll('[data-dec]').forEach((b) => b.addEventListener('click', async () => {
+      await api('/admin/bureau/drafts/' + b.dataset.dec + '/decide', { method: 'POST', body: { decision: b.dataset.v, note: '' } });
+      toast(b.dataset.v === 'approve' ? 'Validé ✔' : 'Refusé');
+      await render();
+    }));
+    app.querySelectorAll('[data-copy]').forEach((b) => b.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(b.dataset.copy); toast('Texte copié ✔'); } catch { toast('Copie impossible'); }
+    }));
+    app.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', async () => {
+      const id = b.dataset.edit;
+      const card = b.closest('.bu-draft');
+      const body = card.querySelector('.bu-draft-body');
+      if (card.classList.contains('editing')) return;
+      card.classList.add('editing');
+      const ta = document.createElement('textarea'); ta.value = body.textContent; ta.rows = 6; ta.className = 'bu-edit';
+      body.replaceWith(ta);
+      const save = document.createElement('button'); save.className = 'btn blue small'; save.textContent = 'Enregistrer';
+      b.replaceWith(save);
+      save.addEventListener('click', async () => {
+        await api('/admin/bureau/drafts/' + id, { method: 'PUT', body: { title: card.dataset.title, body: ta.value } });
+        toast('Enregistré ✔'); await render();
+      });
+    }));
+  };
+  await render();
+  if (backupsToShow?.length) { try { localStorage.removeItem('bureauBackups'); } catch { /* ignoré */ } }
+}
+
+// Une carte de brouillon (texte copiable, boutons valider / refuser / modifier).
+function draftCard(d) {
+  const face = PERSONA_FACES[d.persona] || PERSONA_FACES.system;
+  const pending = d.status === 'pending';
+  return html`<div class="bu-draft" data-id="${d.id}" data-title="${d.title}" style="--c:${face.color}">
+    <div class="bu-draft-head"><span>${face.emoji} <b>${d.title}</b></span>
+      <span class="mut small">${DRAFT_KIND_LABEL[d.kind] || d.kind} · ${d.persona}${d.meta?.target ? ' · ' + d.meta.target : ''}</span></div>
+    <pre class="bu-draft-body">${d.body}</pre>
+    <div class="bu-draft-actions">
+      ${pending ? html`<button class="btn blue small" data-dec="${d.id}" data-v="approve">✅ Valider</button>
+        <button class="btn ghost small" data-dec="${d.id}" data-v="reject">❌ Refuser</button>
+        <button class="btn ghost small" data-edit="${d.id}">✏️ Modifier</button>` : ''}
+      <button class="btn ghost small" data-copy="${d.body}">📋 Copier le texte</button>
+      ${!pending ? html`<span class="mut small">${d.status === 'approved' ? '✅ validé' : '❌ refusé'} · ${d.decided_at ? dt(d.decided_at) : ''}</span>` : ''}
+    </div>
+  </div>`;
+}
 // Une ligne « annonce » avec les actions de modération (même présentation partout dans l'admin).
 const admLRow = (l, extra = '') => html`<div class="adm-row" data-row="${l.id}">
   <div class="adm-lr">${l.photo ? html`<img src="${photo(l.photo, 'thumb')}" alt="" width="480" height="640" loading="lazy" decoding="async">` : ''}<div><a href="/annonce/${l.id}"><b>${l.title}</b></a>
@@ -1616,6 +1808,8 @@ route(/^\/admin$/, async (app) => {
     await brainPage(app, sp);
   } else if (tab === 'groq') {
     await groqPage(app);
+  } else if (tab === 'bureau') {
+    await bureauPage(app);
   } else if (tab === 'log') {
     const { log } = await api('/admin/log');
     mount(app, html`<div class="page adm">${admHead(app, tab)}<p class="mut">Toutes les actions faites depuis l'administration, les plus récentes d'abord.</p>

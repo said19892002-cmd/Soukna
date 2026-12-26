@@ -26,6 +26,8 @@ import { aiFallback, aiStatus, loadAiMemory, setGroqEnabled, startBatch, batchSt
 import { findBadWord, addBadWord, delBadWord, customWords, addGoodWord, delGoodWord, goodWords } from './profanity.js';
 import { waConfigured, startCheck } from './whatsapp.js';
 import { normalizePhone, normalizeMobile, hashCode, createSession, destroySession, requireUser, requireAdmin } from './auth.js';
+import { getTotp, startTotpSetup, confirmTotpSetup, checkTotpCode, resetTotp, openTotpSession, totpSessionValid, closeTotpSession, otpauthUrl } from './totp.js';
+import { bureauState, runBureau, readDay, decideDraft, editDraft, setBureauEnabled, PERSONAS } from './bureau.js';
 
 export const api = express.Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 12 * 1024 * 1024, files: 1 } });
@@ -1603,4 +1605,94 @@ api.get('/admin/log', requireUser, requireAdmin, wrap(async (_req, res) => {
       CASE WHEN g.target_type='user' THEN (SELECT coalesce(display_name, '#' || id) FROM users WHERE id=g.target_id)
            WHEN g.target_type='listing' THEN (SELECT title FROM listings WHERE id=g.target_id) END target
     FROM admin_log g LEFT JOIN users a ON a.id=g.admin_id ORDER BY g.created_at DESC LIMIT 100`) });
+}));
+
+// ---------- Double sécurité TOTP + Bureau virtuel (/admin/bureau) ----------
+// La page du bureau est protégée en plus par un code à 6 chiffres d'une appli type Google Authenticator.
+// L'admin scanne un QR une seule fois ; le jeton de passage (cookie) dure 12 h.
+const BUREAU_COOKIE = 'bu_tok';
+const bureauCookieOpts = () => ({ httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', path: '/', maxAge: 12 * 3600 * 1000 });
+
+// État TOTP du compte connecté : setup requis, en cours, activé, et nombre de codes de secours restants.
+api.get('/admin/totp', requireUser, requireAdmin, wrap(async (req, res) => {
+  const row = await getTotp(req.user.id);
+  const unlocked = await totpSessionValid(req.user.id, req.cookies?.[BUREAU_COOKIE]);
+  res.json({
+    hasSecret: !!row?.secret_b32, activatedAt: row?.activated_at || null,
+    pending: !!row?.pending_b32, backups: (row?.backup_codes || []).length,
+    unlocked,
+  });
+}));
+api.post('/admin/totp/setup', requireUser, requireAdmin, limiter(10, 60), wrap(async (req, res) => {
+  const row = await getTotp(req.user.id);
+  if (row?.secret_b32) return bad(res, 'already_setup');
+  const secret = await startTotpSetup(req.user.id);
+  const account = req.user.email || req.user.phone || ('admin#' + req.user.id);
+  res.json({ secret, url: otpauthUrl({ account, issuer: 'Swikna Bureau', secretB32: secret }) });
+}));
+api.post('/admin/totp/confirm', requireUser, requireAdmin, limiter(20, 60), wrap(async (req, res) => {
+  const out = await confirmTotpSetup(req.user.id, str(req.body.code, 10));
+  if (!out.ok) return bad(res, out.reason || 'bad_code');
+  const token = await openTotpSession(req.user.id);
+  res.cookie(BUREAU_COOKIE, token, bureauCookieOpts());
+  res.json({ ok: true, backups: out.backups });
+}));
+api.post('/admin/totp/check', requireUser, requireAdmin, limiter(30, 60), wrap(async (req, res) => {
+  const out = await checkTotpCode(req.user.id, str(req.body.code, 20));
+  if (!out.ok) return bad(res, out.reason || 'bad_code');
+  const token = await openTotpSession(req.user.id);
+  res.cookie(BUREAU_COOKIE, token, bureauCookieOpts());
+  res.json({ ok: true, usedBackup: !!out.usedBackup });
+}));
+api.post('/admin/totp/lock', requireUser, requireAdmin, wrap(async (req, res) => {
+  await closeTotpSession(req.cookies?.[BUREAU_COOKIE]);
+  res.clearCookie(BUREAU_COOKIE, { path: '/' });
+  res.json({ ok: true });
+}));
+api.post('/admin/totp/reset', requireUser, requireAdmin, limiter(5, 3600), wrap(async (req, res) => {
+  await resetTotp(req.user.id);
+  res.clearCookie(BUREAU_COOKIE, { path: '/' });
+  await alog(req, 'totp_reset', 'user', req.user.id, '2FA remise à zéro par le titulaire du compte');
+  res.json({ ok: true });
+}));
+
+// Toutes les routes bureau exigent TOTP en plus d'admin.
+async function requireBureau(req, res, next) {
+  if (req.user?.role !== 'admin') return res.status(403).json({ error: 'forbidden' });
+  const ok = await totpSessionValid(req.user.id, req.cookies?.[BUREAU_COOKIE]);
+  if (!ok) return res.status(403).json({ error: 'totp_required' });
+  next();
+}
+
+api.get('/admin/bureau/state', requireUser, requireAdmin, wrap(async (_req, res) => {
+  const [s, personas] = await Promise.all([bureauState(), Promise.resolve(Object.entries(PERSONAS).map(([k, p]) => ({ key: k, name: p.name, title: p.title, tone: p.tone })))]);
+  res.json({ ...s, personas });
+}));
+api.get('/admin/bureau/day', requireUser, requireBureau, wrap(async (req, res) => {
+  const day = String(req.query.day || '').match(/^\d{4}-\d{2}-\d{2}$/) ? req.query.day : null;
+  res.json(await readDay(day));
+}));
+api.post('/admin/bureau/run', requireUser, requireBureau, limiter(10, 60), wrap(async (req, res) => {
+  const force = req.body?.force === true || req.body?.force === 'true';
+  const out = await runBureau({ force, trigger: 'manual' });
+  await alog(req, 'bureau_run', 'bureau', null, `résultat ${out.reason || 'ok'}`);
+  res.json(out);
+}));
+api.post('/admin/bureau/toggle', requireUser, requireBureau, wrap(async (req, res) => {
+  const on = await setBureauEnabled(!!req.body?.on);
+  await alog(req, on ? 'bureau_on' : 'bureau_off', 'bureau', null, null);
+  res.json({ enabled: on });
+}));
+api.post('/admin/bureau/drafts/:id/decide', requireUser, requireBureau, wrap(async (req, res) => {
+  const decision = str(req.body.decision, 20);
+  if (!['approve', 'reject'].includes(decision)) return bad(res, 'bad_decision');
+  const out = await decideDraft(req.params.id, decision, req.user, str(req.body.note, 400));
+  if (!out) return res.status(404).json({ error: 'not_found' });
+  await alog(req, 'bureau_' + decision, 'draft', Number(req.params.id) || 0, str(req.body.note, 200));
+  res.json(out);
+}));
+api.put('/admin/bureau/drafts/:id', requireUser, requireBureau, wrap(async (req, res) => {
+  const out = await editDraft(req.params.id, str(req.body.title, 200), str(req.body.body, 4000));
+  if (!out) return res.status(404).json({ error: 'not_found_or_decided' });
+  res.json(out);
 }));
