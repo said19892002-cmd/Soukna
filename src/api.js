@@ -805,12 +805,43 @@ async function rjabInner(text, uiLang, user, pref, ctx) {
     const tr = reuse(f, (x) => String(x).replace(INTENT_WORDS, ' ')); f = tr.f;
     // Caractéristiques comprises (« diesel », « 2016 », « 128 go ») : elles vont dans le titre et pré-remplissent le formulaire.
     const sub1 = f.category && f.sub ? f.sub.split(',')[0] : null;
+    const sub = subOf(f.category, sub1);
     const exact = {};
     for (const [k, v] of Object.entries(f.attrs || {})) { const b = k.replace(/_(min|max)$/, ''); if (exact[b] == null) exact[b] = v; }
+    // Rjab relit le texte brut et reconnaît marque, modèle, couleur et carrosserie quand le vendeur les a dits :
+    // sans ça il laissait « Peugeot » dans le titre libre au lieu de les pousser dans les champs.
+    const rawText = ' ' + String(text).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\p{L}\p{N}+\s]/gu, ' ').replace(/\s+/g, ' ') + ' ';
+    const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (sub) for (const fl of sub.fields) {
+      if (exact[fl.id] != null || fl.type !== 'select' || !fl.options?.length) continue;
+      for (const opt of fl.options) {
+        if (!opt.id || opt.id === 'other') continue;
+        const label = opt.fr.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        if (!label || label.length < 2) continue;
+        if (new RegExp('(?<![\\p{L}\\p{N}])' + esc(label) + '(?:e|es|s)?(?![\\p{L}\\p{N}])', 'iu').test(rawText)) { exact[fl.id] = opt.id; break; }
+      }
+    }
+    // Modèle (champ texte) : premier mot ou code juste après la marque (« Peugeot 208 », « Golf 7 »).
+    if (sub && exact.brand && !exact.model) {
+      const brandLbl = sub.fields.find((x) => x.id === 'brand')?.options.find((o) => o.id === exact.brand)?.fr;
+      if (brandLbl) {
+        const mm = new RegExp('(?<![\\p{L}\\p{N}])' + esc(brandLbl.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')) + '\\s+([\\p{L}\\p{N}][\\p{L}\\p{N}-]{0,20})', 'iu').exec(rawText);
+        if (mm) exact.model = mm[1].slice(0, 30);
+      }
+    }
+    // État (colonne « condition » sur l'annonce, hors attrs) : seulement si le vendeur l'a dit.
+    let cond = null;
+    if (/(?<![\p{L}\d])(bon(?:ne)? etats?|exc[eé]llent etats?|parfait etats?|tr[eè]s bon etat|7ala behia|mezyen|mli7|mli7a)(?![\p{L}\d])/iu.test(rawText)) cond = 'good';
+    else if (/(?<![\p{L}\d])(comme neufs?|like news?|kif (?:el )?jdid|presque neufs?)(?![\p{L}\d])/iu.test(rawText)) cond = 'likenew';
+    else if (/(?<![\p{L}\d])(neufs?|brand news?|jdid taza|jdida taza)(?![\p{L}\d])/iu.test(rawText)) cond = 'new';
+    else if (/(?<![\p{L}\d])(a reparer|to repair|lel tasli7|a restaurer)(?![\p{L}\d])/iu.test(rawText)) cond = 'repair';
     const specWords = [];
-    for (const x of subOf(f.category, sub1)?.fields || []) {
+    let brandLabel = '', modelLabel = '';
+    for (const x of sub?.fields || []) {
       const v = exact[x.id]; if (v == null) continue;
-      if (['fuel', 'gearbox', 'cpu', 'platform'].includes(x.id)) specWords.push(x.options.find((o) => o.id === v)?.fr);
+      if (x.id === 'brand') { brandLabel = x.options.find((o) => o.id === v)?.fr || ''; }
+      else if (x.id === 'model') { modelLabel = String(v); }
+      else if (['fuel', 'gearbox', 'cpu', 'platform', 'body', 'color'].includes(x.id)) specWords.push(x.options.find((o) => o.id === v)?.fr);
       else if (x.id === 'storage') specWords.push(x.options.find((o) => o.id === v)?.fr);
       else if (x.id === 'ram') specWords.push(x.options.find((o) => o.id === v)?.fr + ' RAM');
       else if (x.id === 'rooms') specWords.push('S+' + v);
@@ -818,17 +849,24 @@ async function rjabInner(text, uiLang, user, pref, ctx) {
       else if (x.id === 'km') specWords.push(Number(v).toLocaleString('fr-FR').replace(/\s/g, ' ') + ' km');
       else if (x.id === 'firsthand' && v === 'yes') specWords.push('première main');
     }
-    if (!f.q && !specWords.length) return { reply: S('titleAsk'), listings: [], links: [] };
-    const BRAND = { iphone: 'iPhone', ipad: 'iPad', ps5: 'PS5', ps4: 'PS4', bmw: 'BMW', tv: 'TV', go: 'Go', gb: 'Go', to: 'To', pc: 'PC' };
-    const words = (f.q ? f.q.split(' ') : []).map((w) => BRAND[w] || (/^\d/.test(w) ? w : w[0].toUpperCase() + w.slice(1)));
-    const base = [...words, ...specWords.filter((w) => w && !words.join(' ').toLowerCase().includes(String(w).toLowerCase()))].join(' ').replace(/\s+/g, ' ').trim();
-    // Rjab n'ajoute rien que le vendeur n'a pas dit. Si le vendeur a écrit « première main » ou « très bon état »,
-    // ces mots sont déjà passés par les attributs (firsthand=yes…) ou restent dans f.q et donc dans le titre.
-    const title = base.slice(0, 80);
+    // Avec une marque reconnue, on ignore f.q (mots libres de la consigne, « écris-moi », « pour… ») et on construit le titre avec la marque, le modèle et les caractéristiques seules.
+    let base;
+    if (brandLabel) {
+      base = [brandLabel, modelLabel, ...specWords].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
+    } else {
+      if (!f.q && !specWords.length) return { reply: S('titleAsk'), listings: [], links: [] };
+      const BRAND = { iphone: 'iPhone', ipad: 'iPad', ps5: 'PS5', ps4: 'PS4', bmw: 'BMW', tv: 'TV', go: 'Go', gb: 'Go', to: 'To', pc: 'PC' };
+      const words = (f.q ? f.q.split(' ') : []).map((w) => BRAND[w] || (/^\d/.test(w) ? w : w[0].toUpperCase() + w.slice(1)));
+      base = [...words, ...specWords.filter((w) => w && !words.join(' ').toLowerCase().includes(String(w).toLowerCase()))].join(' ').replace(/\s+/g, ' ').trim();
+    }
+    // Rjab n'ajoute rien que le vendeur n'a pas dit. Et on coupe sur un espace, jamais au milieu d'un mot.
+    let title = base.slice(0, 80);
+    if (base.length > 80) { const sp = title.lastIndexOf(' '); if (sp > 40) title = title.slice(0, sp); }
     const st = await priceStats(f);
     const price = st ? S('titlePrice', { price: fmt(st.med * 0.95) }) : '';
     const prefill = sub1 ? Object.fromEntries(Object.entries(cleanAttrs(f.category, sub1, { ...exact, features: exact.features ? String(exact.features).split(',') : undefined })).map(([k, v]) => ['a.' + k, Array.isArray(v) ? v.join(',') : String(v)])) : {};
-    const qs = new URLSearchParams({ title, ...(f.category ? { category: f.category } : {}), ...(sub1 ? { sub: sub1 } : {}), ...prefill, ...(st ? { price: String(Math.round(st.med * 0.95)) } : {}) }).toString();
+    // Jamais de prix dans l'URL de pré-remplissage : le vendeur fixe son prix lui-même. L'estimation reste dans le texte du chat, comme une simple suggestion.
+    const qs = new URLSearchParams({ title, ...(f.category ? { category: f.category } : {}), ...(sub1 ? { sub: sub1 } : {}), ...prefill, ...(cond ? { cond } : {}) }).toString();
     return { reply: tr.lead + S('titleReply', { title }) + S('titleDesc') + price, filters: f, listings: [], links: [{ href: '/sell?' + qs, label: S('btnPostTitle') }] };
   }
 

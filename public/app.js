@@ -1037,6 +1037,7 @@ route(/^\/sell$/, async (app, _m, params) => {
       if (fl) d.attrs[fl.id] = fl.type === 'multi' ? v.split(',') : fl.type === 'number' ? Number(v) : v;
     }
     if (Number(params.get('price')) > 0) d.price = String(Math.round(Number(params.get('price'))));
+    if (params.get('cond') && ['new', 'likenew', 'good', 'repair'].includes(params.get('cond'))) d.condition = params.get('cond');
   }
   if (editId) {
     const { listing } = await api('/listings/' + editId);
