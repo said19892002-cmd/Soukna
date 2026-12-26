@@ -1328,7 +1328,7 @@ async function resetCard(box) {
     catch (err) { box.querySelector('#rse').textContent = 'Erreur : ' + (err.code || err.message); }
   };
 }
-const ADM_TABS = [['dash', '📊 Tableau de bord'], ['reports', '🚩 Signalements'], ['listings', '📦 Annonces'], ['photos', '🖼 Photos'], ['users', '👥 Comptes'], ['words', '🤬 Mots interdits'], ['log', '📜 Journal'], ['brain', '🧠 Cerveau de Rjab'], ['rjab', '🎓 École de Rjab'], ['groq', '⚡ Rjab × Groq'], ['bureau', '🏢 Bureau virtuel']];
+const ADM_TABS = [['dash', '📊 Tableau de bord'], ['reports', '🚩 Signalements'], ['listings', '📦 Annonces'], ['photos', '🖼 Photos'], ['users', '👥 Comptes'], ['reposts', '📥 Reprises Facebook'], ['words', '🤬 Mots interdits'], ['log', '📜 Journal'], ['brain', '🧠 Cerveau de Rjab'], ['rjab', '🎓 École de Rjab'], ['groq', '⚡ Rjab × Groq'], ['bureau', '🏢 Bureau virtuel']];
 const ADM_ACT = { brain_add: '🧠 Mot ajouté au cerveau', brain_del: '🧠 Mot retiré du cerveau', brain_import: '🧠 Import de mots', brain_reply: '🧠 Réponse de Rjab modifiée', good_add: '✅ Mot autorisé', good_del: 'Mot autorisé retiré', ban: '⛔ Banni', unban: '✅ Débanni / réactivé', suspend: '⏸ Suspendu', verify: '☑️ Vérifié', unverify: 'Vérification retirée', wa_reset: '📵 Vérification WhatsApp retirée', hide: '🙈 Annonce masquée', fix: '↩️ Renvoyée au vendeur pour correction', fixed: '✏️ Corrigée par le vendeur', word_add: '🤬 Mot interdit ajouté', word_del: 'Mot interdit retiré', restore: '👁 Annonce remise en ligne', delete: '🗑 Annonce supprimée', dismiss: '👌 Signalement classé', msg_report_done: '💬 Signalement de message traité', groq_on: '⚡ Groq activé pour Rjab', groq_off: '⏸ Groq coupé (Rjab seul)', groq_batch: '🎓 Session d\'apprentissage Groq', rjab_ai_del: '🧠 Réponse Groq retirée', rjab_ai_keep: '⭐ Réponse Groq gardée' };
 const ST_LABEL = { fix: 'À corriger', active: 'En ligne', sold: 'Vendue', hidden: 'Masquée', expired: 'Expirée', deleted: 'Supprimée', suspended: 'Suspendue (compte banni)' };
 const dt = (d) => d ? new Date(d).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—';
@@ -1804,6 +1804,138 @@ function bindLActions(root) {
 async function admAct(url, body, msg) {
   try { await api(url, { method: 'POST', body }); toast(msg || 'Fait ✔'); render(); } catch (e) { toast(e.message === 'not_on_admin' ? 'Impossible sur un compte admin' : 'Erreur : ' + e.message); }
 }
+
+// ---- Reprises Facebook (/admin?t=reposts) : brouillons d'annonces reprises avec accord du vendeur ----
+const REPOST_STATUS = { draft: '📝 À préparer', sent: '📤 Message envoyé', yes: '✅ Oui reçu', no: '🚫 Non', published: '🟢 En ligne' };
+async function repostsPage(app, sp) {
+  const id = Number(sp.get('id')) || 0;
+  if (id) return repostsOne(app, id);
+  const st = sp.get('st') || '';
+  const r = await api('/admin/reposts' + (st ? '?status=' + st : ''));
+  const chips = Object.entries(REPOST_STATUS).map(([k, label]) => html`<a class="pill ${st === k ? 'on' : ''}" href="/admin?t=reposts&st=${k}">${label}${r.counts[k] ? ` (${r.counts[k]})` : ''}</a>`);
+  mount(app, html`<div class="page adm">${admHead(app, 'reposts')}
+    <p class="mut">Tu reprends une annonce vue sur Facebook, avec l'accord du vendeur, et tu la publies sur Swikna. Rien ne part sans ton geste. Facebook interdit l'envoi automatique de messages à des inconnus (compte bloqué) : tu copies le message préparé et tu l'envoies toi-même sur Messenger.</p>
+    <div class="row wrap"><button class="btn" id="new">➕ Nouvelle reprise</button> <a class="pill ${!st ? 'on' : ''}" href="/admin?t=reposts">Toutes</a> ${chips}</div>
+    <div class="adm-list">${r.drafts.length ? r.drafts.map((d) => html`<a class="adm-row link" href="/admin?t=reposts&id=${d.id}">
+      <span><b>${d.title || '(sans titre)'}</b> <span class="mut">#${d.id}</span></span>
+      <span class="mut">${REPOST_STATUS[d.status] || d.status}${d.seller_phone ? ' · ' + d.seller_phone : ''}${d.category ? ' · ' + (catName(d.category) || d.category) : ''}${d.listing_id ? html` · <a href="/annonce/${d.listing_id}" onclick="event.stopPropagation()">voir l'annonce</a>` : ''}</span>
+      <span class="mut">${dt(d.updated_at)}</span></a>`) : html`<p class="mut">Aucune reprise pour l'instant. Touche « ➕ Nouvelle reprise » ou partage un post Facebook vers Swikna depuis ton téléphone.</p>`}</div></div>`);
+  $('#new').onclick = async () => {
+    try { const n = await api('/admin/reposts', { method: 'POST', body: { fb_link: '', fb_text: '' } }); go('/admin?t=reposts&id=' + n.draft.id); }
+    catch (e) { toast('Erreur : ' + e.message); }
+  };
+}
+
+async function repostsOne(app, id) {
+  const { draft: d0, langs, categories, governorates } = await api('/admin/reposts/' + id);
+  const d = { ...d0, photo_ids: d0.photo_ids || [] };
+  const draw = () => {
+    const pubReady = d.status === 'yes' && d.title && d.category && d.governorate && d.photo_ids.length > 0;
+    mount(app, html`<div class="page adm">${admHead(app, 'reposts')}
+      <p class="mut"><a href="/admin?t=reposts">← Toutes les reprises</a> · <b>#${d.id}</b> · ${REPOST_STATUS[d.status] || d.status}${d.listing_id ? html` · <a href="/annonce/${d.listing_id}">voir l'annonce publiée</a>` : ''}</p>
+
+      <h2>1 · Annonce Facebook</h2>
+      <label for="rfbl">Lien du post Facebook</label><input id="rfbl" value="${d.fb_link}" placeholder="https://facebook.com/...">
+      <label for="rfbp">Lien du profil Facebook du vendeur</label><input id="rfbp" value="${d.fb_profile}" placeholder="https://facebook.com/username">
+      <label for="rfbt">Texte de l'annonce (colle depuis Facebook)</label><textarea id="rfbt" rows="5" placeholder="Colle ici le texte de l'annonce">${d.fb_text}</textarea>
+      <div class="row wrap"><button class="btn ghost small" id="rpaste">📋 Coller depuis le presse-papier</button> <button class="btn ghost small" id="rdetect">🔎 Deviner (langue, numéro, titre)</button></div>
+
+      <h2>2 · Photos (depuis ta galerie ou celle que Facebook partage)</h2>
+      <div class="thumbs">${d.photo_ids.map((pid, i) => html`<div class="t"><img src="${photo(pid, 'thumb')}" alt=""><button data-rm="${i}" aria-label="Retirer">×</button></div>`)}
+        ${d.photo_ids.length < 10 ? html`<label class="add">${icon('plus')}<span>Ajouter</span><input type="file" accept="image/*" multiple id="rfile"></label>` : ''}</div>
+
+      <h2>3 · Infos du vendeur et de l'annonce</h2>
+      <label for="rsname">Prénom du vendeur (facultatif)</label><input id="rsname" value="${d.seller_name}" maxlength="80">
+      <label for="rsphone">Numéro de téléphone</label><input id="rsphone" value="${d.seller_phone}" placeholder="+216XXXXXXXX" inputmode="tel">
+      <label for="rtitle">Titre de l'annonce</label><input id="rtitle" value="${d.title}" maxlength="80">
+      <label for="rprice">Prix en DT (vide = à débattre)</label><input id="rprice" type="number" inputmode="numeric" value="${d.price != null ? d.price : ''}" min="0">
+      <label>Catégorie</label><div class="chips" style="flex-wrap:wrap" id="rcats">${categories.map((c) => html`<button type="button" data-c="${c.id}" class="${d.category === c.id ? 'on' : ''}">${c[state.lang] || c.fr}</button>`)}</div>
+      <label>Gouvernorat</label><div class="chips" style="flex-wrap:wrap" id="rgovs">${governorates.map((g) => html`<button type="button" data-g="${g.id}" class="${d.governorate === g.id ? 'on' : ''}">${g[state.lang] || g.fr}</button>`)}</div>
+
+      <h2>4 · Message privé au vendeur</h2>
+      <p class="mut">Choisis la langue, écris ton prénom, puis « Préparer le message ». Tu copies et tu l'envoies toi-même depuis Messenger.</p>
+      <label>Langue</label><div class="chips">${Object.entries(langs).map(([k, n]) => html`<button type="button" data-l="${k}" class="${d.lang === k ? 'on' : ''}">${n}</button>`)}</div>
+      <label for="rname">Ton prénom (remplace [اسمك] / [ton prénom])</label><input id="rname" value="${d.seller_name && d.lang !== 'ar' ? '' : ''}" placeholder="ex : Mehdi" maxlength="40">
+      <div class="row wrap"><button class="btn small" id="rprep">✨ Préparer le message</button></div>
+      <label for="rmsg">Message à envoyer</label><textarea id="rmsg" rows="10" dir="${d.lang === 'ar' ? 'rtl' : 'ltr'}">${d.message}</textarea>
+      <div class="row wrap"><button class="btn" id="rcopy">📋 Copier le message</button> <a class="btn ghost" id="rmsg-msgr" href="https://m.me/" target="_blank" rel="noopener">💬 Ouvrir Messenger</a></div>
+      <p class="mut small">Astuce : si tu connais l'identifiant Facebook du vendeur, l'adresse <code>https://m.me/&lt;id&gt;</code> ouvre la conversation directement.</p>
+
+      <h2>5 · Suivi</h2>
+      <div class="row wrap">
+        <button class="btn ghost small" id="rsent">📤 J'ai envoyé le message</button>
+        <button class="btn ghost small" id="ryes">✅ Il a dit oui</button>
+        <button class="btn ghost small" id="rno">🚫 Il a refusé</button>
+        <button class="btn ${pubReady ? '' : 'ghost'}" id="rpub" ${pubReady ? '' : 'disabled'}>🟢 Publier maintenant</button>
+        <button class="btn ghost small danger" id="rdel">🗑 Supprimer le brouillon</button>
+      </div>
+      ${!pubReady && d.status !== 'published' ? html`<p class="mut small">Pour publier : marque « Oui reçu », remplis titre + catégorie + gouvernorat et ajoute au moins une photo.</p>` : ''}
+      ${d.status === 'published' ? html`<p class="ok">Annonce publiée · <a href="/annonce/${d.listing_id}">voir</a>. Le message de remerciement est déjà dans le champ ci-dessus, prêt à copier.</p>` : ''}
+    </div>`);
+
+    const save = async (patch, msg) => {
+      try { const r = await api('/admin/reposts/' + id, { method: 'PUT', body: patch }); Object.assign(d, r.draft); if (msg) toast(msg); return true; }
+      catch (e) { toast('Erreur : ' + e.message); return false; }
+    };
+    const readForm = () => ({
+      fb_link: $('#rfbl').value.trim(), fb_profile: $('#rfbp').value.trim(), fb_text: $('#rfbt').value, lang: d.lang,
+      seller_name: $('#rsname').value.trim(), seller_phone: $('#rsphone').value.trim(),
+      title: $('#rtitle').value.trim(), price: $('#rprice').value === '' ? null : Number($('#rprice').value),
+      category: d.category, governorate: d.governorate, photo_ids: d.photo_ids, message: $('#rmsg').value,
+    });
+    const autosave = () => save(readForm());
+    ['rfbl', 'rfbp', 'rfbt', 'rsname', 'rsphone', 'rtitle', 'rprice', 'rmsg'].forEach((eid) => { const el = $('#' + eid); if (el) el.onchange = autosave; });
+
+    app.querySelectorAll('[data-rm]').forEach((b) => b.onclick = async () => { d.photo_ids.splice(Number(b.dataset.rm), 1); await save({ photo_ids: d.photo_ids }); draw(); });
+    const file = $('#rfile');
+    if (file) file.onchange = async () => {
+      for (const f of [...file.files].slice(0, 10 - d.photo_ids.length)) {
+        const fd = new FormData(); fd.append('photo', await shrinkPhoto(f), 'photo.jpg');
+        try { d.photo_ids.push((await api('/photos', { method: 'POST', body: fd })).id); } catch { toast('Photo refusée'); }
+      }
+      await save({ photo_ids: d.photo_ids }); draw();
+    };
+    app.querySelectorAll('#rcats [data-c]').forEach((b) => b.onclick = async () => { d.category = b.dataset.c; await save({ category: d.category }); draw(); });
+    app.querySelectorAll('#rgovs [data-g]').forEach((b) => b.onclick = async () => { d.governorate = b.dataset.g; await save({ governorate: d.governorate }); draw(); });
+    app.querySelectorAll('[data-l]').forEach((b) => b.onclick = async () => { d.lang = b.dataset.l; await save({ lang: d.lang, message: '' }); draw(); });
+
+    $('#rpaste').onclick = async () => {
+      try { const t = await navigator.clipboard.readText(); if (!t) return toast('Presse-papier vide'); $('#rfbt').value = (($('#rfbt').value ? $('#rfbt').value + '\n' : '') + t).slice(0, 4000); await autosave(); toast('Texte collé'); }
+      catch { toast('Autorise l\'accès au presse-papier'); }
+    };
+    $('#rdetect').onclick = async () => { await autosave(); const r = await api('/admin/reposts/' + id); Object.assign(d, r.draft); draw(); toast('Détection faite'); };
+    $('#rprep').onclick = async () => { await save({ ...readForm(), name_tag: $('#rname').value.trim(), message: '' }); draw(); toast('Message prêt'); };
+    $('#rcopy').onclick = async () => { try { await navigator.clipboard.writeText($('#rmsg').value); toast('Message copié ✔'); } catch { toast('Copie impossible, sélectionne et copie à la main'); } };
+    $('#rsent').onclick = async () => { await autosave(); await admAct('/admin/reposts/' + id + '/mark-sent', {}, 'Marqué comme envoyé'); go('/admin?t=reposts&id=' + id); };
+    $('#ryes').onclick = async () => { await autosave(); await admAct('/admin/reposts/' + id + '/decide', { choice: 'yes' }, 'OK, note que le vendeur a dit oui'); go('/admin?t=reposts&id=' + id); };
+    $('#rno').onclick = async () => { await autosave(); await admAct('/admin/reposts/' + id + '/decide', { choice: 'no' }, 'Note que le vendeur a refusé'); go('/admin?t=reposts&id=' + id); };
+    $('#rpub').onclick = async () => {
+      if ($('#rpub').disabled) return;
+      if (!confirm('Publier maintenant cette annonce sur Swikna ?')) return;
+      await autosave();
+      try { const r = await api('/admin/reposts/' + id + '/publish', { method: 'POST' }); toast('Annonce publiée ✔'); go('/annonce/' + r.listing_id); }
+      catch (e) { toast('Impossible de publier : ' + e.message); }
+    };
+    $('#rdel').onclick = async () => {
+      if (!confirm('Supprimer ce brouillon ? Les photos partagées resteront dans ton espace admin.')) return;
+      try { await api('/admin/reposts/' + id, { method: 'DELETE' }); toast('Supprimé'); go('/admin?t=reposts'); }
+      catch (e) { toast('Erreur : ' + e.message); }
+    };
+  };
+  draw();
+}
+// Partage Android : la PWA Swikna s'inscrit dans le menu « Partager » de Facebook (manifest.webmanifest).
+// Facebook partage en général l'URL seule, parfois le texte. On crée un brouillon et on ouvre l'éditeur.
+route(/^\/admin\/reprises\/partage$/, async (app) => {
+  if (state.user?.role !== 'admin') return go('/');
+  const sp = new URLSearchParams(location.search);
+  const fbLink = (sp.get('url') || '').slice(0, 500);
+  const parts = [sp.get('title'), sp.get('text')].filter(Boolean);
+  const fbText = parts.join('\n').slice(0, 4000);
+  mount(app, html`<div class="page"><h1>Reprise d'annonce en cours...</h1><div class="loader"></div></div>`);
+  try { const n = await api('/admin/reposts', { method: 'POST', body: { fb_link: fbLink, fb_text: fbText } }); go('/admin?t=reposts&id=' + n.draft.id); }
+  catch (e) { toast('Erreur : ' + e.message); go('/admin?t=reposts'); }
+});
 route(/^\/admin\/u\/(\d+)$/, async (app, m) => {
   if (state.user?.role !== 'admin') return go('/');
   const { user: u, listings, reports, log, msgReports } = await api('/admin/users/' + m[1]);
@@ -1924,6 +2056,8 @@ route(/^\/admin$/, async (app) => {
     await groqPage(app);
   } else if (tab === 'bureau') {
     await bureauPage(app);
+  } else if (tab === 'reposts') {
+    await repostsPage(app, sp);
   } else if (tab === 'log') {
     const { log } = await api('/admin/log');
     mount(app, html`<div class="page adm">${admHead(app, tab)}<p class="mut">Toutes les actions faites depuis l'administration, les plus récentes d'abord.</p>
