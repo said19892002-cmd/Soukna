@@ -1482,13 +1482,14 @@ async function groqPage(app) {
 }
 
 // ---- Bureau virtuel (/admin?t=bureau) : équipe de 4 personas IA, protégée par double code TOTP ----
+// Bureau virtuel v2 (26/12) : 4 collègues, chacun UN métier clair, cartes + bouton "Donner une mission".
 const PERSONA_FACES = {
-  leila: { emoji: '🧑🏻‍💼', color: '#3b82f6' },
-  hichem: { emoji: '🧔🏻', color: '#f59e0b' },
-  amira: { emoji: '👩🏻‍💻', color: '#ef4444' },
-  walid: { emoji: '🧑🏻‍🔬', color: '#10b981' },
-  admin: { emoji: '👑', color: '#111' },
-  system: { emoji: '⚙️', color: '#6b7280' },
+  leila: { emoji: '🧭', color: '#4f46e5', title: 'Observatrice UX', role: 'Elle regarde comment les gens utilisent Swikna.' },
+  amira: { emoji: '📣', color: '#e11d48', title: 'Marketing et SEO', role: 'Elle fait venir des gens sur Swikna.' },
+  hichem: { emoji: '🔧', color: '#0ea5e9', title: 'Détective des bugs', role: 'Il surveille la santé du site.' },
+  walid: { emoji: '📊', color: '#059669', title: 'Santé de la base', role: 'Il s\'occupe des annonces et des vendeurs.' },
+  admin: { emoji: '👑', color: '#111', title: 'Admin' },
+  system: { emoji: '⚙️', color: '#6b7280', title: 'Système' },
 };
 const DRAFT_KIND_LABEL = { post_fb: 'Post Facebook / Insta', post_ig: 'Post Instagram', dm_pro: 'Message à un pro', idea: 'Idée', report: 'Rapport', video_script: 'Script vidéo', summary: 'Synthèse' };
 
@@ -1555,59 +1556,98 @@ async function bureauLock(app, state) {
   $('#burs').addEventListener('click', async (ev) => { ev.preventDefault(); if (!confirm('Remettre la 2FA à zéro ? Tu devras rescanner avec l\'appli d\'authentification.')) return; await api('/admin/totp/reset', { method: 'POST' }); await bureauPage(app); });
 }
 
+// Nouvelle page du bureau virtuel : 4 cartes-personnes avec missions suggérées + bouton
+// « Donner une mission » qui ouvre un champ texte. Chaque carte montre l'état et le dernier rapport.
 async function bureauMain(app, backupsToShow) {
+  const PERSONA_ORDER = ['leila', 'amira', 'hichem', 'walid'];
+  let suggestions = {};
+  const face = (k) => PERSONA_FACES[k] || PERSONA_FACES.system;
+
   const render = async () => {
-    const [state, day] = await Promise.all([api('/admin/bureau/state'), api('/admin/bureau/day').catch(() => ({ day: '', tasks: [], drafts: [], messages: [] }))]);
+    const [state, day] = await Promise.all([
+      api('/admin/bureau/state'),
+      api('/admin/bureau/day').catch(() => ({ day: '', tasks: [], drafts: [], messages: [] })),
+    ]);
+    if (!Object.keys(suggestions).length) {
+      suggestions = await api('/admin/bureau/suggestions').catch(() => ({}));
+    }
     const pending = day.drafts.filter((d) => d.status === 'pending');
     const approved = day.drafts.filter((d) => d.status === 'approved');
     const rejected = day.drafts.filter((d) => d.status === 'rejected');
     const pct = Math.min(100, Math.round((state.calls / (state.dailyMax || 1)) * 100));
-    const busy = (k) => day.tasks.some((t) => t.persona === k && t.status !== 'done');
-    const face = (k) => PERSONA_FACES[k] || PERSONA_FACES.system;
+
+    const statusFor = (k) => {
+      if (state.runningPersona === k) return { emoji: '⚙️', label: 'En mission…', cls: 'busy' };
+      const ready = day.drafts.find((d) => d.persona === k && d.status === 'pending');
+      if (ready) return { emoji: '📬', label: 'Rapport prêt', cls: 'ready' };
+      return { emoji: '💤', label: 'Au repos', cls: 'idle' };
+    };
+    const lastDraftFor = (k) => [...day.drafts].reverse().find((d) => d.persona === k);
+
     mount(app, html`<div class="page adm">${admHead(app, 'bureau')}
       ${backupsToShow?.length ? html`<div class="bu-backups">
         <b>📝 8 codes de secours (garde-les en lieu sûr, chacun ne marche qu'une seule fois)</b>
         <div class="bu-codes">${backupsToShow.map((c) => html`<code>${c}</code>`)}</div>
         <p class="mut small">Imprime-les ou copie-les. Je ne pourrai pas te les montrer à nouveau.</p>
       </div>` : ''}
+
       <div class="bu-bar">
-        <div><b>${state.enabled ? 'Bureau ouvert' : 'Bureau fermé'}</b> · ${state.hasKey ? '' : html`<span class="pill r">pas de clé Groq</span>`}
-          ${state.running ? html`<span class="pill g">en train de travailler…</span>` : ''}
-          ${state.lastRunDay ? html`<span class="mut">dernière journée : ${state.lastRunDay}</span>` : html`<span class="mut">jamais lancé</span>`}</div>
+        <div><b>${state.enabled ? 'Bureau ouvert' : 'Bureau fermé'}</b>
+          ${state.hasKey ? '' : html` <span class="pill r">pas de clé Groq</span>`}
+          ${state.running ? html` <span class="pill g">${state.runningPersona || 'quelqu\'un'} travaille…</span>` : ''}
+          ${state.lastRunDay ? html` <span class="mut">dernière journée : ${state.lastRunDay}</span>` : html` <span class="mut">jamais lancé</span>`}
+        </div>
         <div class="bu-actions">
           <button class="btn ${state.enabled ? 'ghost' : ''}" id="buto">${state.enabled ? '⏸ Fermer' : '▶️ Rouvrir'}</button>
-          <button class="btn blue" id="burun" ${raw(state.running || !state.enabled || !state.hasKey ? 'disabled' : '')}>🌙 Lancer la journée maintenant</button>
+          <button class="btn blue" id="burun" ${raw(state.running || !state.enabled || !state.hasKey ? 'disabled' : '')}>🌙 Lancer la journée</button>
           <button class="btn ghost small" id="bulock">🔒 Verrouiller</button>
         </div>
       </div>
+
       <div class="adm-kpis">
         <div class="adm-kpi"><b>${state.calls}</b><span>appels du bureau aujourd'hui · plafond ${state.dailyMax}</span></div>
         <div class="adm-kpi"><b>${pct} %</b><span>plafond du bureau consommé</span></div>
-        <div class="adm-kpi"><b>${state.rjabPct} %</b><span>Rjab a consommé · seuil ${state.rjabSafe} % (au-delà, le bureau saute)</span></div>
-        <div class="adm-kpi"><b>${state.tunisHour}h</b><span>heure Tunis · créneau nocturne ${state.nightStart}h-${state.nightEnd}h</span></div>
-        <div class="adm-kpi"><b>${pending.length}</b><span>brouillons en attente de ta validation</span></div>
-        <div class="adm-kpi"><b>${approved.length}</b><span>prêts à publier (validés)</span></div>
+        <div class="adm-kpi"><b>${state.rjabPct} %</b><span>Rjab a consommé · seuil ${state.rjabSafe} %</span></div>
+        <div class="adm-kpi"><b>${pending.length}</b><span>rapports à relire</span></div>
       </div>
       ${state.lastError ? html`<p class="groq-err">⚠️ Dernière erreur : ${state.lastError.status} ${state.lastError.message || ''}</p>` : ''}
-      <div class="bu-office">
-        ${['leila', 'hichem', 'amira', 'walid'].map((k) => {
-          const p = state.personas.find((x) => x.key === k) || { name: k, title: '' };
+
+      <div class="bu-team">
+        ${PERSONA_ORDER.map((k) => {
           const f = face(k);
-          const active = busy(k) || state.running;
-          return html`<div class="bu-desk" style="--c:${f.color}">
-            <div class="bu-face" style="background:${f.color}1a">${f.emoji}
-              <i class="bu-dot ${active ? 'on' : 'idle'}" title="${active ? 'en train de travailler' : 'disponible'}"></i></div>
-            <div class="bu-nameplate"><b>${p.name}</b><span>${p.title}</span></div>
-            <ul class="bu-tasks">${day.tasks.filter((t) => t.persona === k).map((t) => html`<li>${t.status === 'done' ? '✓' : t.status === 'skipped' ? '⤫' : '…'} ${t.title}${t.status === 'skipped' && t.result ? html` <span class="mut">(${t.result})</span>` : ''}</li>`) || ''}</ul>
+          const p = state.personas?.find((x) => x.key === k) || { name: f.title, title: f.title, role: f.role };
+          const st = statusFor(k);
+          const last = lastDraftFor(k);
+          const chips = (suggestions[k] || []).slice(0, 3);
+          return html`<div class="bu-card ${st.cls}" data-k="${k}" style="--c:${f.color}">
+            <div class="bu-card-head">
+              <div class="bu-avatar" style="background:${f.color}">${f.emoji}</div>
+              <div class="bu-id">
+                <div class="bu-name">${p.name}</div>
+                <div class="bu-role">${p.title}</div>
+              </div>
+              <div class="bu-state">${st.emoji} ${st.label}</div>
+            </div>
+            <div class="bu-sub">${p.role || f.role || ''}</div>
+
+            ${chips.length ? html`<div class="bu-chips">${chips.map((c, i) => html`<button class="bu-chip" data-chip="${k}" data-i="${i}">${c.label}</button>`)}</div>` : ''}
+
+            <button class="btn blue bu-main" data-mission="${k}" ${raw(state.runningPersona === k || !state.enabled || !state.hasKey ? 'disabled' : '')}>✉️ Donner une mission</button>
+
+            ${last ? html`<a class="bu-last" href="#" data-open="${last.id}">
+              <span class="bu-last-dot">📬</span>
+              <span class="bu-last-title"><b>Dernier rapport :</b> ${last.title}</span>
+            </a>` : ''}
           </div>`;
         })}
       </div>
+
       <div class="bu-cols">
         <div class="bu-col">
-          <h3>📬 Brouillons prêts à valider${day.day ? ` · ${day.day}` : ''}</h3>
-          ${pending.length ? pending.map(draftCard) : html`<p class="mut">Aucun brouillon en attente.</p>`}
-          ${approved.length ? html`<h3 style="margin-top:1.5em">✅ Validés, prêts à copier</h3>${approved.map(draftCard)}` : ''}
-          ${rejected.length ? html`<details><summary class="mut">${rejected.length} brouillon(s) refusé(s)</summary>${rejected.map(draftCard)}</details>` : ''}
+          <h3>📬 Rapports à relire${day.day ? ` · ${day.day}` : ''}</h3>
+          ${pending.length ? pending.map(draftCard) : html`<p class="mut">Aucun rapport en attente de relecture.</p>`}
+          ${approved.length ? html`<h3 style="margin-top:1.5em">✅ Validés</h3>${approved.map(draftCard)}` : ''}
+          ${rejected.length ? html`<details><summary class="mut">${rejected.length} refusé(s)</summary>${rejected.map(draftCard)}</details>` : ''}
         </div>
         <div class="bu-col">
           <h3>💬 Fil du bureau</h3>
@@ -1618,15 +1658,42 @@ async function bureauMain(app, backupsToShow) {
         </div>
       </div>
     </div>`);
+
+    // Actions de la barre du haut
     $('#buto').addEventListener('click', async () => { await api('/admin/bureau/toggle', { method: 'POST', body: { on: !state.enabled } }); await render(); });
     $('#burun').addEventListener('click', async () => {
       if (!confirm('Lancer la journée maintenant ? (hors du créneau nocturne, cela consommera du quota Groq tout de suite)')) return;
       const r = await api('/admin/bureau/run', { method: 'POST', body: { force: true } }).catch((e) => ({ ok: false, reason: e.code || e.message }));
-      if (!r.ok) toast('Session non lancée : ' + (r.reason || 'inconnu'));
-      else toast('Session terminée · ' + (r.summary ? `synthèse #${r.summary}` : 'ok'));
+      if (!r.ok) toast('Non lancé : ' + (r.reason || 'inconnu'));
+      else toast('Journée terminée ✔');
+      suggestions = {};
       await render();
     });
     $('#bulock').addEventListener('click', async () => { await api('/admin/totp/lock', { method: 'POST' }); await bureauPage(app); });
+
+    // Mission par chip (suggérée)
+    app.querySelectorAll('[data-chip]').forEach((b) => b.addEventListener('click', async () => {
+      const k = b.dataset.chip; const i = Number(b.dataset.i) || 0;
+      const chip = (suggestions[k] || [])[i];
+      if (!chip) return;
+      await runOneMission(k, chip.instruction, 'chip', chip.label);
+    }));
+
+    // Mission libre (bouton gros)
+    app.querySelectorAll('[data-mission]').forEach((b) => b.addEventListener('click', async () => {
+      const k = b.dataset.mission;
+      openMissionForm(k);
+    }));
+
+    // Ouvre un rapport (défilement)
+    app.querySelectorAll('[data-open]').forEach((a) => a.addEventListener('click', (e) => {
+      e.preventDefault();
+      const id = a.dataset.open;
+      const card = app.querySelector(`.bu-draft[data-id="${id}"]`);
+      if (card) { card.scrollIntoView({ behavior: 'smooth', block: 'center' }); card.classList.add('flash'); setTimeout(() => card.classList.remove('flash'), 1500); }
+    }));
+
+    // Boutons valider / refuser / copier / modifier des brouillons
     app.querySelectorAll('[data-dec]').forEach((b) => b.addEventListener('click', async () => {
       await api('/admin/bureau/drafts/' + b.dataset.dec + '/decide', { method: 'POST', body: { decision: b.dataset.v, note: '' } });
       toast(b.dataset.v === 'approve' ? 'Validé ✔' : 'Refusé');
@@ -1651,9 +1718,51 @@ async function bureauMain(app, backupsToShow) {
       });
     }));
   };
+
+  // Formulaire de mission libre : s'ouvre sous la carte, textarea + 2 boutons.
+  const openMissionForm = (k) => {
+    const card = app.querySelector(`.bu-card[data-k="${k}"]`);
+    if (!card || card.querySelector('.bu-form')) return;
+    const f = PERSONA_FACES[k] || PERSONA_FACES.system;
+    const form = document.createElement('div');
+    form.className = 'bu-form';
+    form.innerHTML = `
+      <label>Dis à ${f.title.toLowerCase().includes('observa') ? 'Leïla' : (PERSONAS_LABEL[k] || k)} ce que tu veux. Tu peux écrire en derja ou en français.</label>
+      <textarea class="bu-mission-ta" rows="3" placeholder="Exemple : prépare un post Facebook sur les dons gratuits, court et chaleureux."></textarea>
+      <div class="row wrap">
+        <button class="btn blue small bu-send">✈️ Envoyer la mission</button>
+        <button class="btn ghost small bu-cancel">Annuler</button>
+      </div>
+    `;
+    card.appendChild(form);
+    const ta = form.querySelector('textarea');
+    ta.focus();
+    form.querySelector('.bu-cancel').addEventListener('click', () => form.remove());
+    form.querySelector('.bu-send').addEventListener('click', async () => {
+      const text = ta.value.trim();
+      if (text.length < 5) { toast('Mission trop courte'); return; }
+      form.remove();
+      await runOneMission(k, text, 'free');
+    });
+  };
+
+  // Lance une mission (suggérée ou libre), affiche un état « en mission » et met à jour.
+  const runOneMission = async (k, instruction, trigger, label) => {
+    const card = app.querySelector(`.bu-card[data-k="${k}"]`);
+    if (card) card.classList.add('busy');
+    toast((label ? 'Mission : ' + label : 'Mission envoyée') + ' · en cours…');
+    const r = await api('/admin/bureau/mission', { method: 'POST', body: { persona: k, instruction, trigger } }).catch((e) => ({ ok: false, reason: e.code || e.message }));
+    if (!r.ok) toast('Échec : ' + (r.reason || 'erreur'));
+    else toast('Rapport prêt ✔');
+    await render();
+  };
+
   await render();
   if (backupsToShow?.length) { try { localStorage.removeItem('bureauBackups'); } catch { /* ignoré */ } }
 }
+
+// Noms simples utilisés dans la phrase « Dis à … » du formulaire de mission libre.
+const PERSONAS_LABEL = { leila: 'Leïla', amira: 'Amira', hichem: 'Hichem', walid: 'Walid' };
 
 // Une carte de brouillon (texte copiable, boutons valider / refuser / modifier).
 function draftCard(d) {
