@@ -85,6 +85,8 @@ await import('./rjab-groq.js').then((m) => m.loadAiMemory());
 await import('./rjab-replies.js').then((m) => m.loadReplies());
 import('./move-photos.js').then((m) => m.movePhotosToR2()).catch((e) => console.error('R2', e.message));
 import('./backup.js').then((m) => m.startBackups());
+// Bureau virtuel : cron nocturne 3h-6h (heure Tunis). Si Rjab a déjà beaucoup servi, la session saute.
+import('./bureau.js').then((m) => m.startBureauCron()).catch((e) => console.error('bureau cron', e.message));
 await import('./backfill.js').then((m) => m.backfillSubcategories()).catch((e) => console.error('backfill', e.message));
 await initPush().catch((e) => console.error('Notifications désactivées', e.message));
 setInterval(() => cleanup().catch(console.error), 6 * 3600e3).unref();
