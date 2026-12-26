@@ -90,13 +90,19 @@ async function readLimited(stream, max) {
   return out;
 }
 
-// Détecte un mur de login (redirection /login/, formulaire d'inscription dans la page).
+// Détecte un mur de login (redirection /login/, formulaire d'inscription dans la page),
+// ou l'une des pages d'erreur génériques de Facebook pour un visiteur déconnecté :
+// « Désolé, une erreur s'est produite », « This content isn't available right now », etc.
+// Dans tous ces cas, le post existe mais nous ne pouvons pas le lire sans compte.
 export function isLoginWall(html, finalUrl) {
   if (/\/login\/?/.test(String(finalUrl || ''))) return true;
-  const s = String(html || '').slice(0, 20_000);
+  if (/\/checkpoint\/?/.test(String(finalUrl || ''))) return true;
+  const s = String(html || '').slice(0, 40_000);
   if (/name="email"[^>]*type="email"[^>]*placeholder/i.test(s)) return true;
   if (/<form[^>]+id="login_form"/i.test(s)) return true;
   if (/Vous devez vous connecter|You must log in|يجب تسجيل الدخول/i.test(s)) return true;
+  // « Sorry, something went wrong » (anglais), équivalent FR et AR, et « content isn't available ».
+  if (/Sorry, something went wrong|Désolé.{0,40}erreur|Ce contenu n'est pas disponible|This content isn't available|هذا المحتوى غير متاح|عذراً[،،].{0,40}خطأ/i.test(s)) return true;
   return false;
 }
 
@@ -187,19 +193,25 @@ export async function downloadImage(url, { fetchImpl = globalThis.fetch } = {}) 
 
 // Scrape principal : renvoie { ok: true, text, images: string[] } ou { ok: false, reason }.
 // Pas de téléchargement d'images ici : on rend les URL, la route les téléchargera, pour
-// que les tests restent simples.
-export async function scrapeFacebook(inputUrl, { fetchImpl = globalThis.fetch } = {}) {
+// que les tests restent simples. Chaque échec est loggué avec la raison et une empreinte
+// de l'URL (host + id du post, jamais l'URL complète) pour pouvoir déboguer sans tracer le PDG.
+export async function scrapeFacebook(inputUrl, { fetchImpl = globalThis.fetch, log = console } = {}) {
   const url = normalizeUrl(inputUrl);
-  if (!url) return { ok: false, reason: 'bad_url' };
+  if (!url) { log.warn?.('fb-scrape bad_url'); return { ok: false, reason: 'bad_url' }; }
+  const tag = urlTag(url);
 
   // 1) mbasic d'abord.
   const mb = toMbasic(url);
   let r;
   try { r = await fetchLimited(mb, { fetchImpl }); }
-  catch (e) { return { ok: false, reason: e.message === 'too_large' ? 'too_large' : 'fetch_failed' }; }
-  if (r.status === 404 || r.status === 410) return { ok: false, reason: 'not_found' };
-  if (r.status >= 500) return { ok: false, reason: 'facebook_error' };
-  if (r.status === 429) return { ok: false, reason: 'rate_limited' };
+  catch (e) {
+    const reason = e.message === 'too_large' ? 'too_large' : 'fetch_failed';
+    log.warn?.(`fb-scrape ${reason} mbasic ${tag} (${e.message})`);
+    return { ok: false, reason };
+  }
+  if (r.status === 404 || r.status === 410) { log.warn?.(`fb-scrape not_found mbasic ${tag} ${r.status}`); return { ok: false, reason: 'not_found' }; }
+  if (r.status >= 500) { log.warn?.(`fb-scrape facebook_error mbasic ${tag} ${r.status}`); return { ok: false, reason: 'facebook_error' }; }
+  if (r.status === 429) { log.warn?.(`fb-scrape rate_limited mbasic ${tag}`); return { ok: false, reason: 'rate_limited' }; }
   if (isLoginWall(r.html, r.finalUrl)) {
     // 2) repli OpenGraph sur la version bureau.
     try {
@@ -208,10 +220,14 @@ export async function scrapeFacebook(inputUrl, { fetchImpl = globalThis.fetch } 
         const text = metaProp(d.html, 'og:description') || metaProp(d.html, 'og:title');
         const img = metaProp(d.html, 'og:image');
         if (text || img) {
+          log.info?.(`fb-scrape ok og ${tag} (text:${!!text} img:${!!img})`);
           return { ok: true, text: String(text || '').slice(0, 4000), images: img ? [img] : [], source: 'og' };
         }
+        log.warn?.(`fb-scrape login_wall mbasic + og_empty ${tag}`);
+      } else {
+        log.warn?.(`fb-scrape login_wall mbasic + desktop_wall ${tag} (desktop ${d.status})`);
       }
-    } catch { /* on tombe sur login_wall ci-dessous */ }
+    } catch (e) { log.warn?.(`fb-scrape login_wall mbasic + desktop_fetch_failed ${tag} (${e.message})`); }
     return { ok: false, reason: 'login_wall' };
   }
 
@@ -221,8 +237,19 @@ export async function scrapeFacebook(inputUrl, { fetchImpl = globalThis.fetch } 
     // Dernier recours : OG tags sur ce même HTML mbasic.
     const ogText = metaProp(r.html, 'og:description') || metaProp(r.html, 'og:title');
     const ogImg = metaProp(r.html, 'og:image');
-    if (ogText || ogImg) return { ok: true, text: String(ogText).slice(0, 4000), images: ogImg ? [ogImg] : [], source: 'og' };
+    if (ogText || ogImg) {
+      log.info?.(`fb-scrape ok og-mbasic ${tag} (text:${!!ogText} img:${!!ogImg})`);
+      return { ok: true, text: String(ogText).slice(0, 4000), images: ogImg ? [ogImg] : [], source: 'og' };
+    }
+    log.warn?.(`fb-scrape empty mbasic ${tag}`);
     return { ok: false, reason: 'empty' };
   }
+  log.info?.(`fb-scrape ok mbasic ${tag} (${images.length} img, ${text.length} chars)`);
   return { ok: true, text, images, source: 'mbasic' };
+}
+
+// Empreinte lisible d'une URL FB pour les logs : host + 1er segment, sans paramètres.
+function urlTag(url) {
+  try { const u = new URL(url); return `${u.hostname}${u.pathname.split('/').slice(0, 3).join('/')}`; }
+  catch { return 'bad-url'; }
 }

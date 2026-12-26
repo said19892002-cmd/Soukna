@@ -45,11 +45,17 @@ test('toMbasic/toDesktop : réécrit le host', () => {
   assert.equal(toDesktop('https://mbasic.facebook.com/p/1'), 'https://www.facebook.com/p/1');
 });
 
-test('isLoginWall : détecte redirection /login et formulaire', () => {
+test('isLoginWall : détecte redirection /login, /checkpoint, formulaire et pages d\'erreur FB', () => {
   assert.equal(isLoginWall('', 'https://m.facebook.com/login/'), true);
+  assert.equal(isLoginWall('', 'https://m.facebook.com/checkpoint/123'), true);
   assert.equal(isLoginWall('<form id="login_form"><input></form>', 'https://m.facebook.com/x'), true);
   assert.equal(isLoginWall('<p>Vous devez vous connecter pour voir ce post</p>', 'https://m.facebook.com/x'), true);
-  assert.equal(isLoginWall('<p>Voiture à vendre</p>', 'https://m.facebook.com/x'), false);
+  // Pages d'erreur génériques que FB sert aux visiteurs déconnectés.
+  assert.equal(isLoginWall('<h1>Sorry, something went wrong.</h1>', 'https://mbasic.facebook.com/x'), true);
+  assert.equal(isLoginWall('<p>This content isn\'t available right now</p>', 'https://www.facebook.com/x'), true);
+  assert.equal(isLoginWall('<p>Ce contenu n\'est pas disponible pour le moment</p>', 'https://www.facebook.com/x'), true);
+  // Un vrai post ne doit PAS matcher.
+  assert.equal(isLoginWall('<p>Voiture à vendre, bon état</p>', 'https://m.facebook.com/x'), false);
 });
 
 test('extractMbasicImages : garde scontent/fbcdn, laisse le reste', () => {
