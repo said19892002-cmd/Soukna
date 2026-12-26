@@ -816,13 +816,15 @@ async function rjabInner(text, uiLang, user, pref, ctx) {
       else if (x.id === 'rooms') specWords.push('S+' + v);
       else if (x.id === 'year') specWords.push(String(v));
       else if (x.id === 'km') specWords.push(Number(v).toLocaleString('fr-FR').replace(/\s/g, ' ') + ' km');
+      else if (x.id === 'firsthand' && v === 'yes') specWords.push('première main');
     }
     if (!f.q && !specWords.length) return { reply: S('titleAsk'), listings: [], links: [] };
     const BRAND = { iphone: 'iPhone', ipad: 'iPad', ps5: 'PS5', ps4: 'PS4', bmw: 'BMW', tv: 'TV', go: 'Go', gb: 'Go', to: 'To', pc: 'PC' };
     const words = (f.q ? f.q.split(' ') : []).map((w) => BRAND[w] || (/^\d/.test(w) ? w : w[0].toUpperCase() + w.slice(1)));
     const base = [...words, ...specWords.filter((w) => w && !words.join(' ').toLowerCase().includes(String(w).toLowerCase()))].join(' ').replace(/\s+/g, ' ').trim();
-    const extra = S(['phones', 'vehicles', 'realestate', 'home'].includes(f.category) ? 'extra.' + f.category : 'extra.other');
-    const title = `${base}, ${extra}`.slice(0, 80);
+    // Rjab n'ajoute rien que le vendeur n'a pas dit. Si le vendeur a écrit « première main » ou « très bon état »,
+    // ces mots sont déjà passés par les attributs (firsthand=yes…) ou restent dans f.q et donc dans le titre.
+    const title = base.slice(0, 80);
     const st = await priceStats(f);
     const price = st ? S('titlePrice', { price: fmt(st.med * 0.95) }) : '';
     const prefill = sub1 ? Object.fromEntries(Object.entries(cleanAttrs(f.category, sub1, { ...exact, features: exact.features ? String(exact.features).split(',') : undefined })).map(([k, v]) => ['a.' + k, Array.isArray(v) ? v.join(',') : String(v)])) : {};

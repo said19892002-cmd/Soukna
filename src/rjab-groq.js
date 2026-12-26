@@ -227,7 +227,8 @@ export function systemPrompt(lang, ctx, gender = null) {
     PERSONA + genderPrompt(gender, lang) + fixesPrompt() + `Réponds en ${LANG_TXT[lang] || LANG_TXT.fr}. Réponse courte et utile, max 2 phrases. ` + (STRICT[lang] || '') +
     'SUIS LA CONVERSATION : si la personne réagit à ta réponse précédente (« quoi ? », « 3lech ? », « tu parles de quoi ? »), c\'est que tu as été flou : excuse-toi en une demi-phrase et redis plus simplement ce que tu voulais dire. Jamais de mots inventés. ' +
     (lang === 'tn' || lang === 'ar' ? TN_RULES : '') +
-    `N'invente pas d'annonce, de prix précis, de numéro de téléphone ni de lien. Ne donne jamais d'adresse e-mail ou de site externe.\n${ctx}`;
+    `N'invente pas d'annonce, de prix précis, de numéro de téléphone ni de lien. Ne donne jamais d'adresse e-mail ou de site externe. ` +
+    `Si tu aides un vendeur à écrire son titre ou sa description, n'ajoute AUCUNE qualité que le vendeur n'a pas dite (ni « première main », ni « comme neuf », ni « très bon état », ni l'âge, ni le kilométrage, ni l'état). N'utilise QUE les mots du vendeur ; s'il manque un détail, demande-lui.\n${ctx}`;
 }
 // Vie privée : ni e-mail ni numéro de téléphone d'un membre ne partent chez Groq.
 export const privacy = (s) => String(s || '').replace(/\S+@\S+\.\S+/g, '[e-mail]').replace(/\+?\d[\d\s.-]{6,}\d/g, '[numéro]');
