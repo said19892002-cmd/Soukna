@@ -27,7 +27,7 @@ import { findBadWord, addBadWord, delBadWord, customWords, addGoodWord, delGoodW
 import { waConfigured, startCheck } from './whatsapp.js';
 import { normalizePhone, normalizeMobile, hashCode, createSession, destroySession, requireUser, requireAdmin } from './auth.js';
 import { getTotp, startTotpSetup, confirmTotpSetup, checkTotpCode, resetTotp, openTotpSession, totpSessionValid, closeTotpSession, otpauthUrl } from './totp.js';
-import { bureauState, runBureau, readDay, decideDraft, editDraft, setBureauEnabled, PERSONAS } from './bureau.js';
+import { bureauState, runBureau, readDay, decideDraft, editDraft, setBureauEnabled, PERSONAS, suggestMissions, runMission } from './bureau.js';
 
 export const api = express.Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 12 * 1024 * 1024, files: 1 } });
@@ -1705,8 +1705,18 @@ async function requireBureau(req, res, next) {
 }
 
 api.get('/admin/bureau/state', requireUser, requireAdmin, wrap(async (_req, res) => {
-  const [s, personas] = await Promise.all([bureauState(), Promise.resolve(Object.entries(PERSONAS).map(([k, p]) => ({ key: k, name: p.name, title: p.title, tone: p.tone })))]);
+  const [s, personas] = await Promise.all([bureauState(), Promise.resolve(Object.entries(PERSONAS).map(([k, p]) => ({ key: k, name: p.name, title: p.title, role: p.role, tone: p.tone })))]);
   res.json({ ...s, personas });
+}));
+api.get('/admin/bureau/suggestions', requireUser, requireBureau, wrap(async (_req, res) => {
+  res.json(await suggestMissions());
+}));
+api.post('/admin/bureau/mission', requireUser, requireBureau, limiter(30, 60), wrap(async (req, res) => {
+  const persona = str(req.body.persona, 20);
+  const instruction = str(req.body.instruction, 2000);
+  const out = await runMission({ persona, instruction, trigger: req.body.trigger === 'chip' ? 'chip' : 'free' });
+  await alog(req, 'bureau_mission', 'bureau', null, `${persona}: ${out.ok ? '#' + out.draftId : out.reason}`);
+  res.json(out);
 }));
 api.get('/admin/bureau/day', requireUser, requireBureau, wrap(async (req, res) => {
   const day = String(req.query.day || '').match(/^\d{4}-\d{2}-\d{2}$/) ? req.query.day : null;
