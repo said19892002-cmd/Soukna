@@ -19,20 +19,41 @@ const MAX_IMG = 8 * 1024 * 1024;      // 8 Mo par photo
 const MAX_IMAGES = 10;                // comme le reste de Swikna
 const TIMEOUT_MS = 12_000;
 
-// Reconnaît un lien FB raisonnable (y compris mbasic/m/fb.watch) et le normalise.
+// Reconnaît un lien FB raisonnable (y compris mbasic/m/fb.watch/wrappers de partage) et le normalise.
+// Les wrappers l.facebook.com/l.php?u=... et lm.facebook.com sont déballés vers l'URL cible.
 export function normalizeUrl(input) {
   const raw = String(input || '').trim();
   if (!raw) return null;
   let u;
   try { u = new URL(raw); } catch { return null; }
   if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
-  const host = u.hostname.toLowerCase().replace(/^www\./, '');
+  let host = u.hostname.toLowerCase().replace(/^www\./, '');
+  // Déballage des wrappers de partage FB : l.facebook.com/l.php?u=<URL cible>.
+  if ((host === 'l.facebook.com' || host === 'lm.facebook.com') && u.pathname === '/l.php') {
+    const target = u.searchParams.get('u');
+    if (target) return normalizeUrl(target);
+    return null;
+  }
   const fbHosts = ['facebook.com', 'm.facebook.com', 'mbasic.facebook.com', 'web.facebook.com', 'fb.watch', 'fb.me'];
   if (!fbHosts.includes(host)) return null;
   u.protocol = 'https:';
   u.hostname = host;
   u.hash = '';
   return u.toString();
+}
+
+// URL du plugin d'embed de post Facebook. Rend du HTML pour les posts publics,
+// sans exiger de connexion, parce que c'est fait pour être intégré dans une page tierce.
+// C'est le chemin le plus fiable aujourd'hui ; mbasic et OG sont des secours.
+export function toEmbed(url) {
+  try {
+    const u = new URL(url);
+    // Les URLs fb.watch/fb.me redirigent : on les passe telles quelles à l'embed.
+    const href = u.hostname === 'fb.watch' || u.hostname === 'fb.me'
+      ? url
+      : `https://www.facebook.com${u.pathname}${u.search}`;
+    return `https://www.facebook.com/plugins/post.php?href=${encodeURIComponent(href)}&show_text=true&width=500`;
+  } catch { return null; }
 }
 
 export function toMbasic(url) {
@@ -195,25 +216,49 @@ export async function downloadImage(url, { fetchImpl = globalThis.fetch } = {}) 
 // Pas de téléchargement d'images ici : on rend les URL, la route les téléchargera, pour
 // que les tests restent simples. Chaque échec est loggué avec la raison et une empreinte
 // de l'URL (host + id du post, jamais l'URL complète) pour pouvoir déboguer sans tracer le PDG.
+//
+// Ordre des stratégies :
+//   1) plugin d'embed de post (facebook.com/plugins/post.php) : prévu pour les sites tiers,
+//      rend le texte et les images des posts publics SANS cookie de connexion. C'est le
+//      chemin le plus fiable en 2026, parce que mbasic est de plus en plus fermé.
+//   2) mbasic.facebook.com : utile quand l'embed renvoie une page vide (certains posts).
+//   3) balises OpenGraph de la version bureau : quand les deux précédents échouent.
 export async function scrapeFacebook(inputUrl, { fetchImpl = globalThis.fetch, log = console } = {}) {
   const url = normalizeUrl(inputUrl);
   if (!url) { log.warn?.('fb-scrape bad_url'); return { ok: false, reason: 'bad_url' }; }
   const tag = urlTag(url);
 
-  // 1) mbasic d'abord.
+  // 1) Embed plugin (public, sans connexion).
+  const embed = toEmbed(url);
+  if (embed) {
+    try {
+      const e = await fetchLimited(embed, { fetchImpl });
+      if (e.status === 200 && !isLoginWall(e.html, e.finalUrl)) {
+        const text = extractEmbedText(e.html);
+        const images = extractEmbedImages(e.html);
+        if (text || images.length) {
+          log.info?.(`fb-scrape ok embed ${tag} (${images.length} img, ${text.length} chars)`);
+          return { ok: true, text, images, source: 'embed' };
+        }
+      }
+      log.info?.(`fb-scrape embed_empty ${tag} ${e.status}`);
+    } catch (err) { log.info?.(`fb-scrape embed_failed ${tag} (${err.message})`); }
+  }
+
+  // 2) mbasic.
   const mb = toMbasic(url);
   let r;
   try { r = await fetchLimited(mb, { fetchImpl }); }
-  catch (e) {
-    const reason = e.message === 'too_large' ? 'too_large' : 'fetch_failed';
-    log.warn?.(`fb-scrape ${reason} mbasic ${tag} (${e.message})`);
+  catch (err) {
+    const reason = err.message === 'too_large' ? 'too_large' : 'fetch_failed';
+    log.warn?.(`fb-scrape ${reason} mbasic ${tag} (${err.message})`);
     return { ok: false, reason };
   }
   if (r.status === 404 || r.status === 410) { log.warn?.(`fb-scrape not_found mbasic ${tag} ${r.status}`); return { ok: false, reason: 'not_found' }; }
   if (r.status >= 500) { log.warn?.(`fb-scrape facebook_error mbasic ${tag} ${r.status}`); return { ok: false, reason: 'facebook_error' }; }
   if (r.status === 429) { log.warn?.(`fb-scrape rate_limited mbasic ${tag}`); return { ok: false, reason: 'rate_limited' }; }
   if (isLoginWall(r.html, r.finalUrl)) {
-    // 2) repli OpenGraph sur la version bureau.
+    // 3) repli OpenGraph sur la version bureau.
     try {
       const d = await fetchLimited(toDesktop(url), { fetchImpl });
       if (d.status === 200 && !isLoginWall(d.html, d.finalUrl)) {
@@ -227,7 +272,7 @@ export async function scrapeFacebook(inputUrl, { fetchImpl = globalThis.fetch, l
       } else {
         log.warn?.(`fb-scrape login_wall mbasic + desktop_wall ${tag} (desktop ${d.status})`);
       }
-    } catch (e) { log.warn?.(`fb-scrape login_wall mbasic + desktop_fetch_failed ${tag} (${e.message})`); }
+    } catch (err) { log.warn?.(`fb-scrape login_wall mbasic + desktop_fetch_failed ${tag} (${err.message})`); }
     return { ok: false, reason: 'login_wall' };
   }
 
@@ -246,6 +291,44 @@ export async function scrapeFacebook(inputUrl, { fetchImpl = globalThis.fetch, l
   }
   log.info?.(`fb-scrape ok mbasic ${tag} (${images.length} img, ${text.length} chars)`);
   return { ok: true, text, images, source: 'mbasic' };
+}
+
+// Le plugin d'embed renvoie le texte du post dans un bloc <div data-testid="post_message"> ou
+// <div class="userContent">. On prend les blocs <p> qui restent après avoir enlevé le chrome FB.
+export function extractEmbedText(html) {
+  // On vire d'abord tout ce qui n'est pas intéressant (scripts, styles, navigation).
+  const cleaned = String(html || '')
+    .replace(/<script[\s\S]*?<\/script>/gi, '')
+    .replace(/<style[\s\S]*?<\/style>/gi, '')
+    .replace(/<noscript[\s\S]*?<\/noscript>/gi, '');
+  // Les blocs intéressants ont souvent data-testid="post_message" ou class="userContent".
+  const marked = /<div[^>]+(?:data-testid=["']post_message["']|class=["'][^"']*userContent[^"']*["'])[^>]*>([\s\S]*?)<\/div>/i.exec(cleaned);
+  if (marked) return stripTags(marked[1]).slice(0, 4000);
+  // Sinon on prend le plus long <p> ou <div> raisonnable.
+  return extractMbasicText(cleaned);
+}
+
+// Le plugin d'embed inclut les photos du post dans des <img src="scontent..."> ou dans des
+// background-image: url(...). On récupère tout ce qui ressemble à une photo d'embed.
+export function extractEmbedImages(html) {
+  const found = new Set();
+  const re = /<img[^>]+src=["']([^"']+)["']/gi;
+  let m;
+  while ((m = re.exec(html)) && found.size < MAX_IMAGES * 2) {
+    const src = decodeEntities(m[1]);
+    if (!/(scontent|fbcdn)\.[a-z0-9.-]+\//i.test(src)) continue;
+    if (/\.(gif|svg)(\?|$)/i.test(src)) continue;
+    // L'embed inclut souvent une miniature d'avatar très petite : on ne peut pas la distinguer
+    // sur l'URL seule, donc on garde tout et on laisse l'admin supprimer à la main.
+    found.add(src);
+  }
+  // On regarde aussi les background-image inline pour les posts qui utilisent ça.
+  const re2 = /background-image:\s*url\(["']?(https:[^"')\s]+)/gi;
+  while ((m = re2.exec(html)) && found.size < MAX_IMAGES * 2) {
+    const src = decodeEntities(m[1]);
+    if (/(scontent|fbcdn)\.[a-z0-9.-]+\//i.test(src) && !/\.(gif|svg)(\?|$)/i.test(src)) found.add(src);
+  }
+  return [...found].slice(0, MAX_IMAGES);
 }
 
 // Empreinte lisible d'une URL FB pour les logs : host + 1er segment, sans paramètres.
