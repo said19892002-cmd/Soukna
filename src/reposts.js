@@ -48,31 +48,132 @@ export function guessTitle(text) {
 }
 
 // Catégorie : on prend celle qui a le plus de mots-clés dans le texte. Toujours suggéré, l'admin corrige.
+// Les clés ci-dessous sont EXACTEMENT celles du catalogue de Swikna (src/catalog.js) pour qu'une
+// catégorie détectée ici passe la vérification au moment de publier.
+// Décision PDG 26/12 : la reprise doit couvrir tous les métiers de Swikna, pas seulement les voitures
+// (maisons, terrains, chaussures, habits, meubles, barbecues, pièces détachées, téléphones, etc.).
 const CAT_WORDS = {
-  cars: ['voiture', 'auto', 'karhba', 'كرهبة', 'سيارة', 'clio', 'golf', 'picanto', 'polo', 'bmw', 'mercedes', 'peugeot', 'renault'],
-  phones: ['iphone', 'samsung', 'xiaomi', 'téléphone', 'telephone', 'portable', 'tel', 'هاتف', 'تيليفون', 'موبايل', 'smartphone'],
-  realestate: ['appartement', 'villa', 'maison', 'dar', 'دار', 'شقة', 'فيلا', 'location', 'louer', 'vente', 'kra', 'immobilier'],
-  electronics: ['pc', 'ordinateur', 'laptop', 'tv', 'tele', 'télé', 'console', 'ps4', 'ps5', 'xbox', 'tablette'],
-  fashion: ['vetement', 'vêtement', 'robe', 'pantalon', 'chemise', 'جلابة', 'veste', 'sandale', 'basket', 'air max', 'nike', 'adidas'],
-  home: ['canapé', 'canape', 'meuble', 'table', 'frigo', 'lave linge', 'machine à laver', 'cuisine', 'لحاف', 'سرير'],
-  jobs: ['emploi', 'travail', 'khadma', 'شغل', 'stagiaire', 'stage', 'recrute', 'recrutement'],
-  services: ['service', 'cours', 'reparation', 'réparation', 'plombier', 'electricien', 'coiffeur'],
+  vehicles: [
+    'voiture', 'auto', 'karhba', 'كرهبة', 'سيارة', 'كاميو', 'camion', 'moto', 'scooter', 'vélo', 'velo', 'bike', 'bicyclette',
+    'clio', 'golf', 'picanto', 'polo', 'bmw', 'mercedes', 'peugeot', 'renault', 'kia', 'hyundai', 'toyota', 'citroen', 'fiat',
+    'diesel', 'essence', 'gasoil', 'boîte manuelle', 'boite manuelle', 'boite auto', 'boîte auto', 'km\b', 'kilometrage', 'kilométrage',
+    'pièces détachées', 'pieces detachees', 'قطع غيار', 'موتور', 'بيع كرهبة', 'بيع سيارة',
+  ],
+  phones: [
+    'iphone', 'samsung', 'xiaomi', 'téléphone', 'telephone', 'portable', 'tel\b', 'هاتف', 'تيليفون', 'موبايل', 'smartphone',
+    'redmi', 'oppo', 'realme', 'huawei', 'pixel', 'infinix', 'tecno', 'android', 'ios',
+    'pc\b', 'ordinateur', 'laptop', 'macbook', 'imac', 'tablette', 'tablet', 'ipad', 'écran', 'ecran', 'tv\b', 'télé\b', 'tele\b',
+    'console', 'ps3', 'ps4', 'ps5', 'xbox', 'nintendo', 'switch', 'manette', 'casque', 'écouteurs', 'ecouteurs', 'airpods',
+    'كمبيوتر', 'لاب توب', 'تابلت', 'شاشة', 'تلفزيون',
+  ],
+  realestate: [
+    'appartement', 'app ', 's+1', 's+2', 's+3', 's+4', 'studio', 'villa', 'maison', 'dar', 'دار', 'شقة', 'فيلا',
+    'terrain', 'lot', 'أرض', 'أراضي', 'بيع أرض', 'مزرعة', 'ferme',
+    'location', 'louer', 'à louer', 'a louer', 'vente', 'à vendre', 'a vendre', 'kra\b', 'كراء', 'immobilier',
+    'duplex', 'étage', 'etage', 'rez de chaussée', 'rdc\b', 'meublé', 'meuble', 'vide', 'منزل', 'طابق',
+  ],
+  home: [
+    'canapé', 'canape', 'salon', 'meuble', 'table', 'chaise', 'lit', 'armoire', 'commode', 'buffet',
+    'frigo', 'réfrigérateur', 'refrigerateur', 'lave linge', 'machine à laver', 'machine a laver', 'four', 'micro-onde', 'microonde',
+    'cuisine', 'mangal', 'منقل', 'barbecue', 'bbq', 'grill', 'ventilateur', 'climatiseur', 'clim\b', 'chauffage',
+    'لحاف', 'سرير', 'طاولة', 'كرسي', 'خزانة', 'مطبخ', 'ثلاجة', 'غسالة',
+  ],
+  fashion: [
+    'vetement', 'vêtement', 'habit', 'robe', 'pantalon', 'jean', 'chemise', 'جلابة', 'veste', 'manteau', 'pull',
+    'sandale', 'sandales', 'basket', 'baskets', 'سبدرية', 'سبدريات', 'chaussure', 'chaussures', 'souliers', 'escarpin',
+    'air max', 'air force', 'jordan', 'nike', 'adidas', 'puma', 'reebok', 'new balance', 'converse',
+    'sac', 'sac à main', 'sacoche', 'ceinture', 'écharpe', 'echarpe', 'gants', 'bonnet', 'casquette',
+    'ملابس', 'سراويل', 'حوايج', 'حذاء', 'صندل', 'بدلة',
+    'bijou', 'bijoux', 'bague', 'collier', 'bracelet', 'montre', 'parfum', 'maquillage',
+  ],
+  jobs: [
+    'emploi', 'travail', 'khadma', 'شغل', 'stagiaire', 'stage', 'recrute', 'recrutement', 'cherche travail', 'offre emploi',
+    'service', 'services', 'cours', 'reparation', 'réparation', 'plombier', 'electricien', 'électricien', 'coiffeur', 'coiffeuse',
+    'baby-sitter', 'babysitter', 'nounou', 'ménage', 'menage', 'livreur', 'chauffeur', 'serveur', 'serveuse',
+    'خدمة', 'عامل', 'موظف', 'سائق', 'نادل',
+  ],
+  leisure: [
+    'sport', 'musculation', 'fitness', 'yoga', 'tapis de course', 'vélo elliptique', 'velo elliptique',
+    'guitare', 'piano', 'oud', 'عود', 'tabla', 'instrument',
+    'jouet', 'jouets', 'لعبة', 'ألعاب', 'poussette', 'lit bébé', 'lit bebe', 'بيبي', 'bébé', 'bebe',
+    'livre', 'bande dessinée', 'bd\b', 'كتاب',
+    'ballon', 'tente', 'camping', 'pêche', 'peche', 'chasse',
+  ],
+  other: [
+    'animal', 'chat', 'chien', 'oiseau', 'قطوس', 'كلب', 'عصفور', 'poule', 'coq',
+    'matériel', 'materiel', 'outillage', 'outils', 'perceuse', 'scie', 'marteau',
+  ],
 };
 export function guessCategory(text) {
   const s = String(text || '').toLowerCase();
   let best = '', bestN = 0;
   for (const [cat, words] of Object.entries(CAT_WORDS)) {
     let n = 0;
-    for (const w of words) if (s.includes(w)) n++;
+    for (const w of words) {
+      // Un mot avec \b est traité comme un motif regex, sinon simple includes.
+      if (w.includes('\\b')) { if (new RegExp(w, 'i').test(s)) n++; }
+      else if (s.includes(w)) n++;
+    }
     if (n > bestN) { bestN = n; best = cat; }
   }
   return best;
 }
 
+// Gouvernorat : on cherche le nom (FR et AR, aussi variantes courantes) dans le texte.
+// Le premier trouvé gagne. Toujours suggéré, l'admin corrige.
+const GOV_WORDS = [
+  ['tunis', ['tunis', 'تونس', 'العاصمة']],
+  ['ariana', ['ariana', 'aryana', 'أريانة', 'اريانة']],
+  ['benarous', ['ben arous', 'benarous', 'ben-arous', 'بن عروس']],
+  ['manouba', ['manouba', 'la manouba', 'منوبة']],
+  ['nabeul', ['nabeul', 'hammamet', 'نابل', 'الحمامات', 'korba', 'kelibia', 'قليبية']],
+  ['zaghouan', ['zaghouan', 'زغوان']],
+  ['bizerte', ['bizerte', 'menzel bourguiba', 'ras jebel', 'بنزرت']],
+  ['beja', ['beja', 'béja', 'باجة']],
+  ['jendouba', ['jendouba', 'tabarka', 'جندوبة', 'طبرقة']],
+  ['kef', ['le kef', ' kef', 'الكاف']],
+  ['siliana', ['siliana', 'سليانة']],
+  ['sousse', ['sousse', 'hammam sousse', 'kalaa kebira', 'kantaoui', 'سوسة']],
+  ['monastir', ['monastir', 'skanes', 'moknine', 'المنستير']],
+  ['mahdia', ['mahdia', 'المهدية']],
+  ['sfax', ['sfax', 'sakiet', 'thyna', 'صفاقس']],
+  ['kairouan', ['kairouan', 'القيروان']],
+  ['kasserine', ['kasserine', 'القصرين']],
+  ['sidibouzid', ['sidi bouzid', 'sidi-bouzid', 'سيدي بوزيد']],
+  ['gabes', ['gabes', 'gabès', 'قابس']],
+  ['medenine', ['medenine', 'djerba', 'jerba', 'zarzis', 'مدنين', 'جربة', 'جرجيس']],
+  ['tataouine', ['tataouine', 'تطاوين']],
+  ['gafsa', ['gafsa', 'metlaoui', 'قفصة', 'المتلوي']],
+  ['tozeur', ['tozeur', 'توزر']],
+  ['kebili', ['kebili', 'kébili', 'douz', 'قبلي', 'دوز']],
+];
+export function guessGovernorate(text) {
+  const s = ' ' + String(text || '').toLowerCase() + ' ';
+  for (const [id, words] of GOV_WORDS) {
+    for (const w of words) {
+      if (s.includes(' ' + w + ' ') || s.includes(w)) return id;
+    }
+  }
+  return '';
+}
+
+// Devine si c'est une location (vs vente) : surtout pour l'immobilier. Utilisé pour le résumé en tête.
+export function guessIsRental(text) {
+  const s = String(text || '').toLowerCase();
+  if (/كراء|للكراء/.test(s)) return true;                                         // arabe : \b n'est pas fiable
+  // \b ne cadre pas « à » en JS, donc on reste sur includes/regex simple.
+  if (/(?:^|\s|,|\.|;|!|\?)(à louer|a louer|location|par mois|par nuit|location mensuelle)(?:$|\s|,|\.|;|!|\?)/i.test(s)) return true;
+  if (/\b(kra)\b/i.test(s)) return true;
+  return false;
+}
+
 // Pack « tout en un » pour l'admin.
 export function detect(text) {
   const t = String(text || '');
-  return { lang: guessLang(t), phone: guessPhone(t), price: guessPrice(t), title: guessTitle(t), category: guessCategory(t) };
+  return {
+    lang: guessLang(t), phone: guessPhone(t), price: guessPrice(t), title: guessTitle(t),
+    category: guessCategory(t), governorate: guessGovernorate(t), rental: guessIsRental(t),
+  };
 }
 
 // Construit le message à envoyer au vendeur (demande ou merci).
@@ -98,12 +199,21 @@ export function buildMessage({ kind, lang, nameTag, listingUrl } = {}) {
   return `Salut 👋\nIci ${who}, de l'équipe Swikna (${DOMAIN}), un nouveau site tunisien d'annonces, gratuit et sans commission. C'est pour les pros comme pour les particuliers, tout le monde.\nJ'ai vu ton annonce sur Facebook, elle m'a plu. Le site est tout récent, et si tu veux bien nous aider à le faire connaître, ce serait un vrai coup de main 🇹🇳\nConcrètement : je prends ton annonce (photos, texte, numéro de téléphone et lien vers ton profil Facebook pour que les gens aient confiance et puissent te trouver) et je la publie moi-même sur Swikna. Tu n'as rien à faire.\nSi tu vends ton article ou si tu veux la retirer, écris-moi et je supprime dans la journée.\nTu es d'accord ? 🙏`;
 }
 
-// Description qu'on met dans l'annonce publiée : texte repris + mention de l'accord du vendeur,
-// son numéro et le lien vers son profil Facebook (confiance). Phrase fixe en fin.
-export function buildDescription({ text, phone, fbLink, sellerName }) {
-  const parts = [String(text || '').trim()];
+// Description qu'on met dans l'annonce publiée. Décision PDG 26/12 : le numéro du vendeur en tête,
+// bien visible, parce que c'est l'info qu'un acheteur tunisien cherche en premier. Après : le texte
+// repris, le lien vers le profil Facebook du vendeur (confiance), et la mention d'accord en pied.
+// Si on connaît le prénom du vendeur ou l'info location/vente, on met une ligne « À propos » juste
+// sous le numéro pour que la page soit scannable d'un coup d'œil.
+export function buildDescription({ text, phone, fbLink, sellerName, rental } = {}) {
+  const parts = [];
+  if (phone) parts.push(`📞 Contact direct du vendeur : ${phone}`);
+  const quickBits = [];
+  if (sellerName) quickBits.push(`Vendeur : ${sellerName}`);
+  if (rental) quickBits.push('Location (pas une vente)');
+  if (quickBits.length) parts.push(quickBits.join(' · '));
+  const body = String(text || '').trim();
+  if (body) parts.push(body);
   if (fbLink) parts.push(`Profil Facebook du vendeur : ${fbLink}`);
-  if (phone) parts.push(`Contact : ${phone}`);
-  parts.push('Annonce reprise par l\'équipe Swikna avec l\'accord du vendeur. Pour la retirer, écris-nous.');
+  parts.push('Annonce reprise par l\'équipe Swikna avec l\'accord du vendeur. Photos reprises depuis Facebook avec son accord. Pour la retirer, écris-nous.');
   return parts.filter(Boolean).join('\n\n').slice(0, 4000);
 }
