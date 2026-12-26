@@ -1870,7 +1870,8 @@ async function repostsOne(app, id) {
         <button class="btn ghost small danger" id="rdel">🗑 Supprimer le brouillon</button>
       </div>
       ${!pubReady && d.status !== 'published' ? html`<p class="mut small">Pour publier : marque « Oui reçu », remplis titre + catégorie + gouvernorat et ajoute au moins une photo.</p>` : ''}
-      ${d.status === 'published' ? html`<p class="ok">Annonce publiée · <a href="/annonce/${d.listing_id}">voir</a>. Le message de remerciement est déjà dans le champ ci-dessus, prêt à copier.</p>` : ''}
+      ${d.status === 'published' ? html`<p class="ok">Annonce publiée · <a href="/annonce/${d.listing_id}">voir</a>. Le message de remerciement est déjà dans le champ ci-dessus, prêt à copier.</p>
+      <div class="row wrap"><button class="btn ghost small danger" id="rtake">🗑 Retirer l'annonce (si le vendeur le demande)</button></div>` : ''}
     </div>`);
 
     const save = async (patch, msg) => {
@@ -1919,6 +1920,12 @@ async function repostsOne(app, id) {
     $('#rdel').onclick = async () => {
       if (!confirm('Supprimer ce brouillon ? Les photos partagées resteront dans ton espace admin.')) return;
       try { await api('/admin/reposts/' + id, { method: 'DELETE' }); toast('Supprimé'); go('/admin?t=reposts'); }
+      catch (e) { toast('Erreur : ' + e.message); }
+    };
+    const take = $('#rtake');
+    if (take) take.onclick = async () => {
+      if (!confirm('Retirer l\'annonce publiée ? Elle disparaît du site dans la seconde.')) return;
+      try { await api('/admin/listings/' + d.listing_id, { method: 'POST', body: { action: 'delete', reason: 'Retrait demandé par le vendeur' } }); toast('Annonce retirée ✔'); go('/admin?t=reposts'); }
       catch (e) { toast('Erreur : ' + e.message); }
     };
   };
