@@ -1616,9 +1616,12 @@ async function bureauMain(app, backupsToShow) {
 
       <div class="bu-meta ${meta.ok ? 'ok' : 'off'}">
         ${meta.ok ? html`<span>📘 Connecté à <b>${meta.pageName || 'ta page Facebook'}</b>${meta.linkedIgId ? html` + 📸 Instagram` : ''}${meta.lastPost ? html` · dernier envoi ${dt(meta.lastPost.created_at)}` : ''}</span>
-          <span class="mut small">${meta.tokenExpiresAt ? `Jeton expire : ${new Date(meta.tokenExpiresAt).toLocaleDateString('fr-FR')}` : 'Jeton longue durée'}</span>`
-          : html`<span>🔌 Pas encore connecté à Meta. Pose les 3 variables dans Render : <code>META_FB_PAGE_ID</code>, <code>META_FB_PAGE_TOKEN</code>, <code>META_IG_USER_ID</code>. Guide : <a href="/mnt/project-files/meta/Swikna-brancher-meta.pdf" target="_blank">PDF</a>.</span>
-          ${meta.reason === 'token_error' ? html`<span class="mut small">⚠️ ${meta.error || 'jeton refusé'}</span>` : ''}`}
+          <span class="bu-meta-actions"><span class="mut small">${meta.tokenExpiresAt ? `Jeton expire : ${new Date(meta.tokenExpiresAt).toLocaleDateString('fr-FR')}` : 'Jeton longue durée'}</span>
+            <button class="btn ghost small" id="metadis">Déconnecter</button></span>`
+          : meta.appConfigured ? html`<span>🔌 Pas encore connecté à Facebook.</span>
+            <button class="btn small" id="metacon">📘 Connecter Facebook</button>`
+          : html`<span>🔌 Pas connecté. Il manque <code>META_APP_ID</code> et <code>META_APP_SECRET</code> dans Render. <a href="#" id="metahlp">Comment faire ?</a></span>`}
+        ${meta.reason === 'token_error' ? html`<span class="mut small">⚠️ ${meta.error || 'jeton refusé'}</span>` : ''}
       </div>
 
       <div class="bu-team">
@@ -1711,6 +1714,27 @@ async function bureauMain(app, backupsToShow) {
     app.querySelectorAll('[data-copy]').forEach((b) => b.addEventListener('click', async () => {
       try { await navigator.clipboard.writeText(b.dataset.copy); toast('Texte copié ✔'); } catch { toast('Copie impossible'); }
     }));
+    // Connecter / déconnecter Facebook (OAuth Meta) depuis le bandeau du haut.
+    $('#metacon')?.addEventListener('click', async (e) => {
+      e.preventDefault();
+      try {
+        const r = await api('/admin/bureau/meta/oauth/start', { method: 'POST' });
+        if (r.ok && r.url) window.location.href = r.url;
+        else toast('Non démarré : ' + (r.error || 'inconnu'));
+      } catch (err) { toast('Erreur : ' + (err.code || err.message || 'inconnue')); }
+    });
+    $('#metadis')?.addEventListener('click', async () => {
+      if (!confirm('Déconnecter Facebook ? Les publications via l\'admin seront désactivées jusqu\'à la prochaine connexion.')) return;
+      await api('/admin/bureau/meta/disconnect', { method: 'POST' }).catch(() => {});
+      toast('Déconnecté');
+      await render();
+    });
+    $('#metahlp')?.addEventListener('click', async (e) => {
+      e.preventDefault();
+      const info = await api('/admin/bureau/meta/oauth/info').catch(() => ({}));
+      alert(`Étapes depuis ton téléphone :\n\n1) developers.facebook.com/apps -> Créer une app Business\n2) Paramètres -> De base : copie l\'ID d\'application (App ID) et le Secret\n3) Dans Render -> service soukna-h19h -> Environment : ajoute META_APP_ID et META_APP_SECRET\n4) Dans l\'app Meta -> Facebook Login -> Settings : colle cette URL exacte dans "Valid OAuth Redirect URIs" :\n\n${info.redirectUri || 'https://swikna.com/api/admin/bureau/meta/oauth/callback'}\n\n5) Reviens ici, clique "Connecter Facebook".`);
+    });
+
     // Publication Meta : pour Instagram, Meta exige une image publique en HTTPS.
     app.querySelectorAll('[data-pub]').forEach((b) => b.addEventListener('click', async () => {
       const id = b.dataset.id, kind = b.dataset.pub;
