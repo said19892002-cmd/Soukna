@@ -680,7 +680,12 @@ route(/^\/annonce\/(\d+)/, async (app, m) => {
     ${l.is_mine && l.status === 'fix' ? html`<div class="fixnote"><b>${t('fixBanner')}</b> ${l.mod_note || ''}<a class="btn small" href="/sell?edit=${l.id}">✏️ ${t('fixNow')}</a></div>` : ''}
     <nav class="crumbs" aria-label="breadcrumb">${crumbs.map(([n, h], i) => html`${i ? html`<span aria-hidden="true">›</span>` : ''}<a href="${h}">${n}</a>`)}</nav>
     <div class="d-main">
-      <div class="gallery" id="gal">${l.photos.map((p, i) => html`<img src="${photo(p)}" alt="${l.title}" width="1080" height="1440" decoding="async" ${i ? raw('loading="lazy"') : raw('fetchpriority="high"')}>`)}</div>
+      <div class="gal-wrap">
+        <div class="gallery" id="gal" tabindex="0">${l.photos.map((p, i) => html`<img src="${photo(p)}" alt="${l.title}" width="1080" height="1440" decoding="async" ${i ? raw('loading="lazy"') : raw('fetchpriority="high"')}>`)}</div>
+        ${l.photos.length > 1 ? html`<button type="button" class="galnav galnav-prev" id="galprev" aria-label="${t('prevPhoto')}">${raw('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>')}</button>
+          <button type="button" class="galnav galnav-next" id="galnext" aria-label="${t('nextPhoto')}">${raw('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>')}</button>
+          <div class="galcount" id="galcount" aria-live="polite">1 / ${l.photos.length}</div>` : ''}
+      </div>
       ${l.photos.length > 1 ? html`<div class="gthumbs">${l.photos.map((p, i) => html`<button type="button" data-g="${i}" class="${i ? '' : 'on'}"><img src="${photo(p, 'thumb')}" alt="" width="480" height="640" loading="lazy" decoding="async"></button>`)}</div>` : ''}
       <div class="d-body">
         ${specsTpl(l)}
@@ -718,7 +723,33 @@ route(/^\/annonce\/(\d+)/, async (app, m) => {
     <section class="d-more" id="dmore"></section>
   </div>`);
   const gal = $('#gal');
-  app.querySelectorAll('[data-g]').forEach((b) => b.onclick = () => { gal.scrollTo({ left: gal.clientWidth * Number(b.dataset.g) * (document.dir === 'rtl' ? -1 : 1), behavior: 'smooth' }); app.querySelectorAll('[data-g]').forEach((x) => x.classList.toggle('on', x === b)); });
+  const nPhotos = l.photos.length;
+  const rtl = document.dir === 'rtl';
+  const goTo = (i) => gal.scrollTo({ left: gal.clientWidth * i * (rtl ? -1 : 1), behavior: 'smooth' });
+  app.querySelectorAll('[data-g]').forEach((b) => b.onclick = () => { goTo(Number(b.dataset.g)); app.querySelectorAll('[data-g]').forEach((x) => x.classList.toggle('on', x === b)); });
+  if (nPhotos > 1) {
+    const prevBtn = $('#galprev'), nextBtn = $('#galnext'), count = $('#galcount');
+    const curIdx = () => {
+      const w = gal.clientWidth || 1;
+      return Math.max(0, Math.min(nPhotos - 1, Math.round(Math.abs(gal.scrollLeft) / w)));
+    };
+    const refresh = () => {
+      const i = curIdx();
+      count.textContent = (i + 1) + ' / ' + nPhotos;
+      prevBtn.disabled = i === 0;
+      nextBtn.disabled = i === nPhotos - 1;
+      app.querySelectorAll('[data-g]').forEach((x) => x.classList.toggle('on', Number(x.dataset.g) === i));
+    };
+    prevBtn.onclick = () => goTo(Math.max(0, curIdx() - 1));
+    nextBtn.onclick = () => goTo(Math.min(nPhotos - 1, curIdx() + 1));
+    let raf = 0;
+    gal.addEventListener('scroll', () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(refresh); }, { passive: true });
+    gal.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowRight') { e.preventDefault(); (rtl ? prevBtn : nextBtn).click(); }
+      else if (e.key === 'ArrowLeft') { e.preventDefault(); (rtl ? nextBtn : prevBtn).click(); }
+    });
+    refresh();
+  }
   app.querySelectorAll('[data-act]').forEach((b) => b.onclick = () => actions[b.dataset.act](l, b).then(() => {
     if (b.dataset.act === 'fav') toast(l.is_fav ? '♥' : '♡');
   }));

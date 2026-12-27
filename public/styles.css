@@ -88,8 +88,21 @@ textarea { min-height: 120px; resize: vertical; }
 .card .tag { position: absolute; top: 8px; inset-inline-start: 8px; background: rgba(0,0,0,.7); border-radius: 8px; font-size: 12px; padding: 3px 8px; }
 
 /* Détail */
+.detail .gal-wrap { position: relative; }
 .detail .gallery { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; gap: 0; margin: 0 -16px; scrollbar-width: none; }
 .detail .gallery img { flex: 0 0 100%; aspect-ratio: 3/4; max-height: 55vh; object-fit: cover; scroll-snap-align: center; }
+.detail .gallery::-webkit-scrollbar { display: none; }
+.detail .gallery:focus-visible { outline: 2px solid var(--red); outline-offset: -2px; }
+.galnav { position: absolute; top: 50%; transform: translateY(-50%); width: 42px; height: 42px; border-radius: 50%; border: 0; background: rgba(0,0,0,.55); color: #fff; display: grid; place-items: center; cursor: pointer; z-index: 3; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); transition: background .15s, opacity .15s, transform .15s; padding: 0; }
+.galnav:hover { background: rgba(0,0,0,.78); }
+.galnav:active { transform: translateY(-50%) scale(.94); }
+.galnav:disabled { opacity: .35; cursor: default; }
+.galnav svg { width: 22px; height: 22px; display: block; }
+.galnav-prev { inset-inline-start: 8px; }
+.galnav-next { inset-inline-end: 8px; }
+[dir=rtl] .galnav svg { transform: scaleX(-1); }
+.galcount { position: absolute; bottom: 10px; inset-inline-end: 10px; background: rgba(0,0,0,.68); color: #fff; font-weight: 700; font-size: 13px; padding: 4px 10px; border-radius: 999px; z-index: 3; pointer-events: none; letter-spacing: .3px; direction: ltr; }
+@media (hover: none) { .galnav { width: 38px; height: 38px; background: rgba(0,0,0,.42); } }
 .detail .price { font-size: 26px; font-weight: 800; margin: 14px 0 4px; }
 .detail .desc { white-space: pre-wrap; line-height: 1.55; }
 .seller { display: flex; align-items: center; gap: 12px; padding: 14px; background: var(--ink2); border-radius: 14px; margin-top: 16px; }
@@ -399,7 +412,7 @@ html, body { overflow-x: clip; }
 .gthumbs { display: none; }
 .page.detail { display: flex; flex-direction: column; }
 .d-main, .d-side, .buybox { display: contents; }
-.page.detail .topbar { order: 0; } .page.detail .gallery { order: 1; } .bb-head { order: 2; } .d-body { order: 3; } .bb-actions { order: 4; } .d-more { order: 5; }
+.page.detail .topbar { order: 0; } .page.detail .gal-wrap { order: 1; } .bb-head { order: 2; } .d-body { order: 3; } .bb-actions { order: 4; } .d-more { order: 5; }
 .bb-head h1 { margin: 0 0 6px; }
 .d-desc-h { display: none; }
 
