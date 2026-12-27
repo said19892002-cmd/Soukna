@@ -1,5 +1,6 @@
 // Sous-catégories et caractéristiques des annonces (façon Leboncoin, adapté à la Tunisie).
 import { addEnglish } from './labels-en.js';
+import { SPECS } from './specs.js';
 // Partagé avec le site (/api/meta) : le formulaire « Vendre », les filtres de recherche et la fiche annonce
 // sont construits à partir de cette seule liste. Ajouter un champ ici suffit pour qu'il apparaisse partout.
 //
@@ -50,10 +51,15 @@ const F = {
 
 export const SUBCATEGORIES = {
   vehicles: [
-    { id: 'cars', fr: 'Voitures', ar: 'سيارات', fields: [F.brandCar, F.model, { id: 'version', fr: 'Motorisation / version', ar: 'الموتور / النسخة', type: 'text', placeholder: 'Ex : 1.6 HDi 92 ch' }, F.year, F.km, F.fuel, F.gearbox, F.cv, F.body, F.plate, F.firstHand, { ...F.color, card: false }, F.doors, F.seats] },
+    { id: 'cars', fr: 'Voitures', ar: 'سيارات', fields: [F.brandCar, F.model,
+      { id: 'version', fr: 'Motorisation / version', ar: 'الموتور / النسخة', type: 'text', placeholder: 'Ex : 1.6 HDi 92 ch, 2.0 TDI DSG, E-Tech 140' },
+      { id: 'trim', fr: 'Finition', ar: 'التجهيزات', type: 'text', filter: true, placeholder: 'Ex : Allure, GT Line, M Sport, Intens, Dynamic' },
+      F.year, F.km, F.fuel, F.gearbox, F.cv, F.body, F.plate, F.firstHand, { ...F.color, card: false }, F.doors, F.seats] },
     { id: 'motos', fr: 'Motos & scooters', ar: 'موتورات وسكوترات', fields: [
       { id: 'type', fr: 'Type', ar: 'النوع', type: 'select', filter: true, card: true, options: o([['scooter', 'Scooter', 'سكوتر'], ['moto', 'Moto', 'موتور'], ['cyclo', 'Cyclomoteur (103…)', 'موبيلات'], ['quad', 'Quad', 'كواد']]) },
-      { ...F.brandCar, options: brandOpts(MOTO_BRANDS) }, F.year, F.km,
+      { ...F.brandCar, options: brandOpts(MOTO_BRANDS) },
+      { ...F.model, placeholder: 'Ex : MT-07, PCX 125, Forza 350' },
+      F.year, F.km,
       { id: 'cc', fr: 'Cylindrée', ar: 'السيلندري', type: 'number', unit: 'cm³', min: 25, max: 2500, filter: true, card: true, presets: [50, 110, 125, 150, 250, 400, 600, 750, 1000] },
       { ...F.gearbox, card: false }] },
     { id: 'trucks', fr: 'Camions & utilitaires', ar: 'شاحنات وأوتيليتار', fields: [
@@ -334,30 +340,12 @@ export function matchFilters(cat, sub, filters, attrs) {
 }
 
 // Modèles courants en Tunisie, proposés quand on tape le modèle (liste de suggestions, saisie libre possible).
-const split = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v.split('|')]));
+// Générés automatiquement à partir du catalogue SPECS (src/specs.js) pour rester toujours à jour.
+const modelsFromSpecs = (cat) => Object.fromEntries(Object.entries(SPECS[cat] || {}).map(([brand, models]) => [brand, Object.keys(models)]));
 export const MODELS = {
-  cars: split({
-    peugeot: '208|2008|301|308|3008|508|206|207|307|Partner|Expert|Bipper|Rifter|Boxer', renault: 'Clio|Symbol|Mégane|Captur|Kangoo|Fluence|Talisman|Kadjar|Express|Master|Trafic',
-    volkswagen: 'Polo|Golf|Passat|Jetta|Tiguan|T-Roc|Touareg|Caddy|Amarok|Transporter', citroen: 'C3|C4|C-Elysée|C5|Berlingo|Jumpy|Nemo|Saxo|C3 Aircross',
-    kia: 'Picanto|Rio|Cerato|Sportage|Sorento|Soul|Seltos|Stonic|K2700', hyundai: 'Grand i10|i10|i20|Accent|Elantra|Tucson|Creta|Santa Fe|H100|Kona',
-    toyota: 'Yaris|Corolla|Hilux|RAV4|Land Cruiser|Prado|Auris|C-HR', fiat: 'Punto|Panda|Tipo|Palio|Siena|500|Doblo|Fiorino|Uno|Ducato', dacia: 'Logan|Sandero|Duster|Dokker|Lodgy',
-    ford: 'Fiesta|Focus|Fusion|Kuga|EcoSport|Ranger|Transit', opel: 'Corsa|Astra|Insignia|Combo|Mokka|Crossland', seat: 'Ibiza|Leon|Arona|Ateca|Toledo',
-    skoda: 'Fabia|Octavia|Superb|Rapid|Kodiaq|Kamiq', mercedes: 'Classe A|Classe C|Classe E|Classe S|CLA|GLA|GLC|Vito|Sprinter', bmw: 'Série 1|Série 3|Série 5|X1|X3|X5',
-    audi: 'A3|A4|A6|Q2|Q3|Q5|Q7', nissan: 'Micra|Sunny|Qashqai|Juke|X-Trail|Navara', suzuki: 'Swift|Celerio|Alto|Dzire|Vitara|Jimny|S-Presso',
-    mitsubishi: 'L200|Pajero|ASX|Lancer|Space Star|Attrage', isuzu: 'D-Max|NPR|NKR', chery: 'Tiggo 2|Tiggo 4|Tiggo 7|Tiggo 8|Arrizo 5', geely: 'Coolray|Emgrand|GX3|Okavango',
-    mg: 'MG3|MG5|ZS|HS|RX5', mazda: '2|3|6|CX-3|CX-5|BT-50', honda: 'Civic|Jazz|City|CR-V|HR-V', chevrolet: 'Spark|Aveo|Cruze|Captiva|Optra|Sail',
-    mahindra: 'Scorpio|Pik-up|XUV500|KUV100', haval: 'Jolion|H6|H2', byd: 'Atto 3|Dolphin|Seal|F3', jeep: 'Renegade|Compass|Wrangler|Grand Cherokee', landrover: 'Range Rover|Evoque|Discovery|Defender',
-  }),
-  smartphones: split({
-    apple: 'iPhone 16 Pro Max|iPhone 16 Pro|iPhone 16|iPhone 15 Pro Max|iPhone 15 Pro|iPhone 15|iPhone 14 Pro Max|iPhone 14 Pro|iPhone 14|iPhone 13 Pro Max|iPhone 13 Pro|iPhone 13|iPhone 12 Pro|iPhone 12|iPhone 11 Pro|iPhone 11|iPhone XR|iPhone SE',
-    samsung: 'Galaxy S24 Ultra|Galaxy S24|Galaxy S23 Ultra|Galaxy S23|Galaxy S22|Galaxy A55|Galaxy A54|Galaxy A35|Galaxy A34|Galaxy A25|Galaxy A15|Galaxy A05|Galaxy Z Flip|Galaxy Z Fold|Galaxy Note 20',
-    xiaomi: 'Redmi Note 13 Pro|Redmi Note 13|Redmi Note 12|Redmi 13C|Redmi 12|Redmi A3|Poco X6|Poco F5|Xiaomi 14|Xiaomi 13T', oppo: 'Reno 11|Reno 10|A98|A78|A58|A38|A18',
-    huawei: 'P30|P40|P60|Nova 11|Nova 10|Y9', honor: 'Magic 6|90|X9b|X8b|X7b|X6', realme: '12 Pro|11|C67|C55|C53|C51', infinix: 'Zero 30|Note 40|Note 30|Hot 40|Hot 30|Smart 8',
-    tecno: 'Camon 30|Camon 20|Spark 20|Spark 10|Pova 6|Pop 8', vivo: 'V30|Y36|Y27|Y17s', google: 'Pixel 8|Pixel 7|Pixel 6', oneplus: '12|11|Nord 3', nokia: 'G21|C32|105',
-  }),
-  computers: split({
-    hp: 'Pavilion|ProBook|EliteBook|Victus|Omen|Envy|250 G9|15s', dell: 'Inspiron|Latitude|Vostro|XPS|Precision|G15|Alienware', lenovo: 'IdeaPad|ThinkPad|ThinkBook|Legion|Yoga|V15|LOQ',
-    asus: 'VivoBook|ZenBook|TUF Gaming|ROG Strix|ExpertBook', acer: 'Aspire|Extensa|Nitro|Swift|Predator', apple: 'MacBook Air|MacBook Pro|iMac|Mac mini',
-    msi: 'Katana|GF63|Thin|Modern|Raider|Cyborg', toshiba: 'Satellite|Tecra|Dynabook', microsoft: 'Surface Pro|Surface Laptop',
-  }),
+  cars: modelsFromSpecs('cars'),
+  motos: modelsFromSpecs('motos'),
+  smartphones: modelsFromSpecs('smartphones'),
+  computers: modelsFromSpecs('computers'),
+  tv: modelsFromSpecs('tv'),
 };

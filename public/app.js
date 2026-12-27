@@ -985,7 +985,7 @@ function attrFormTpl(d) {
     if (x.type === 'text') {
       const models = modelList(d.subcategory, x, d.attrs);
       // La fiche technique du modèle s'affiche juste sous le champ « Modèle ».
-      const specs = x.id === 'model' && ['cars', 'smartphones'].includes(d.subcategory) ? html`<div class="span2" id="specs">${specTpl(d)}</div>` : '';
+      const specs = x.id === 'model' && ['cars', 'motos', 'smartphones', 'computers', 'tv'].includes(d.subcategory) ? html`<div class="span2" id="specs">${specTpl(d)}</div>` : '';
       if (models?.length) return html`<div>${lab}<input data-af="${x.id}" maxlength="60" list="dl-${x.id}" placeholder="${t('modelHint')}" value="${v}"><datalist id="dl-${x.id}">${models.map((m) => html`<option value="${m}">`)}</datalist></div>${specs}`;
       return html`<div>${lab}<input data-af="${x.id}" maxlength="60" placeholder="${x.placeholder || ''}" value="${v}"></div>`;
     }
@@ -1010,12 +1010,19 @@ function specTpl(d) {
   const row = (title, chips) => html`<div class="specrow"><small>${title}</small><div class="chips wrap">${chips}</div></div>`;
   if (d.subcategory === 'cars') {
     const engines = sp.engines.filter((e) => !d.attrs.fuel || e.fuel === d.attrs.fuel);
+    const trimBtn = (tv) => html`<button type="button" data-trim="${tv}" class="${d.attrs.trim === tv ? 'on' : ''}">${tv}</button>`;
     return html`<div class="specbox"><img src="${RJAB_IMG}" alt=""><div><b>${sp.name}</b> <span class="mut">· ${sp.from} – ${sp.to > new Date().getFullYear() ? t('today') : sp.to} · ${optName(fld('body'), sp.body)}</span>
       ${sp.fuels.length > 1 ? row(fld('fuel')[state.lang], sp.fuels.map((f) => chip('fuel', f, optName(fld('fuel'), f)))) : ''}
       ${row(t('pickEngine'), engines.map((e) => html`<button type="button" data-engine="${e.label}" data-fuel="${e.fuel}" class="${d.attrs.version === e.label ? 'on' : ''}">${e.label} <small>${optName(fld('fuel'), e.fuel)}</small></button>`))}
       ${sp.gearbox.length > 1 ? row(fld('gearbox')[state.lang], sp.gearbox.map((g) => chip('gearbox', g, optName(fld('gearbox'), g)))) : ''}
+      ${sp.trims?.length ? row(fld('trim')?.[state.lang] || 'Finition', sp.trims.map(trimBtn)) : ''}
       ${row(fld('year')[state.lang], (() => { const ys = []; for (let y = Math.min(sp.to, new Date().getFullYear()); y >= sp.from && ys.length < 14; y--) ys.push(y); return ys.map((y) => chip('year', y, String(y))); })())}
       ${(() => { const auto = specAuto(d, sp); return auto.length ? html`<div class="row"><span class="mut">${t('specSuggest')} <b>${auto.map(([k, v]) => attrValue(fld(k), v)).join(' · ')}</b></span><button type="button" class="btn small" id="specapply">${t('apply')}</button></div>` : ''; })()}
+    </div></div>`;
+  }
+  if (d.subcategory === 'motos') {
+    return html`<div class="specbox"><img src="${RJAB_IMG}" alt=""><div><b>${sp.name}</b> <span class="mut">· ${sp.from} – ${sp.to > new Date().getFullYear() ? t('today') : sp.to} · ${sp.type} · ${sp.cc} cm³</span>
+      ${row(fld('year')[state.lang], (() => { const ys = []; for (let y = Math.min(sp.to, new Date().getFullYear()); y >= sp.from && ys.length < 10; y--) ys.push(y); return ys.map((y) => chip('year', y, String(y))); })())}
     </div></div>`;
   }
   if (d.subcategory === 'smartphones') {
@@ -1023,6 +1030,19 @@ function specTpl(d) {
       ${sp.storage.length ? row(fld('storage')[state.lang], sp.storage.map((v) => chip('storage', v, optName(fld('storage'), v)))) : ''}
       ${sp.ram.length > 1 ? row(fld('ram')[state.lang], sp.ram.map((v) => chip('ram', v, optName(fld('ram'), v)))) : ''}
       ${(() => { const auto = specAuto(d, sp); return auto.length ? html`<div class="row"><span class="mut">${t('specSuggest')} <b>${auto.map(([k, v]) => `${fld(k)[state.lang]} : ${attrValue(fld(k), v)}`).join(' · ')}</b></span><button type="button" class="btn small" id="specapply">${t('apply')}</button></div>` : ''; })()}
+    </div></div>`;
+  }
+  if (d.subcategory === 'computers') {
+    return html`<div class="specbox"><img src="${RJAB_IMG}" alt=""><div><b>${sp.name}</b> <span class="mut">· ${t('releasedIn')} ${sp.year} ${sp.screen ? '· ' + sp.screen + '"' : ''}</span>
+      ${sp.cpu.length ? row('CPU', sp.cpu.map((v) => chip('cpu', v, v.toUpperCase()))) : ''}
+      ${sp.ram.length > 1 ? row(fld('ram')?.[state.lang] || 'RAM', sp.ram.map((v) => chip('ram', v, v + ' Go'))) : ''}
+      ${sp.storage.length ? row(fld('storage')?.[state.lang] || 'Stockage', sp.storage.map((v) => chip('storage', v, Number(v) >= 1000 ? Number(v) / 1000 + ' To' : v + ' Go'))) : ''}
+    </div></div>`;
+  }
+  if (d.subcategory === 'tv') {
+    return html`<div class="specbox"><img src="${RJAB_IMG}" alt=""><div><b>${sp.name}</b> <span class="mut">· ${t('releasedIn')} ${sp.year} · ${sp.panel}</span>
+      ${sp.sizes.length ? row(fld('screen')?.[state.lang] || 'Taille', sp.sizes.map((v) => chip('screen', v, v + '"'))) : ''}
+      <div class="specrow"><small>Résolution</small><div class="chips wrap">${sp.resolutions.map((r) => html`<span class="mut">${r}</span>`)}</div></div>
     </div></div>`;
   }
   return '';
@@ -1130,12 +1150,13 @@ route(/^\/sell$/, async (app, _m, params) => {
       if (forBrand) forBrand.onchange = () => { save(); delete d.attrs.formodel; draw(); };
       // Modèle choisi → fiche technique proposée (années, moteurs, boîte, stockage…), le vendeur choisit.
       const modelIn = app.querySelector('input[data-af="model"]');
-      if (modelIn && ['cars', 'smartphones'].includes(d.subcategory)) {
+      if (modelIn && ['cars', 'motos', 'smartphones', 'computers', 'tv'].includes(d.subcategory)) {
         loadSpecs().then(() => { const box = $('#specs'); if (box && !box.innerHTML.trim() && specOf(d)) draw(); });
         modelIn.onchange = () => setTimeout(() => { save(); draw(); }); // après le « blur », sinon le navigateur proteste
       }
       app.querySelectorAll('[data-spec]').forEach((b) => b.onclick = () => { save(); const k = b.dataset.spec, v = b.dataset.v; d.attrs[k] = String(d.attrs[k]) === v ? undefined : (k === 'year' ? Number(v) : v); if (d.attrs[k] === undefined) delete d.attrs[k]; if (k === 'fuel' && d.attrs.version) delete d.attrs.version; draw(); });
       app.querySelectorAll('[data-engine]').forEach((b) => b.onclick = () => { save(); d.attrs.version = b.dataset.engine; d.attrs.fuel = b.dataset.fuel; draw(); });
+      app.querySelectorAll('[data-trim]').forEach((b) => b.onclick = () => { save(); d.attrs.trim = d.attrs.trim === b.dataset.trim ? undefined : b.dataset.trim; if (d.attrs.trim === undefined) delete d.attrs.trim; draw(); });
       const sa = $('#specapply'); if (sa) sa.onclick = () => { save(); for (const [k, v] of specAuto(d, specOf(d))) d.attrs[k] = v; draw(); };
       // Marques de mode : liste des plus courantes, saisie libre possible.
       if (d.category === 'fashion') loadSpecs().then((r) => { const inp = app.querySelector('input[data-af="brand"]'); if (!inp || !r?.fashionBrands || inp.list) return;
