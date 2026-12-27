@@ -69,9 +69,10 @@ const SUB_RULES = {
 const VALUE_RULES = [
   ['fuel', 'diesel', W('diesel|mazout|gasoil|gazoil|مازوط')],
   ['fuel', 'essence', W('essence|benzine|bensin|بنزين')],
-  ['fuel', 'hybrid', W('hybride|hybrid|hybrida')],
-  ['fuel', 'electric', W('electrique|electric|tesla')],
-  ['fuel', 'gpl', W('gpl')],
+  ['fuel', 'phev', W('hybride rechargeable|hybrid rechargeable|hybrida rechargeable|plug in hybrid|plug in hybride|hybride plug in|phev|hybride phev|hybride char7|char7 hybride|هجين قابل للشحن|قابل للشحن|قابلة للشحن')],
+  ['fuel', 'hybrid', W('hybride|hybrid|hybrida|هجين')],
+  ['fuel', 'electric', W('electrique|electric|tesla|rechargeable|char7 kahraba|char7 trisiti|char7 kahrouba|kahraba sa3a|7arou9 kahraba|b lech kahraba|belech kahraba|kahraba|trisiti|كهرباء|كهربائي|كهربائية|قابل للشحن فقط')],
+  ['fuel', 'gpl', W('gpl|lpg|غاز')],
   ['gearbox', 'auto', W('automatique|boite auto|auto boite|automatic|otomatik|اوتوماتيك')],
   ['gearbox', 'manual', W('manuelle|boite manuelle|manual')],
   ['body', 'suv', W('suv|4x4|tout terrain')],

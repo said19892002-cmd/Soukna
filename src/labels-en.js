@@ -4,7 +4,7 @@ export const EN = {
   'Téléphones & électronique': 'Phones & electronics', 'Véhicules': 'Vehicles', 'Immobilier': 'Real estate', 'Maison & meubles': 'Home & furniture',
   'Mode & beauté': 'Fashion & beauty', 'Emploi & services': 'Jobs & services', 'Loisirs & sport': 'Leisure & sport', 'Autres': 'Other',
   'Voitures': 'Cars', 'Marque': 'Brand', 'Autre': 'Other', 'Modèle': 'Model', 'Année': 'Year', 'Kilométrage': 'Mileage', 'Carburant': 'Fuel',
-  'Essence': 'Petrol', 'Hybride': 'Hybrid', 'Électrique': 'Electric', 'GPL': 'LPG', 'Boîte de vitesses': 'Gearbox', 'Manuelle': 'Manual', 'Automatique': 'Automatic',
+  'Essence': 'Petrol', 'Hybride': 'Hybrid', 'Hybride rechargeable': 'Plug-in hybrid', 'Électrique': 'Electric', 'GPL': 'LPG', 'Boîte de vitesses': 'Gearbox', 'Manuelle': 'Manual', 'Automatique': 'Automatic',
   'Puissance fiscale': 'Tax horsepower', 'Type de véhicule': 'Body type', 'Citadine': 'City car', 'Berline': 'Saloon', 'Break': 'Estate', 'Monospace': 'MPV',
   'Coupé / Cabriolet': 'Coupé / Convertible', 'Immatriculation': 'Registration', 'Tunisienne (TU)': 'Tunisian (TU)', 'Régime suspensif (RS)': 'Suspended regime (RS)',
   'Étrangère': 'Foreign', 'Première main': 'First owner', 'Oui': 'Yes', 'Non': 'No', 'Motos & scooters': 'Motorbikes & scooters', 'Moto': 'Motorbike',
