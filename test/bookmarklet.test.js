@@ -52,3 +52,13 @@ test('bookmarkletCode : ouvre l\'onglet d\'attente sous le clic (anti-popup)', (
   // window.open appelé AVANT les await : garde le gesture utilisateur, sinon Chrome bloquerait.
   assert.match(js, /window\.open\('about:blank'/);
 });
+
+test('bookmarkletCode : se restreint au modal du post (role=dialog + data-ad-preview)', () => {
+  const js = bookmarkletCode({ token: 'x', origin: 'https://swikna.com' });
+  // Sur un permalink/profil, Facebook ouvre le post dans un dialog ; sinon
+  // og:description est vide et les images de la page sont polluées. Le
+  // bookmarklet doit détecter ce cas et y restreindre la cueillette.
+  assert.match(js, /\[role="dialog"\]/);
+  assert.match(js, /data-ad-preview="message"/);
+  assert.match(js, /data-ad-comet-preview="message"/);
+});
