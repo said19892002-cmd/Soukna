@@ -32,7 +32,7 @@ const F = {
   year: { id: 'year', fr: 'Année', ar: 'السنة', type: 'number', min: 1970, max: YEAR_NOW, filter: true, card: true, presets: [...Array.from({ length: YEAR_NOW - 2009 }, (_, i) => YEAR_NOW - 1 - i), 2005, 2000, 1995, 1990, 1980] },
   km: { id: 'km', fr: 'Kilométrage', ar: 'الكيلومتراج', type: 'number', unit: 'km', min: 0, max: 2_000_000, filter: true, card: true, presets: [10000, 25000, 50000, 75000, 100000, 125000, 150000, 200000, 250000, 300000] },
   fuel: { id: 'fuel', fr: 'Carburant', ar: 'الوقود', type: 'select', filter: true, card: true,
-    options: o([['essence', 'Essence', 'بنزين'], ['diesel', 'Diesel', 'مازوط'], ['hybrid', 'Hybride', 'هجين'], ['electric', 'Électrique', 'كهربائي'], ['gpl', 'GPL', 'غاز']]) },
+    options: o([['essence', 'Essence', 'بنزين'], ['diesel', 'Diesel', 'مازوط'], ['hybrid', 'Hybride', 'هجين'], ['phev', 'Hybride rechargeable', 'هجين قابل للشحن'], ['electric', 'Électrique', 'كهربائي'], ['gpl', 'GPL', 'غاز']]) },
   gearbox: { id: 'gearbox', fr: 'Boîte de vitesses', ar: 'علبة السرعة', type: 'select', filter: true, card: true,
     options: o([['manual', 'Manuelle', 'يدوية'], ['auto', 'Automatique', 'أوتوماتيك']]) },
   cv: { id: 'cv', fr: 'Puissance fiscale', ar: 'القوة الجبائية', type: 'number', unit: 'CV', min: 1, max: 60, filter: true, presets: [4, 5, 6, 7, 8, 9, 10, 12, 15, 20] },
