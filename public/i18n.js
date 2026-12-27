@@ -38,6 +38,7 @@ export const STRINGS = {
     followEmpty: 'Suis des vendeurs pour voir leurs nouvelles annonces ici.', discover: 'Découvrir des annonces', newListing: 'nouvelle annonce depuis ta dernière visite', newListings: 'nouvelles annonces depuis ta dernière visite',
     pushAskMsg: 'Recevoir une notification quand on te répond ?', pushAskFollow: 'Être prévenu quand ce vendeur publie ?', later: 'Plus tard', yesNotify: 'Oui', pushOn: 'Notifications activées',
     notifications: 'Notifications', notifHint: 'Seulement pour tes messages et les nouvelles annonces des vendeurs que tu suis. Jamais de pub.', pushBlocked: 'Notifications bloquées dans les réglages du téléphone.', listingsWord: 'annonces',
+    prevPhoto: 'Photo précédente', nextPhoto: 'Photo suivante',
   },
   ar: {
     msgRude: 'الميساج ما تبعثش: « %s » موش مسموحة. خلّيك مؤدّب يعيشك 😊', reportMsg: 'بلّغ على الميساج هذا', reportMsgQ: 'تبلّغ فريق سويقنا على الميساج هذا؟ الميساج هذا برك يوصلهم، موش بقية المحادثة.', reportMsgDone: 'يعيشك، تبلّغ. باش نثبتو 🙏', forYou: 'ليك', recent: 'الجديد', search: 'لوّج', sell: 'بيع', messages: 'الرسائل', favorites: 'المفضلة', me: 'حسابي',
@@ -78,6 +79,7 @@ export const STRINGS = {
     followEmpty: 'تابع بيّاعة باش تشوف إعلاناتهم الجديدة هنا.', discover: 'اكتشف الإعلانات', newListing: 'إعلان جديد من آخر زيارة', newListings: 'إعلانات جديدة من آخر زيارة',
     pushAskMsg: 'تحب يجيك تنبيه كي يجاوبوك؟', pushAskFollow: 'تحب نعلموك كي البايع هذا ينشر؟', later: 'من بعد', yesNotify: 'إيه', pushOn: 'التنبيهات تفعّلت',
     notifications: 'التنبيهات', notifHint: 'كان للرسائل والإعلانات الجديدة متاع اللي تتابعهم. ما فماش إشهار.', pushBlocked: 'التنبيهات مسكّرة في إعدادات التلفون.', listingsWord: 'إعلانات',
+    prevPhoto: 'التصويرة قبل', nextPhoto: 'التصويرة الجاية',
   },
   en: {
     msgRude: 'Message not sent: “%s” isn\'t allowed. Please stay polite 😊', reportMsg: 'Report this message', reportMsgQ: 'Report this message to the Swikna team? Only this message is sent to them, not the rest of the conversation.', reportMsgDone: 'Thanks, message reported. We\'ll check it 🙏', forYou: 'For you', recent: 'Recent', search: 'Search', sell: 'Sell', messages: 'Messages', favorites: 'Favourites', me: 'Me',
@@ -118,6 +120,7 @@ export const STRINGS = {
     followEmpty: 'Follow sellers to see their new listings here.', discover: 'Discover listings', newListing: 'new listing since your last visit', newListings: 'new listings since your last visit',
     pushAskMsg: 'Get a notification when someone replies?', pushAskFollow: 'Get notified when this seller posts?', later: 'Later', yesNotify: 'Yes', pushOn: 'Notifications on',
     notifications: 'Notifications', notifHint: 'Only for your messages and new listings from sellers you follow. Never ads.', pushBlocked: 'Notifications are blocked in your phone settings.', listingsWord: 'listings',
+    prevPhoto: 'Previous photo', nextPhoto: 'Next photo',
   },
 };
 
