@@ -44,6 +44,19 @@ const rude = (res, ...texts) => { const w = findBadWord(...texts); if (w) { bad(
 // ---------- Infos générales ----------
 // Fiches techniques (marque → modèle → années, moteurs, stockage…) : chargées seulement par le formulaire « Vendre ».
 api.get('/specs', (_req, res) => { res.set('Cache-Control', 'public, max-age=86400'); res.json({ specs: SPECS, fashionBrands: FASHION_BRANDS }); });
+// Détection auto à partir d'un texte libre (version/motorisation) : renvoie fuel/gearbox/trim/engineLabel.
+// Exemple : POST /api/detect-version { text: "1.6 HDi 92 ch Allure", brand: "peugeot", model: "208" }
+api.post('/detect-version', async (req, res) => {
+  const { detectFromVersion, detectBrandModel } = await import('./attrs-nlp.js');
+  const text = str(req.body?.text, 200);
+  const brand = str(req.body?.brand, 40) || undefined;
+  const model = str(req.body?.model, 60) || undefined;
+  const category = str(req.body?.category, 20) || 'cars';
+  if (!text) return res.json({});
+  const detected = detectFromVersion(text, { brand, model, category });
+  const bm = (!brand || !model) ? detectBrandModel(text, category) : {};
+  res.json({ ...bm, ...detected });
+});
 api.get('/faq', (req, res) => res.json({ items: helpList(String(req.query.lang || 'fr')) }));
 api.get('/meta', (_req, res) => res.json({ categories: CATEGORIES, subcategories: SUBCATEGORIES, models: MODELS, governorates: GOVERNORATES, demoCodes: process.env.DEMO_SHOW_CODE === 'true', smsLogin: smsOn(), waVerify: waConfigured() }));
 // Connexion par SMS désactivée tant que LOGIN_SMS n'est pas à true (bêta : e-mail seulement, gratuit).

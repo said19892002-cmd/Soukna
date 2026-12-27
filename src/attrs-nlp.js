@@ -1,9 +1,12 @@
 // Rjab comprend les caractéristiques : « golf diesel 2016 automatique », « dar s+2 lel kra », « pc i7 16 go ram ».
 // Entrée : texte déjà normalisé (minuscules, sans accents, entouré d'espaces) et la catégorie trouvée.
 // Sortie : { sub, attrs, used } — sub peut être une liste « apartments,houses » quand on hésite.
+import { SPECS, ENGINE_HINTS, ENGINE_BRAND_HINTS, GENERIC_TRIMS } from './specs.js';
 const YEAR_NOW = new Date().getFullYear() + 1;
 const has = (s, re) => re.test(s);
 const W = (words) => new RegExp(`(?<![\\p{L}\\d])(${words})(?![\\p{L}\\d])`, 'u');
+const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+const esc = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // Sous-catégorie selon les mots (le premier qui correspond gagne, dans l'ordre).
 const SUB_RULES = {
@@ -183,4 +186,91 @@ export function extractAttrs(s, category, SUBCATEGORIES, forceSub = null) {
   const sf = s.match(/(\d{2,6}) ?(m2|m²|metres? carres?|mitre)/);
   if (sf && okField('surface')) { out.attrs.surface_min = Math.round(Number(sf[1]) * 0.85); out.used.push(...sf[0].split(' ')); }
   return out;
+}
+
+// Détection fine à partir d'un texte de motorisation / version (champ libre du formulaire Vendre, ou titre),
+// quand la marque et/ou le modèle sont connus. Déduit carburant, boîte et finition,
+// sans jamais écraser un choix explicite déjà fait par le vendeur.
+// Entrée :
+//   - versionText : texte libre (« 1.6 HDi 92 ch Allure », « Golf 7 2.0 TDI DSG GTD »...)
+//   - opts : { brand, model, category } ; category est le nom de la rubrique dans SPECS (cars, motos...). Défaut : cars.
+// Sortie : { fuel?, gearbox?, trim?, engineLabel? } — chaque champ reste absent s'il est incertain.
+export function detectFromVersion(versionText, { brand, model, category = 'cars' } = {}) {
+  const out = {};
+  const raw = String(versionText || '').trim();
+  if (!raw) return out;
+  const t = ' ' + norm(raw) + ' ';
+  // 1) Carburant / boîte via motifs génériques (ordre : les plus précis d'abord)
+  for (const hint of ENGINE_HINTS) {
+    if (!hint.re.test(raw) && !hint.re.test(t)) continue;
+    if (hint.fuel && !out.fuel) out.fuel = hint.fuel;
+    if (hint.gearbox && !out.gearbox) out.gearbox = hint.gearbox;
+  }
+  // 2) Indices spécifiques à la marque (ex : BMW Série 3 moderne => auto par défaut)
+  if (brand && ENGINE_BRAND_HINTS[brand]) {
+    for (const hint of ENGINE_BRAND_HINTS[brand]) {
+      if (!hint.re.test(raw)) continue;
+      if (hint.gearbox && !out.gearbox) out.gearbox = hint.gearbox;
+      if (hint.fuel && !out.fuel) out.fuel = hint.fuel;
+    }
+  }
+  // 3) Finition (trim) : compare au trim list du modèle, puis à la liste générique.
+  const trims = [];
+  const modelSpec = brand && model && SPECS[category]?.[brand]?.[model];
+  if (modelSpec?.trims?.length) trims.push(...modelSpec.trims);
+  // Toujours tenter les trims du modèle d'abord (plus précis), puis les génériques.
+  trims.push(...GENERIC_TRIMS);
+  // Tri par longueur décroissante pour préférer « GT Line » à « GT », « AMG Line » à « AMG ».
+  const seen = new Set();
+  const sorted = trims.filter((x) => { const k = norm(x); if (seen.has(k)) return false; seen.add(k); return true; })
+    .sort((a, b) => b.length - a.length);
+  for (const tr of sorted) {
+    const nr = norm(tr); if (nr.length < 2) continue;
+    const re = new RegExp(`(?<![\\p{L}\\d])${esc(nr)}(?![\\p{L}\\d])`, 'iu');
+    if (re.test(t)) { out.trim = tr; break; }
+  }
+  // 4) Si la boîte est l'unique possible pour ce modèle, la prendre (ex : Classe E = auto).
+  if (!out.gearbox && modelSpec?.gearbox?.length === 1) out.gearbox = modelSpec.gearbox[0];
+  // 5) Label de moteur : essaie de retrouver un label exact dans la liste du modèle.
+  if (modelSpec?.engines?.length) {
+    // D'abord : correspondance stricte (contient le label normalisé).
+    for (const e of modelSpec.engines) {
+      const el = norm(e.label);
+      if (!el) continue;
+      if (t.includes(' ' + el + ' ') || t.includes(el)) { out.engineLabel = e.label; if (!out.fuel) out.fuel = e.fuel; break; }
+    }
+    // Sinon : correspondance partielle sur la cylindrée (« 1.6 HDi »...).
+    if (!out.engineLabel) {
+      const displ = raw.match(/\b(\d\.\d)\b/);
+      if (displ) {
+        const d = displ[1];
+        const close = modelSpec.engines.filter((e) => e.label.includes(d))
+          .filter((e) => !out.fuel || e.fuel === out.fuel);
+        if (close.length === 1) { out.engineLabel = close[0].label; if (!out.fuel) out.fuel = close[0].fuel; }
+      }
+    }
+  }
+  return out;
+}
+
+// Suggère la marque et le modèle à partir d'un titre libre ; renvoie { brand, model } ou {}
+// quand rien ne colle. Priorité : correspondance exacte du modèle dans la liste de la marque reconnue.
+export function detectBrandModel(text, category = 'cars') {
+  const t = ' ' + norm(text) + ' ';
+  const list = SPECS[category] || {};
+  let best = {};
+  for (const [brand, models] of Object.entries(list)) {
+    const brandLbl = norm(brand);
+    const brandHit = t.includes(' ' + brandLbl + ' ');
+    for (const model of Object.keys(models)) {
+      const m = norm(model);
+      if (m.length < 2) continue;
+      const re = new RegExp(`(?<![\\p{L}\\d])${esc(m)}(?![\\p{L}\\d])`, 'iu');
+      if (re.test(t)) {
+        const score = (brandHit ? 10 : 0) + m.length;
+        if (!best.score || score > best.score) best = { brand, model, score };
+      }
+    }
+  }
+  return best.brand ? { brand: best.brand, model: best.model } : {};
 }
