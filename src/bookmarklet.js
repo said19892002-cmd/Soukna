@@ -153,16 +153,24 @@ bookmarklet.post('/reprises-form', formBody, async (req, res, next) => {
 // Comment ça marche sur facebook.com :
 // 1. Le bookmarklet ouvre un onglet d'attente (sous le clic, donc pas bloqué
 //    par l'anti-popup) ; son nom sert de cible au formulaire.
-// 2. Il récupère og:url / og:description et les images > 400 px de fbcdn.
-//    fetch cross-origin vers *.fbcdn.net est autorisé par le CSP de Facebook
-//    (connect-src inclut *.fbcdn.net), encodage base64 au FileReader.
-// 3. Il POST le tout via un formulaire urlencoded vers /bookmarklet/reprises-form.
+// 2. Il repère le post : les permalinks `permalink.php?story_fbid=...` et
+//    les cartes du feed/profil ouvrent le post dans un modal `[role="dialog"]`
+//    au lieu d'une vraie page dédiée (og:description reste vide dans ce cas).
+//    Donc : si un `[role="dialog"]` contient un `[data-ad-preview="message"]`
+//    (le bloc texte du post Facebook), on prend ce dialog comme périmètre.
+//    Sinon, on retombe sur le document entier.
+// 3. Il lit le texte : d'abord le `[data-ad-preview="message"]` du périmètre,
+//    puis og:description / meta description en dernier recours.
+// 4. Il prend les images > 400 px de fbcdn dans le périmètre, les récupère
+//    en blob (fetch vers *.fbcdn.net est autorisé par le CSP de Facebook,
+//    connect-src inclut *.fbcdn.net) et encode en base64 au FileReader.
+// 5. Il POST le tout via un formulaire urlencoded vers /bookmarklet/reprises-form.
 //    En CSP3, l'absence de form-action veut dire "pas de restriction", donc
 //    la soumission passe, contrairement à fetch qui tombe sur connect-src.
-// 4. Le serveur crée le brouillon et répond 303 vers /admin?t=reposts&id=N ;
+// 6. Le serveur crée le brouillon et répond 303 vers /admin?t=reposts&id=N ;
 //    le navigateur affiche la page du brouillon dans l'onglet d'attente.
 export function bookmarkletCode({ token, origin }) {
   const safeOrigin = String(origin || 'https://swikna.com').replace(/[^a-zA-Z0-9:/.-]/g, '');
   const safeToken = String(token || '').replace(/[^a-zA-Z0-9_-]/g, '');
-  return `(async()=>{const n='swikna_fb_'+Date.now();const w=window.open('about:blank',n);if(w){try{w.document.write('<title>Swikna</title><p style=font:14px/1.4 system-ui;padding:20px>Reprise en cours...</p>');}catch(e){}}try{const u=document.querySelector('meta[property="og:url"]')?.content||location.href;const x=document.querySelector('meta[property="og:description"]')?.content||document.querySelector('meta[name="description"]')?.content||'';const ii=[...document.querySelectorAll('img')].filter(i=>i.naturalWidth>400&&/scontent|fbcdn/.test(i.src)).slice(0,8);const bs=await Promise.all(ii.map(i=>fetch(i.src).then(r=>r.blob()).catch(()=>null)));const ds=(await Promise.all(bs.filter(Boolean).map(b=>new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.onerror=()=>r('');f.readAsDataURL(b);})))).filter(Boolean);const p=JSON.stringify({token:'${safeToken}',url:u,text:x,images:ds});const f=document.createElement('form');f.method='POST';f.action='${safeOrigin}/bookmarklet/reprises-form';f.target=w?n:'_blank';f.style.display='none';const i=document.createElement('input');i.type='hidden';i.name='payload';i.value=p;f.appendChild(i);document.body.appendChild(f);f.submit();setTimeout(()=>f.remove(),2000);}catch(e){if(w){try{w.close();}catch(e2){}}alert('Swikna : '+e.message);}})();`;
+  return `(async()=>{const n='swikna_fb_'+Date.now();const w=window.open('about:blank',n);if(w){try{w.document.write('<title>Swikna</title><p style=font:14px/1.4 system-ui;padding:20px>Reprise en cours...</p>');}catch(e){}}try{const T='[data-ad-preview="message"],[data-ad-comet-preview="message"]';const dlg=[...document.querySelectorAll('[role="dialog"]')].find(d=>d.querySelector(T));const sc=dlg||document;const te=sc.querySelector(T);const u=document.querySelector('meta[property="og:url"]')?.content||location.href;const x=(te&&te.innerText.trim())||document.querySelector('meta[property="og:description"]')?.content||document.querySelector('meta[name="description"]')?.content||'';const ii=[...sc.querySelectorAll('img')].filter(i=>i.naturalWidth>400&&/scontent|fbcdn/.test(i.src)).slice(0,8);const bs=await Promise.all(ii.map(i=>fetch(i.src).then(r=>r.blob()).catch(()=>null)));const ds=(await Promise.all(bs.filter(Boolean).map(b=>new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.onerror=()=>r('');f.readAsDataURL(b);})))).filter(Boolean);const p=JSON.stringify({token:'${safeToken}',url:u,text:x,images:ds});const f=document.createElement('form');f.method='POST';f.action='${safeOrigin}/bookmarklet/reprises-form';f.target=w?n:'_blank';f.style.display='none';const i=document.createElement('input');i.type='hidden';i.name='payload';i.value=p;f.appendChild(i);document.body.appendChild(f);f.submit();setTimeout(()=>f.remove(),2000);}catch(e){if(w){try{w.close();}catch(e2){}}alert('Swikna : '+e.message);}})();`;
 }

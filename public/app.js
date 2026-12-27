@@ -2110,15 +2110,16 @@ route(/^\/admin\/reprises\/bouton$/, async (app) => {
 });
 
 // Construit le JS du bookmarklet. Doit rester identique à bookmarkletCode() côté serveur.
-// Sur un post Facebook : lit og:url + og:description, prend jusqu'à 8 images visibles
-// grandes, fetch chacune en blob, encode en base64, POSTe le tout vers Swikna
-// via un formulaire (pour contourner le CSP connect-src de facebook.com qui
-// bloque fetch cross-origin), et affiche le brouillon dans un onglet d'attente
-// ouvert sous le clic.
+// Si un `[role="dialog"]` contient le `[data-ad-preview="message"]` (post ouvert
+// en modal depuis un feed, un profil ou un permalink pfbid), on restreint la
+// cueillette au modal : sinon og:description est vide et les images sont
+// polluées par le reste de la page. Sinon, on retombe sur le document entier.
+// Le POST passe par un formulaire urlencoded (contournement du CSP connect-src
+// de facebook.com), l'onglet d'attente est ouvert sous le clic.
 function buildBookmarkletJs(origin, token) {
   const o = String(origin).replace(/[^a-zA-Z0-9:/.-]/g, '');
   const t = String(token).replace(/[^a-zA-Z0-9_-]/g, '');
-  return `(async()=>{const n='swikna_fb_'+Date.now();const w=window.open('about:blank',n);if(w){try{w.document.write('<title>Swikna</title><p style=font:14px/1.4 system-ui;padding:20px>Reprise en cours...</p>');}catch(e){}}try{const u=document.querySelector('meta[property="og:url"]')?.content||location.href;const x=document.querySelector('meta[property="og:description"]')?.content||document.querySelector('meta[name="description"]')?.content||'';const ii=[...document.querySelectorAll('img')].filter(i=>i.naturalWidth>400&&/scontent|fbcdn/.test(i.src)).slice(0,8);const bs=await Promise.all(ii.map(i=>fetch(i.src).then(r=>r.blob()).catch(()=>null)));const ds=(await Promise.all(bs.filter(Boolean).map(b=>new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.onerror=()=>r('');f.readAsDataURL(b);})))).filter(Boolean);const p=JSON.stringify({token:'${t}',url:u,text:x,images:ds});const f=document.createElement('form');f.method='POST';f.action='${o}/bookmarklet/reprises-form';f.target=w?n:'_blank';f.style.display='none';const i=document.createElement('input');i.type='hidden';i.name='payload';i.value=p;f.appendChild(i);document.body.appendChild(f);f.submit();setTimeout(()=>f.remove(),2000);}catch(e){if(w){try{w.close();}catch(e2){}}alert('Swikna : '+e.message);}})();`;
+  return `(async()=>{const n='swikna_fb_'+Date.now();const w=window.open('about:blank',n);if(w){try{w.document.write('<title>Swikna</title><p style=font:14px/1.4 system-ui;padding:20px>Reprise en cours...</p>');}catch(e){}}try{const T='[data-ad-preview="message"],[data-ad-comet-preview="message"]';const dlg=[...document.querySelectorAll('[role="dialog"]')].find(d=>d.querySelector(T));const sc=dlg||document;const te=sc.querySelector(T);const u=document.querySelector('meta[property="og:url"]')?.content||location.href;const x=(te&&te.innerText.trim())||document.querySelector('meta[property="og:description"]')?.content||document.querySelector('meta[name="description"]')?.content||'';const ii=[...sc.querySelectorAll('img')].filter(i=>i.naturalWidth>400&&/scontent|fbcdn/.test(i.src)).slice(0,8);const bs=await Promise.all(ii.map(i=>fetch(i.src).then(r=>r.blob()).catch(()=>null)));const ds=(await Promise.all(bs.filter(Boolean).map(b=>new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.onerror=()=>r('');f.readAsDataURL(b);})))).filter(Boolean);const p=JSON.stringify({token:'${t}',url:u,text:x,images:ds});const f=document.createElement('form');f.method='POST';f.action='${o}/bookmarklet/reprises-form';f.target=w?n:'_blank';f.style.display='none';const i=document.createElement('input');i.type='hidden';i.name='payload';i.value=p;f.appendChild(i);document.body.appendChild(f);f.submit();setTimeout(()=>f.remove(),2000);}catch(e){if(w){try{w.close();}catch(e2){}}alert('Swikna : '+e.message);}})();`;
 }
 
 route(/^\/admin\/u\/(\d+)$/, async (app, m) => {
