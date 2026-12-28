@@ -71,6 +71,8 @@ async function cleanup() {
   await q(`DELETE FROM sessions WHERE expires_at < now()`);
   await q(`DELETE FROM interest_events WHERE created_at < now() - interval '90 days'`);
   await q(`DELETE FROM message_reports WHERE status='done' AND done_at < now() - interval '90 days'`);
+  // Visiteurs anonymes : on garde 30 jours (assez pour comparer semaine passée vs semaine en cours).
+  await q(`DELETE FROM page_views WHERE created_at < now() - interval '30 days'`);
   const { dropPhotoFiles } = await import('./storage.js');
   await dropPhotoFiles(await many(`SELECT storage_key FROM photos WHERE listing_id IS NULL AND created_at < now() - interval '1 day'`));
   await q(`DELETE FROM photos WHERE listing_id IS NULL AND created_at < now() - interval '1 day'`);

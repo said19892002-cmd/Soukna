@@ -128,11 +128,41 @@ function seoParams(what, where) {
   if (g) p.set('governorate', g.id);
   return p;
 }
+// Comptage anonyme des passages. Pas de pistage : un numéro au hasard dans un cookie
+// 30 j, le chemin de la page, la langue et mobile/PC. Pages /admin exclues.
+// Le serveur refuse tout ce qui ressemble à /admin, /api, /bookmarklet.
+function rjabVisitId() {
+  try {
+    const key = 'swv'; let v = localStorage.getItem(key);
+    if (!v || !/^[a-f0-9]{16}$/.test(v)) {
+      const b = new Uint8Array(8); crypto.getRandomValues(b);
+      v = [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
+      localStorage.setItem(key, v);
+    }
+    return v;
+  } catch { return ''; }
+}
+let lastTracked = '';
+function trackVisit(path) {
+  if (path.startsWith('/admin')) return;
+  if (path === lastTracked) return;
+  lastTracked = path;
+  const vid = rjabVisitId(); if (!vid) return;
+  const lang = document.documentElement.lang || 'fr';
+  const mobile = window.innerWidth < 900;
+  const body = JSON.stringify({ vid, path, lang, mobile });
+  // sendBeacon survit à la fermeture d'onglet ; fallback fetch keepalive.
+  try {
+    if (navigator.sendBeacon) navigator.sendBeacon('/api/track', new Blob([body], { type: 'application/json' }));
+    else fetch('/api/track', { method: 'POST', body, headers: { 'Content-Type': 'application/json' }, keepalive: true }).catch(() => {});
+  } catch { /* silencieux : le compteur ne doit jamais casser le site */ }
+}
 async function render() {
   if (cleanup) { cleanup(); cleanup = null; }
   const path = location.pathname;
   const params = new URLSearchParams(location.search);
   const app = $('#app');
+  trackVisit(path);
   renderTabs(path);
   renderRjabFab(path);
   for (const [re, fn] of routes) {
@@ -1380,7 +1410,7 @@ async function resetCard(box) {
     catch (err) { box.querySelector('#rse').textContent = 'Erreur : ' + (err.code || err.message); }
   };
 }
-const ADM_TABS = [['dash', '📊 Tableau de bord'], ['reports', '🚩 Signalements'], ['listings', '📦 Annonces'], ['photos', '🖼 Photos'], ['users', '👥 Comptes'], ['reposts', '📥 Reprises Facebook'], ['words', '🤬 Mots interdits'], ['log', '📜 Journal'], ['brain', '🧠 Cerveau de Rjab'], ['rjab', '🎓 École de Rjab'], ['groq', '⚡ Rjab × Groq'], ['bureau', '🏢 Bureau virtuel']];
+const ADM_TABS = [['dash', '📊 Tableau de bord'], ['visitors', '👣 Visiteurs'], ['reports', '🚩 Signalements'], ['listings', '📦 Annonces'], ['photos', '🖼 Photos'], ['users', '👥 Comptes'], ['reposts', '📥 Reprises Facebook'], ['words', '🤬 Mots interdits'], ['log', '📜 Journal'], ['brain', '🧠 Cerveau de Rjab'], ['rjab', '🎓 École de Rjab'], ['groq', '⚡ Rjab × Groq'], ['bureau', '🏢 Bureau virtuel']];
 const ADM_ACT = { brain_add: '🧠 Mot ajouté au cerveau', brain_del: '🧠 Mot retiré du cerveau', brain_import: '🧠 Import de mots', brain_reply: '🧠 Réponse de Rjab modifiée', good_add: '✅ Mot autorisé', good_del: 'Mot autorisé retiré', ban: '⛔ Banni', unban: '✅ Débanni / réactivé', suspend: '⏸ Suspendu', verify: '☑️ Vérifié', unverify: 'Vérification retirée', wa_reset: '📵 Vérification WhatsApp retirée', hide: '🙈 Annonce masquée', fix: '↩️ Renvoyée au vendeur pour correction', fixed: '✏️ Corrigée par le vendeur', word_add: '🤬 Mot interdit ajouté', word_del: 'Mot interdit retiré', restore: '👁 Annonce remise en ligne', delete: '🗑 Annonce supprimée', dismiss: '👌 Signalement classé', msg_report_done: '💬 Signalement de message traité', groq_on: '⚡ Groq activé pour Rjab', groq_off: '⏸ Groq coupé (Rjab seul)', groq_batch: '🎓 Session d\'apprentissage Groq', rjab_ai_del: '🧠 Réponse Groq retirée', rjab_ai_keep: '⭐ Réponse Groq gardée' };
 const ST_LABEL = { fix: 'À corriger', active: 'En ligne', sold: 'Vendue', hidden: 'Masquée', expired: 'Expirée', deleted: 'Supprimée', suspended: 'Suspendue (compte banni)' };
 const dt = (d) => d ? new Date(d).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—';
@@ -2231,6 +2261,33 @@ route(/^\/admin$/, async (app) => {
         <p class="mut small"><i class="dot u"></i> nouveaux comptes &nbsp; <i class="dot l"></i> nouvelles annonces</p></div>
       <div class="adm-card danger" id="reset"><div class="loader"></div></div></div>`);
     resetCard($('#reset'));
+  } else if (tab === 'visitors') {
+    const { counts, avg, top, langs, days } = await api('/admin/visitors');
+    const maxV = Math.max(1, ...days.map((d) => d.v));
+    const maxP = Math.max(1, ...top.map((t) => t.n));
+    const fmt = (n) => Number(n || 0).toLocaleString('fr-FR');
+    const secs = (s) => { const m = Math.floor(s / 60), r = s % 60; return m ? `${m} min ${String(r).padStart(2, '0')} s` : `${r} s`; };
+    const pretty = (p) => p === '/' ? 'Accueil' : p === '/annonce/:id' ? 'Fiches d\'annonce' : p === '/search' ? 'Recherche' : p === '/sell' ? 'Vendre' : p === '/me' ? 'Mon compte' : p === '/messages' ? 'Messages' : p === '/decouvrir' ? 'Découvrir' : p === '/favorites' ? 'Favoris' : p === '/login' ? 'Connexion' : p === '/aide' ? 'Aide' : p;
+    const LANG_LBL = { fr: 'Français', ar: 'العربية', en: 'English', '?': 'Inconnue' };
+    const k = (n, label) => html`<div class="adm-kpi"><b>${n}</b><span>${label}</span></div>`;
+    mount(app, html`<div class="page adm">${admHead(app, tab)}
+      <p class="mut">Comptage anonyme et interne à Swikna. Aucune donnée n'est envoyée à Google, Facebook ou qui que ce soit. On garde seulement, pendant 30 jours, un numéro au hasard par navigateur, la page visitée, la langue et mobile/PC. Pas d'adresse IP, pas de nom, pas de téléphone. Les pages /admin ne sont pas comptées.</p>
+      <div class="adm-kpis">
+        ${k(fmt(counts.v1), 'visiteurs aujourd\'hui')}${k(fmt(counts.v7), 'visiteurs sur 7 jours')}${k(fmt(counts.v30), 'visiteurs sur 30 jours')}
+        ${k(fmt(counts.p1), 'pages vues aujourd\'hui')}${k(fmt(counts.p7), 'pages vues sur 7 jours')}${k(secs(avg.secs), 'temps moyen sur le site (7 j)')}
+        ${k(Number(avg.pages).toFixed(1), 'pages par visite (7 j)')}
+        ${k(`${fmt(counts.mobile7)} / ${fmt(counts.pc7)}`, 'mobile / PC (7 j)')}
+      </div>
+      <div class="adm-card"><h2>14 derniers jours</h2><div class="adm-chart">${days.map((d) => html`<div class="bar" title="${d.d} : ${d.v} visiteur(s), ${d.p} page(s) vue(s)">
+        <i class="u" style="height:${Math.round(d.v / maxV * 100)}%"></i><small>${d.d.slice(0, 2)}</small></div>`)}</div>
+        <p class="mut small"><i class="dot u"></i> visiteurs uniques par jour</p></div>
+      <div class="adm-card"><h2>Pages les plus vues (7 jours)</h2>
+        ${top.length ? html`<div class="adm-list">${top.map((row) => html`<div class="adm-row"><span><b>${pretty(row.path)}</b> <span class="mut">${row.path}</span></span>
+          <span class="row"><i class="bar-h" style="width:${Math.round(row.n / maxP * 100)}%"></i> <b>${fmt(row.n)}</b> <span class="mut">vues · ${fmt(row.v)} visiteur(s)</span></span></div>`)}</div>` : html`<p class="mut">Pas encore de pages vues. Reviens dans quelques heures.</p>`}
+      </div>
+      <div class="adm-card"><h2>Langues affichées (7 jours)</h2>
+        ${langs.length ? html`<div class="chips">${langs.map((l) => html`<span class="pill">${LANG_LBL[l.lang] || l.lang} · ${fmt(l.v)}</span>`)}</div>` : html`<p class="mut">—</p>`}
+      </div></div>`);
   } else if (tab === 'users') {
     const qv = sp.get('q') || '', f = sp.get('f') || 'all';
     const { users, more } = await api(`/admin/users?q=${encodeURIComponent(qv)}&f=${f}`);
