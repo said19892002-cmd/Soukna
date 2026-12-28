@@ -1014,6 +1014,59 @@ api.post('/assistant/vote', limiter(40, 10), wrap(async (req, res) => {
   res.json(out);
 }));
 
+// Comptage anonyme des passages. Pas d'IP, pas de téléphone, pas d'email, pas de user_id :
+// juste un cookie random posé pour 30 j (voir public/visit.js), le chemin de la page,
+// la langue et mobile/PC. Rien si le chemin n'est pas du visible site (ex. /admin).
+const TRACK_SKIP = /^\/(admin|api|bookmarklet|webhooks|healthz|robots\.txt|sitemap\.xml|og\/)/;
+const normPath = (p) => {
+  let s = String(p || '/').trim();
+  if (!s.startsWith('/')) s = '/' + s;
+  s = s.split('#')[0].split('?')[0];
+  // On remplace les ids numériques pour grouper les fiches : /annonce/42 → /annonce/:id
+  s = s.replace(/^\/annonce\/\d+(\/.*)?$/, '/annonce/:id');
+  s = s.replace(/^\/admin\/u\/\d+/, '/admin/u/:id');
+  return s.slice(0, 200);
+};
+api.post('/track', limiter(120, 5), wrap(async (req, res) => {
+  const b = req.body || {};
+  const vid = String(b.vid || '').replace(/[^a-f0-9]/g, '').slice(0, 32);
+  if (vid.length < 8) return res.status(204).end();
+  const path = normPath(b.path);
+  if (TRACK_SKIP.test(path)) return res.status(204).end();
+  const lang = ['fr', 'ar', 'en'].includes(String(b.lang)) ? b.lang : null;
+  const isMobile = !!b.mobile;
+  await q(`INSERT INTO page_views(vid, path, lang, is_mobile) VALUES ($1,$2,$3,$4)`, [vid, path, lang, isMobile]);
+  res.status(204).end();
+}));
+
+// Tableau de bord Visiteurs : chiffres anonymes sur 1/7/30 jours.
+api.get('/admin/visitors', requireUser, requireAdmin, wrap(async (_req, res) => {
+  const counts = await one(`SELECT
+    (SELECT count(DISTINCT vid)::int FROM page_views WHERE created_at > now() - interval '1 day') v1,
+    (SELECT count(DISTINCT vid)::int FROM page_views WHERE created_at > now() - interval '7 days') v7,
+    (SELECT count(DISTINCT vid)::int FROM page_views WHERE created_at > now() - interval '30 days') v30,
+    (SELECT count(*)::int FROM page_views WHERE created_at > now() - interval '1 day') p1,
+    (SELECT count(*)::int FROM page_views WHERE created_at > now() - interval '7 days') p7,
+    (SELECT count(*)::int FROM page_views WHERE created_at > now() - interval '30 days') p30,
+    (SELECT count(DISTINCT vid) FILTER (WHERE is_mobile)::int FROM page_views WHERE created_at > now() - interval '7 days') mobile7,
+    (SELECT count(DISTINCT vid) FILTER (WHERE NOT is_mobile)::int FROM page_views WHERE created_at > now() - interval '7 days') pc7`);
+  // Durée moyenne par visite = écart entre le 1er et le dernier passage d'un même vid, dans la journée.
+  // Visite courte d'une seule page = 0 s (on ne peut pas deviner).
+  const avg = await one(`WITH s AS (
+    SELECT vid, date_trunc('day', created_at) d, max(created_at) - min(created_at) dur, count(*) n
+    FROM page_views WHERE created_at > now() - interval '7 days' GROUP BY vid, date_trunc('day', created_at))
+    SELECT coalesce(avg(extract(epoch FROM dur))::int, 0) secs, coalesce(avg(n)::numeric(6,2), 0) pages FROM s`);
+  const top = await many(`SELECT path, count(*)::int n, count(DISTINCT vid)::int v FROM page_views
+    WHERE created_at > now() - interval '7 days' GROUP BY path ORDER BY n DESC LIMIT 10`);
+  const langs = await many(`SELECT coalesce(lang,'?') lang, count(DISTINCT vid)::int v FROM page_views
+    WHERE created_at > now() - interval '7 days' GROUP BY lang ORDER BY v DESC`);
+  const days = await many(`SELECT to_char(g.day, 'DD/MM') d,
+    (SELECT count(DISTINCT vid)::int FROM page_views WHERE created_at::date = g.day::date) v,
+    (SELECT count(*)::int FROM page_views WHERE created_at::date = g.day::date) p
+    FROM generate_series(current_date - 13, current_date, interval '1 day') g(day) ORDER BY g.day`);
+  res.json({ counts, avg, top, langs, days });
+}));
+
 // ---------- Abonnements aux vendeurs ----------
 api.put('/follow/:id', requireUser, wrap(async (req, res) => {
   const id = Number(req.params.id);

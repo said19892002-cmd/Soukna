@@ -418,6 +418,26 @@ CREATE TABLE IF NOT EXISTS repost_drafts (
 CREATE INDEX IF NOT EXISTS repost_drafts_status_idx ON repost_drafts(status, created_at DESC);
 CREATE INDEX IF NOT EXISTS repost_drafts_admin_idx ON repost_drafts(admin_id, created_at DESC);
 
+-- Lot « Visiteurs anonymes » (28/12) : comptage maison des passages sur le site,
+-- pour que le PDG voie dans /admin si des gens viennent et ce qu'ils regardent,
+-- sans Google Analytics et sans identifier personne. On stocke par passage :
+--   - vid : un identifiant au hasard posé dans un cookie (30 jours), jamais relié au compte ;
+--   - path : le chemin de la page (/ , /annonce/42, /sell, /admin reste exclu côté client) ;
+--   - lang : langue affichée (fr | ar | en) ;
+--   - is_mobile : téléphone ou PC, déduit de l'écran (window.innerWidth < 900).
+-- On ne garde PAS : adresse IP, user-agent complet, email, téléphone, user_id,
+-- referrer externe ni coordonnées. Purge 30 j (cleanup() dans server.js).
+CREATE TABLE IF NOT EXISTS page_views (
+  id         BIGSERIAL PRIMARY KEY,
+  vid        TEXT NOT NULL,                            -- identifiant anonyme, 16 car. hex
+  path       TEXT NOT NULL,                            -- chemin canonique, max 200 car.
+  lang       TEXT,                                     -- fr | ar | en
+  is_mobile  BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS page_views_created_idx ON page_views(created_at DESC);
+CREATE INDEX IF NOT EXISTS page_views_vid_idx ON page_views(vid, created_at DESC);
+
 -- Bouton Facebook (bookmarklet) : un jeton par admin, qu'il copie dans un lien
 -- posé dans la barre des favoris de son navigateur. Depuis un post Facebook où
 -- il est connecté, un clic sur le bouton envoie l'URL, le texte et les images
