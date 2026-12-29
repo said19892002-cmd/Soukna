@@ -101,6 +101,13 @@ if (process.env.NODE_ENV !== 'test') {
   const exp = () => import('./api.js').then((m) => m.expireListings()).catch((e) => console.error('expiration', e.message));
   setTimeout(exp, 60e3).unref(); setInterval(exp, 3600e3).unref();
 }
+// Render gratuit endort le site après 15 min sans visite : il s'appelle lui-même toutes les 14 min (RENDER_EXTERNAL_URL est fourni par Render).
+// /healthz ne touche pas la base. KEEP_AWAKE=0 pour désactiver.
+if (process.env.RENDER_EXTERNAL_URL && process.env.KEEP_AWAKE !== '0') {
+  setInterval(() => fetch(process.env.RENDER_EXTERNAL_URL + '/healthz', { signal: AbortSignal.timeout(30e3) })
+    .then((r) => { if (!r.ok) console.error('keep-awake', r.status); })
+    .catch((e) => console.error('keep-awake', e.message)), 14 * 60e3).unref();
+}
 const port = Number(process.env.PORT) || 3000;
 const server = app.listen(port, () => console.log(`Swikna en ligne sur http://localhost:${port}`));
 process.on('unhandledRejection', (e) => console.error('Erreur non gérée', e));
