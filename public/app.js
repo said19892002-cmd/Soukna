@@ -1573,7 +1573,7 @@ const PERSONA_FACES = {
   admin: { emoji: '👑', color: '#111', title: 'Admin' },
   system: { emoji: '⚙️', color: '#6b7280', title: 'Système' },
 };
-const DRAFT_KIND_LABEL = { post_fb: 'Post Facebook / Insta', post_ig: 'Post Instagram', dm_pro: 'Message à un pro', idea: 'Idée', report: 'Rapport', video_script: 'Script vidéo', summary: 'Synthèse' };
+const DRAFT_KIND_LABEL = { post_fb: 'Post Facebook / Insta', reply_fb: 'Réponse à un commentaire', post_ig: 'Post Instagram', dm_pro: 'Message à un pro', idea: 'Idée', report: 'Rapport', video_script: 'Script vidéo', summary: 'Synthèse' };
 
 async function bureauPage(app) {
   mount(app, html`<div class="page adm">${admHead(app, 'bureau')}<div class="loader"></div></div>`);
@@ -1699,6 +1699,7 @@ async function bureauMain(app, backupsToShow) {
       <div class="bu-meta ${meta.ok ? 'ok' : 'off'}">
         ${meta.ok ? html`<span>📘 Connecté à <b>${meta.pageName || 'ta page Facebook'}</b>${meta.linkedIgId ? html` + 📸 Instagram` : ''}${meta.lastPost ? html` · dernier envoi ${dt(meta.lastPost.created_at)}` : ''}</span>
           <span class="bu-meta-actions"><span class="mut small">${meta.tokenExpiresAt ? `Jeton expire : ${new Date(meta.tokenExpiresAt).toLocaleDateString('fr-FR')}` : 'Jeton longue durée'}</span>
+            <button class="btn small" id="metacom" ${raw(state.running || !state.enabled || !state.hasKey ? 'disabled' : '')}>💬 Préparer les réponses</button>
             <button class="btn ghost small" id="metadis">Déconnecter</button></span>`
           : meta.appConfigured ? html`<span>🔌 Pas encore connecté à Facebook.</span>
             <button class="btn small" id="metacon">📘 Connecter Facebook</button>`
@@ -1805,6 +1806,14 @@ async function bureauMain(app, backupsToShow) {
         else toast('Non démarré : ' + (r.error || 'inconnu'));
       } catch (err) { toast('Erreur : ' + (err.code || err.message || 'inconnue')); }
     });
+    $('#metacom')?.addEventListener('click', async (e) => {
+      e.target.disabled = true; e.target.textContent = '… lecture des commentaires';
+      try {
+        const r = await api('/admin/bureau/meta/comments', { method: 'POST' });
+        toast(!r.ok ? 'Non fait : ' + (r.reason || 'inconnu') : r.drafted ? `${r.drafted} réponse(s) à valider${r.remaining ? `, encore ${r.remaining} à préparer` : ''}` : 'Aucun nouveau commentaire');
+      } catch (err) { toast('Erreur : ' + (err.code || err.message || 'inconnue')); }
+      await render();
+    });
     $('#metadis')?.addEventListener('click', async () => {
       if (!confirm('Déconnecter Facebook ? Les publications via l\'admin seront désactivées jusqu\'à la prochaine connexion.')) return;
       await api('/admin/bureau/meta/disconnect', { method: 'POST' }).catch(() => {});
@@ -1824,6 +1833,8 @@ async function bureauMain(app, backupsToShow) {
       if (kind === 'ig') {
         imageUrl = prompt('URL d\'une image publique (HTTPS) pour Instagram :\n(ex : https://swikna.com/visuels/carre-1080x1080.png)');
         if (!imageUrl) return;
+      } else if (b.dataset.reply) {
+        if (!confirm('Envoyer cette réponse sur Facebook ?')) return;
       } else if (confirm('Ajouter une image à ce post Facebook ?')) {
         imageUrl = prompt('URL de l\'image (HTTPS). Laisse vide pour un post texte seul :') || null;
       }
@@ -1908,6 +1919,7 @@ function draftCard(d) {
   return html`<div class="bu-draft" data-id="${d.id}" data-title="${d.title}" style="--c:${face.color}">
     <div class="bu-draft-head"><span>${face.emoji} <b>${d.title}</b></span>
       <span class="mut small">${DRAFT_KIND_LABEL[d.kind] || d.kind} · ${d.persona}${d.meta?.target ? ' · ' + d.meta.target : ''}</span></div>
+    ${d.kind === 'reply_fb' ? html`<p class="mut small">💬 Commentaire : « ${d.meta?.comment || ''} »</p>` : ''}
     <pre class="bu-draft-body">${d.body}</pre>
     <div class="bu-draft-actions">
       ${pending ? html`<button class="btn blue small" data-dec="${d.id}" data-v="approve">✅ Valider</button>
@@ -1915,6 +1927,7 @@ function draftCard(d) {
         <button class="btn ghost small" data-edit="${d.id}">✏️ Modifier</button>` : ''}
       ${canPublish ? html`<button class="btn small" data-pub="fb" data-id="${d.id}">📘 Publier sur Facebook</button>
         ${meta.linkedIgId ? html`<button class="btn small" data-pub="ig" data-id="${d.id}">📸 Publier sur Instagram</button>` : ''}` : ''}
+      ${d.status === 'approved' && d.kind === 'reply_fb' && meta.ok ? html`<button class="btn small" data-pub="fb" data-reply="1" data-id="${d.id}">📘 Répondre sur Facebook</button>` : ''}
       <button class="btn ghost small" data-copy="${d.body}">📋 Copier le texte</button>
       ${!pending ? html`<span class="mut small">${d.status === 'approved' ? '✅ validé' : '❌ refusé'} · ${d.decided_at ? dt(d.decided_at) : ''}</span>` : ''}
     </div>

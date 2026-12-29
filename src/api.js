@@ -27,8 +27,8 @@ import { findBadWord, addBadWord, delBadWord, customWords, addGoodWord, delGoodW
 import { waConfigured, startCheck } from './whatsapp.js';
 import { normalizePhone, normalizeMobile, hashCode, createSession, destroySession, requireUser, requireAdmin } from './auth.js';
 import { getTotp, startTotpSetup, confirmTotpSetup, checkTotpCode, resetTotp, openTotpSession, totpSessionValid, closeTotpSession, otpauthUrl } from './totp.js';
-import { bureauState, runBureau, readDay, decideDraft, editDraft, setBureauEnabled, PERSONAS, suggestMissions, runMission } from './bureau.js';
-import { metaStatus, publishToFacebook, publishToInstagram, metaHistory, metaConfiguredAsync, metaInstaReadyAsync, metaAppConfigured, metaOauthStartUrl, metaOauthFinish, clearConnection, metaRedirectUri } from './meta.js';
+import { bureauState, runBureau, readDay, decideDraft, editDraft, setBureauEnabled, PERSONAS, suggestMissions, runMission, draftCommentReplies } from './bureau.js';
+import { metaStatus, publishToFacebook, replyToComment, publishToInstagram, metaHistory, metaConfiguredAsync, metaInstaReadyAsync, metaAppConfigured, metaOauthStartUrl, metaOauthFinish, clearConnection, metaRedirectUri } from './meta.js';
 import { detect as repostDetect, buildMessage as repostMsg, buildDescription as repostDesc, REPOST_LANGS, LANG_NAMES as REPOST_LANG_NAMES } from './reposts.js';
 import { scrapeFacebook, downloadImage, normalizeUrl as normalizeFbUrl } from './fb-scrape.js';
 
@@ -1825,9 +1825,17 @@ api.get('/admin/bureau/meta/history', requireUser, requireBureau, wrap(async (re
   res.json({ history: await metaHistory(req.query.limit) });
 }));
 
+// Lit les commentaires de la Page et prépare des brouillons de réponse (rien n'est envoyé ici).
+api.post('/admin/bureau/meta/comments', requireUser, requireBureau, limiter(10, 60), wrap(async (req, res) => {
+  if (!(await metaConfiguredAsync())) return res.status(409).json({ error: 'meta_not_configured' });
+  const out = await draftCommentReplies();
+  await alog(req, 'meta_comments', 'bureau', null, out.ok ? `${out.drafted} brouillon(s)` : String(out.reason || ''));
+  res.json(out);
+}));
+
 async function approvedDraftOr404(req, res) {
   const id = Number(req.params.id) || 0;
-  const row = await one(`SELECT id::int, title, body, status FROM bureau_drafts WHERE id=$1`, [id]);
+  const row = await one(`SELECT id::int, kind, meta, title, body, status FROM bureau_drafts WHERE id=$1`, [id]);
   if (!row) { res.status(404).json({ error: 'not_found' }); return null; }
   if (row.status !== 'approved') { res.status(409).json({ error: 'not_approved' }); return null; }
   return row;
@@ -1836,6 +1844,12 @@ async function approvedDraftOr404(req, res) {
 api.post('/admin/bureau/drafts/:id/publish-fb', requireUser, requireBureau, limiter(10, 60), wrap(async (req, res) => {
   if (!(await metaConfiguredAsync())) return res.status(409).json({ error: 'meta_not_configured' });
   const draft = await approvedDraftOr404(req, res); if (!draft) return;
+  // Réponse à un commentaire : on envoie exactement le texte validé, sous le commentaire d'origine.
+  if (draft.kind === 'reply_fb') {
+    const out = await replyToComment({ draftId: draft.id, commentId: draft.meta?.commentId, text: draft.body });
+    await alog(req, out.ok ? 'meta_reply_ok' : 'meta_reply_ko', 'draft', draft.id, out.ok ? (out.externalId || '') : (out.error || ''));
+    return res.status(out.ok ? 200 : 502).json(out);
+  }
   const text = str(req.body?.text, 5000) || `${draft.title}\n\n${draft.body}`.trim();
   const imageUrl = str(req.body?.imageUrl, 500) || null;
   const out = await publishToFacebook({ draftId: draft.id, text, imageUrl });
