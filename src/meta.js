@@ -167,6 +167,49 @@ export async function publishToFacebook({ draftId = null, text, imageUrl = null 
   return result;
 }
 
+// Commentaires récents des visiteurs sur les derniers posts de la Page (jamais ceux de la Page elle-même).
+// Un commentaire auquel la Page a déjà répondu à la main est ignoré.
+export async function fetchPageComments() {
+  const conn = await activeConnection();
+  if (!conn) return { ok: false, error: 'not_configured' };
+  const r = await metaFetch(`/${conn.pageId}/feed`, {
+    query: {
+      access_token: conn.pageToken, limit: 10,
+      fields: 'id,message,comments.limit(25).order(reverse_chronological){id,message,from,created_time,comments.limit(25){from}}',
+    },
+  });
+  if (!r.ok) return { ok: false, error: r.error };
+  const own = (x) => String(x?.from?.id || '') === String(conn.pageId);
+  const comments = [];
+  for (const post of r.data?.data || []) {
+    for (const c of post.comments?.data || []) {
+      if (!String(c.message || '').trim() || own(c) || (c.comments?.data || []).some(own)) continue;
+      comments.push({ id: String(c.id), text: String(c.message).slice(0, 1000), author: c.from?.name || null, postId: post.id, postText: String(post.message || '').slice(0, 500) });
+    }
+  }
+  return { ok: true, comments };
+}
+
+// Répond à un commentaire au nom de la Page. Une seule réponse réussie par brouillon.
+const replying = new Set();
+export async function replyToComment({ draftId, commentId, text } = {}) {
+  const conn = await activeConnection();
+  if (!conn) return { ok: false, error: 'not_configured' };
+  const message = String(text || '').trim().slice(0, 2000);
+  if (!message) return { ok: false, error: 'empty_text' };
+  if (!/^\d+(_\d+)*$/.test(String(commentId || ''))) return { ok: false, error: 'bad_comment' };
+  if (replying.has(commentId)) return { ok: false, error: 'already_sent' };
+  replying.add(commentId);
+  try {
+    if (await one(`SELECT 1 FROM meta_posts WHERE draft_id=$1 AND status='published'`, [draftId])) return { ok: false, error: 'already_sent' };
+    const r = await metaFetch(`/${commentId}/comments`, { method: 'POST', query: { access_token: conn.pageToken }, body: { message } });
+    const id = r.ok ? r.data?.id || null : null;
+    const result = r.ok ? { ok: true, externalId: id, externalUrl: id ? `https://facebook.com/${id}` : null } : { ok: false, error: r.error };
+    await recordAttempt(draftId, 'facebook', result, { commentId });
+    return result;
+  } finally { replying.delete(commentId); }
+}
+
 // Publie sur Instagram pro : 1) crée un conteneur avec image_url + caption, 2) publie le conteneur.
 // Instagram exige une image publique accessible en HTTPS. Pas de post texte seul possible.
 export async function publishToInstagram({ draftId = null, caption, imageUrl } = {}) {
@@ -204,7 +247,8 @@ export async function publishToInstagram({ draftId = null, caption, imageUrl } =
 // ---- OAuth : bouton « Connecter Facebook » dans /admin?t=bureau ------------------------------
 // On garde state + code_verifier en base le temps d'un aller-retour (clé settings.meta_oauth_state).
 // Portée demandée : lire la liste des pages + publier sur la page + publier sur l'Insta pro liée.
-export const META_SCOPES = ['pages_show_list', 'pages_read_engagement', 'pages_manage_posts', 'instagram_basic', 'instagram_content_publish'];
+// pages_read_user_content + pages_manage_engagement : lire les commentaires de la Page et y répondre.
+export const META_SCOPES = ['pages_show_list', 'pages_read_engagement', 'pages_manage_posts', 'pages_read_user_content', 'pages_manage_engagement', 'instagram_basic', 'instagram_content_publish'];
 
 function siteOrigin() {
   const pub = (process.env.PUBLIC_URL || '').replace(/\/+$/, '');
