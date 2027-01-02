@@ -1,0 +1,58 @@
+{
+  "manifest_version": 2,
+  "name": "Swikna - Reprises Facebook (Kiwi)",
+  "short_name": "Swikna",
+  "version": "1.0.0",
+  "description": "Variante MV2 pour Kiwi Browser Android : background page persistante au lieu du service worker MV3, que Kiwi gere mieux.",
+  "default_locale": "fr",
+  "permissions": [
+    "storage",
+    "alarms",
+    "activeTab",
+    "tabs",
+    "https://*.facebook.com/*",
+    "https://*.fbcdn.net/*",
+    "https://swikna.com/*",
+    "https://soukna-h19h.onrender.com/*"
+  ],
+  "background": {
+    "page": "background.html",
+    "persistent": true
+  },
+  "browser_action": {
+    "default_title": "Swikna",
+    "default_icon": {
+      "16": "icons/swikna-16.png",
+      "32": "icons/swikna-32.png",
+      "48": "icons/swikna-48.png",
+      "128": "icons/swikna-128.png"
+    },
+    "default_popup": "popup.html"
+  },
+  "icons": {
+    "16": "icons/swikna-16.png",
+    "32": "icons/swikna-32.png",
+    "48": "icons/swikna-48.png",
+    "128": "icons/swikna-128.png"
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://*.facebook.com/*"],
+      "js": ["content-script.js"],
+      "css": ["content-script.css"],
+      "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    "photo-rules.js",
+    "fb-extract.js",
+    "icons/swikna-16.png",
+    "icons/swikna-32.png",
+    "icons/swikna-48.png",
+    "icons/swikna-128.png"
+  ]
+}

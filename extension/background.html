@@ -1,0 +1,18 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Swikna BG</title>
+</head>
+<body>
+  <!--
+    Page d'arriere-plan utilisee par le manifest MV2 (Kiwi Browser Android).
+    Le MV3 n'a pas besoin de ce fichier : background.js est charge comme
+    service worker dans manifest.json.
+
+    Charger background.js comme module : meme code tourne en MV3 (service
+    worker, module oblige) et en MV2 (page, module aussi).
+  -->
+  <script type="module" src="background.js"></script>
+</body>
+</html>

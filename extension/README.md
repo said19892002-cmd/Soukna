@@ -31,3 +31,14 @@ Jeton admin dans `admin_extension_tokens`, table distincte du bookmarklet. Le je
 ## Installation côté admin
 
 Voir `/mnt/project-files/etape3-site/extension-chrome/Swikna-extension-chrome-installation.pdf`. En résumé : télécharger le dépôt en zip, `chrome://extensions` mode développeur ON, charger non empaquetée, coller le jeton depuis `/admin/reprises/extension`.
+
+## Kiwi Browser Android (02/01/2027)
+
+Kiwi est Chromium mais son support MV3 peut être instable (le service worker s'endort parfois sans se réveiller proprement). Pour Kiwi, on livre une variante MV2 à côté :
+
+- `manifest-mv2.json` : même code (background.js, content-script.js, popup, options) mais avec une background page persistante (`background.html`) au lieu du service worker MV3.
+- `background.html` : page hôte qui charge `background.js` comme module. Chrome MV3 l'ignore, Kiwi MV2 l'utilise.
+
+Pour utiliser la variante MV2 sur Kiwi : renommer `manifest.json` en `manifest-mv3.json` et `manifest-mv2.json` en `manifest.json` AVANT de charger l'extension. Le popup est déjà responsive (pleine largeur sur écran étroit, cibles tactiles plus grandes).
+
+Le code applicatif est strictement identique dans les deux modes. La différence n'est que sur l'enveloppe manifest et sur le mode d'exécution du background.
