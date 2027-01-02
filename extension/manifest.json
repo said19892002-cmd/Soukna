@@ -1,0 +1,53 @@
+{
+  "manifest_version": 3,
+  "name": "Swikna - Reprises Facebook",
+  "short_name": "Swikna",
+  "version": "1.0.0",
+  "description": "Reprend les annonces Facebook des vendeurs approuves vers Swikna (swikna.com). Bouton sur les posts, scan de page vendeur, surveillance automatique.",
+  "default_locale": "fr",
+  "permissions": ["storage", "alarms", "activeTab", "scripting"],
+  "host_permissions": [
+    "https://*.facebook.com/*",
+    "https://*.fbcdn.net/*",
+    "https://swikna.com/*",
+    "https://soukna-h19h.onrender.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "Swikna",
+    "default_icon": {
+      "16": "icons/swikna-16.png",
+      "32": "icons/swikna-32.png",
+      "48": "icons/swikna-48.png",
+      "128": "icons/swikna-128.png"
+    },
+    "default_popup": "popup.html"
+  },
+  "icons": {
+    "16": "icons/swikna-16.png",
+    "32": "icons/swikna-32.png",
+    "48": "icons/swikna-48.png",
+    "128": "icons/swikna-128.png"
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://*.facebook.com/*"],
+      "js": ["content-script.js"],
+      "css": ["content-script.css"],
+      "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": ["icons/*.png"],
+      "matches": ["https://*.facebook.com/*"]
+    }
+  ]
+}

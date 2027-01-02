@@ -1967,7 +1967,7 @@ async function repostsPage(app, sp) {
   const chips = Object.entries(REPOST_STATUS).map(([k, label]) => html`<a class="pill ${st === k ? 'on' : ''}" href="/admin?t=reposts&st=${k}">${label}${r.counts[k] ? ` (${r.counts[k]})` : ''}</a>`);
   mount(app, html`<div class="page adm">${admHead(app, 'reposts')}
     <p class="mut">Tu reprends une annonce vue sur Facebook, avec l'accord du vendeur, et tu la publies sur Swikna. Rien ne part sans ton geste. Facebook interdit l'envoi automatique de messages à des inconnus (compte bloqué) : tu copies le message préparé et tu l'envoies toi-même sur Messenger.</p>
-    <div class="row wrap"><button class="btn" id="new">➕ Nouvelle reprise</button> <a class="pill" href="/admin/reprises/bouton">🧲 Bouton Facebook</a> <a class="pill ${!st ? 'on' : ''}" href="/admin?t=reposts">Toutes</a> ${chips}</div>
+    <div class="row wrap"><button class="btn" id="new">➕ Nouvelle reprise</button> <a class="pill" href="/admin/reprises/bouton">🧲 Bouton Facebook</a> <a class="pill" href="/admin/reprises/extension">🧩 Extension Chrome</a> <a class="pill ${!st ? 'on' : ''}" href="/admin?t=reposts">Toutes</a> ${chips}</div>
     <div class="adm-list">${r.drafts.length ? r.drafts.map((d) => html`<a class="adm-row link" href="/admin?t=reposts&id=${d.id}">
       <span><b>${d.title || '(sans titre)'}</b> <span class="mut">#${d.id}</span></span>
       <span class="mut">${REPOST_STATUS[d.status] || d.status}${d.seller_phone ? ' · ' + d.seller_phone : ''}${d.category ? ' · ' + (catName(d.category) || d.category) : ''}${d.listing_id ? html` · <a href="/annonce/${d.listing_id}" onclick="event.stopPropagation()">voir l'annonce</a>` : ''}</span>
@@ -2198,6 +2198,74 @@ route(/^\/admin\/reprises\/bouton$/, async (app) => {
     if (rot) rot.onclick = async () => {
       if (!confirm('Changer le jeton ? L\'ancien bouton ne marchera plus et tu devras le remettre sur ta barre des favoris.')) return;
       try { tok = await api('/admin/reprises/bookmarklet-token/rotate', { method: 'POST' }); toast('Nouveau jeton créé. Reglisse le bouton bleu.'); draw(); }
+      catch (e) { toast('Erreur : ' + e.message); }
+    };
+  };
+  draw();
+});
+
+// Extension Chrome : page d'installation. L'admin voit le jeton à coller dans
+// les réglages de l'extension et le récap d'activité (Mode 3).
+route(/^\/admin\/reprises\/extension$/, async (app) => {
+  if (state.user?.role !== 'admin') return go('/');
+  let tok, act;
+  try { [tok, act] = await Promise.all([api('/admin/reprises/extension-token'), api('/admin/reprises/extension-activity')]); }
+  catch (e) { return mount(app, html`<div class="page"><p>Erreur : ${e.message}</p></div>`); }
+  const draw = () => {
+    mount(app, html`<div class="page adm">${admHead(app, 'reposts')}
+      <h1>🧩 Extension Chrome Swikna</h1>
+      <p class="mut">Une extension à installer une fois dans ton Chrome. Trois modes : bouton sur les posts Facebook, scan d'une page vendeur, surveillance automatique toutes les 12h. Tout tourne dans ton navigateur avec ta session Facebook, aucun token Claude ou Groq utilisé.</p>
+
+      <h2>Étape 1 · Télécharger l'extension</h2>
+      <p class="mut">L'extension est dans le dépôt Swikna, dossier <code>extension/</code>. Télécharge-la en zip depuis GitHub (bouton « Code » → « Download ZIP »), décompresse sur ton bureau.</p>
+
+      <h2>Étape 2 · Installer dans Chrome</h2>
+      <ol class="mut">
+        <li>Ouvre <code>chrome://extensions</code> dans Chrome.</li>
+        <li>Active le <b>mode développeur</b> en haut à droite.</li>
+        <li>Clique sur <b>« Charger l'extension non empaquetée »</b> et choisis le dossier <code>extension/</code>.</li>
+        <li>L'icône Swikna apparaît à côté de la barre d'adresse.</li>
+      </ol>
+
+      <h2>Étape 3 · Coller ton jeton</h2>
+      <p class="mut">Clique sur l'icône Swikna, puis sur l'engrenage ⚙ en haut à droite. Colle ton jeton ci-dessous :</p>
+      <pre class="adm-code">${tok.token}</pre>
+      <p class="mut small">Jeton créé le ${dt(tok.created_at)}${tok.last_used_at ? ' · dernière utilisation ' + dt(tok.last_used_at) : ' · pas encore utilisé'}.</p>
+
+      <h2>Ce que tu peux faire</h2>
+      <ul class="mut">
+        <li><b>Mode 1</b> · Va sur Facebook. Un petit bouton rouge « S · Swikna » apparaît sur chaque post. Clic = brouillon prêt dans /admin.</li>
+        <li><b>Mode 2</b> · Ouvre le popup de l'extension, colle l'URL d'une page vendeur, clic sur Scanner. Coche les annonces à publier.</li>
+        <li><b>Mode 3</b> · Onglet Surveillance du popup. Ajoute les pages approuvées, coche « Publier automatiquement ». L'extension check toutes les 12h.</li>
+      </ul>
+
+      <h2>Règles photos appliquées</h2>
+      <p class="mut small">Pas de doublon (hash perceptuel), pas de photo noire, pas de capture vidéo avec carte titre. Jamais de photo prise ailleurs que dans le post. Max 6 photos, redimensionnées à 900 px, JPEG qualité 0.72.</p>
+
+      ${act.reports.length ? html`<h2>Derniers cycles de surveillance</h2>
+        <div class="adm-list">${act.reports.slice(0, 5).map((r) => {
+          let body = {}; try { body = typeof r.report === 'string' ? JSON.parse(r.report) : r.report; } catch {}
+          const pages = Array.isArray(body.pages) ? body.pages : [];
+          const pub = pages.reduce((n, p) => n + ((p.published && p.published.length) || 0), 0);
+          const fresh = pages.reduce((n, p) => n + (p.fresh || 0), 0);
+          return html`<div class="adm-row"><span>${fresh} nouveautés, ${pub} publiés sur ${pages.length} pages</span><span class="mut">${dt(r.created_at)}</span></div>`;
+        })}</div>` : ''}
+
+      ${act.events.length ? html`<h2>Dernières reprises de l'extension</h2>
+        <div class="adm-list">${act.events.slice(0, 8).map((e) => html`<div class="adm-row">
+          <span>${e.source === 'watch' ? '⏰ Auto' : e.source === 'scan' ? '📋 Scan' : '🖱 Bouton'} · ${e.photo_count} photos · <a href="/admin?t=reposts&id=${e.draft_id}">brouillon #${e.draft_id}</a></span>
+          <span class="mut">${dt(e.created_at)}</span>
+        </div>`)}</div>` : html`<p class="mut">Aucune reprise de l'extension pour l'instant.</p>`}
+
+      <details><summary class="mut">Si tu dois remplacer le jeton</summary>
+        <p class="mut">Clique sur « Changer le jeton » : l'ancien ne marche plus, tu recolles le nouveau dans les réglages de l'extension.</p>
+        <button class="btn ghost small" id="rot">🔄 Changer le jeton</button>
+      </details>
+    </div>`);
+    const rot = document.getElementById('rot');
+    if (rot) rot.onclick = async () => {
+      if (!confirm('Changer le jeton ? L\'ancien ne marchera plus, tu devras le recoller dans l\'extension.')) return;
+      try { tok = await api('/admin/reprises/extension-token/rotate', { method: 'POST' }); toast('Nouveau jeton créé. Recolle-le dans les réglages de l\'extension.'); draw(); }
       catch (e) { toast('Erreur : ' + e.message); }
     };
   };

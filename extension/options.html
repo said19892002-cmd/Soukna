@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Swikna - Réglages</title>
+  <style>
+    body { font: 14px/1.6 -apple-system, "Segoe UI", Roboto, sans-serif; color: #0f172a; max-width: 560px; margin: 20px auto; padding: 0 20px; }
+    h1 { color: #0b1e3a; }
+    label { display: block; font-weight: 700; margin-top: 16px; font-size: 13px; color: #334155; text-transform: uppercase; letter-spacing: 0.3px; }
+    input, select { width: 100%; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font: inherit; margin-top: 4px; }
+    button { background: #dc2626; color: #fff; border: none; padding: 9px 16px; border-radius: 7px; font-weight: 700; margin-top: 18px; cursor: pointer; font: inherit; font-weight: 700; }
+    button:hover { background: #b91c1c; }
+    .hint { color: #64748b; font-size: 12px; margin-top: 4px; }
+    .ok { color: #047857; font-weight: 700; margin-top: 12px; }
+    .err { color: #b91c1c; font-weight: 700; margin-top: 12px; }
+    .logo { width: 36px; height: 36px; background: #dc2626; border-radius: 8px; color: #fff; display: inline-flex; align-items: center; justify-content: center; font-weight: 800; vertical-align: middle; margin-right: 8px; }
+    code { background: #f1f5f9; padding: 1px 6px; border-radius: 4px; }
+  </style>
+</head>
+<body>
+  <h1><span class="logo">S</span> Réglages Swikna</h1>
+  <p class="hint">Cette extension cause au site Swikna avec un jeton admin. Génère-le depuis <code>/admin/reprises/extension</code> sur swikna.com.</p>
+
+  <label for="origin">Adresse du site Swikna</label>
+  <input type="url" id="origin" value="https://swikna.com">
+  <div class="hint">En bêta Render : <code>https://soukna-h19h.onrender.com</code></div>
+
+  <label for="token">Jeton admin</label>
+  <input type="password" id="token" placeholder="Colle ton jeton ici">
+  <div class="hint">Le jeton reste dans le stockage local de Chrome. Jamais envoyé ailleurs.</div>
+
+  <button id="save">💾 Enregistrer</button>
+  <div id="status"></div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    chrome.storage.local.get({ origin: 'https://swikna.com', token: '' }, (s) => {
+      $('origin').value = s.origin;
+      $('token').value = s.token;
+    });
+    $('save').addEventListener('click', () => {
+      const origin = $('origin').value.trim().replace(/\/+$/, '');
+      const token = $('token').value.trim();
+      if (!/^https?:\/\//i.test(origin)) { $('status').textContent = 'Adresse invalide.'; $('status').className = 'err'; return; }
+      if (!token) { $('status').textContent = 'Jeton manquant.'; $('status').className = 'err'; return; }
+      chrome.runtime.sendMessage({ type: 'set_token', token, origin }, (r) => {
+        if (r && r.ok) { $('status').textContent = '✓ Enregistré. Tu peux fermer cet onglet.'; $('status').className = 'ok'; }
+        else { $('status').textContent = 'Erreur : ' + ((r && r.error) || 'inconnue'); $('status').className = 'err'; }
+      });
+    });
+  </script>
+</body>
+</html>

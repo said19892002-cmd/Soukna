@@ -2075,3 +2075,41 @@ api.post('/admin/reprises/bookmarklet-token/rotate', requireUser, requireAdmin, 
   await alog(req, 'bookmarklet_rotate', 'bookmarklet', null, '');
   res.json({ token: row.token, created_at: row.created_at, last_used_at: row.last_used_at });
 }));
+
+// ─── Extension Chrome Swikna, côté admin ────────────────────────────────────
+// L'extension reçoit un jeton admin identique en esprit à celui du bookmarklet.
+// Table séparée admin_extension_tokens : une rotation d'un jeton ne tue pas l'autre.
+api.get('/admin/reprises/extension-token', requireUser, requireAdmin, wrap(async (req, res) => {
+  let row = await one('SELECT token, created_at, last_used_at FROM admin_extension_tokens WHERE admin_id=$1', [req.user.id]);
+  if (!row) {
+    const token = crypto.randomBytes(24).toString('base64url');
+    row = await one('INSERT INTO admin_extension_tokens(admin_id, token) VALUES ($1,$2) RETURNING token, created_at, last_used_at', [req.user.id, token]);
+  }
+  res.json({ token: row.token, created_at: row.created_at, last_used_at: row.last_used_at });
+}));
+
+api.post('/admin/reprises/extension-token/rotate', requireUser, requireAdmin, wrap(async (req, res) => {
+  const token = crypto.randomBytes(24).toString('base64url');
+  const row = await one(`INSERT INTO admin_extension_tokens(admin_id, token) VALUES ($1,$2)
+    ON CONFLICT (admin_id) DO UPDATE SET token=EXCLUDED.token, created_at=now(), last_used_at=NULL
+    RETURNING token, created_at, last_used_at`, [req.user.id, token]);
+  await alog(req, 'extension_rotate', 'extension', null, '');
+  res.json({ token: row.token, created_at: row.created_at, last_used_at: row.last_used_at });
+}));
+
+// Récap pour l'onglet /admin/reprises/extension : les 20 derniers rapports de
+// surveillance + les 20 dernières reprises créées par l'extension.
+api.get('/admin/reprises/extension-activity', requireUser, requireAdmin, wrap(async (req, res) => {
+  const reports = await many(
+    `SELECT id, report, created_at FROM extension_watch_reports
+     WHERE admin_id=$1 ORDER BY created_at DESC LIMIT 20`,
+    [req.user.id]
+  );
+  const events = await many(
+    `SELECT id, kind, fb_url, draft_id, photo_count, source, created_at
+       FROM extension_events
+      WHERE admin_id=$1 ORDER BY created_at DESC LIMIT 20`,
+    [req.user.id]
+  );
+  res.json({ reports, events });
+}));

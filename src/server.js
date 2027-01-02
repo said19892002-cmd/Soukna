@@ -6,6 +6,7 @@ import { migrate, q, many, pool } from './db.js';
 import { loadUser, sameOrigin } from './auth.js';
 import { api } from './api.js';
 import { bookmarklet } from './bookmarklet.js';
+import { extension } from './extension.js';
 import { listingPage, robots, sitemap, categoryPage, ogImage, helpPage } from './seo.js';
 import { initPush } from './push.js';
 import { whatsappHook } from './whatsapp.js';
@@ -40,6 +41,10 @@ app.use('/webhooks/whatsapp', whatsappHook);
 // Bookmarklet : POST cross-origin depuis facebook.com, auth par jeton, corps
 // pouvant atteindre 60 MB (photos base64). Monté AVANT /api et sa limite 100kb.
 app.use('/bookmarklet', bookmarklet);
+// Extension Chrome (02/01/2027) : reçoit des POST cross-origin de
+// chrome-extension://..., auth par jeton dans le corps. Monté avant /api pour
+// la même raison que le bookmarklet (sameOrigin + limite 100kb).
+app.use('/extension', extension);
 app.use('/api', sameOrigin, loadUser, api);
 app.get('/robots.txt', robots);
 app.get('/sitemap.xml', sitemap);

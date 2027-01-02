@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Swikna</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header class="head">
+    <div class="logo">S</div>
+    <div>
+      <strong>Swikna</strong>
+      <div class="sub">Reprises Facebook</div>
+    </div>
+    <a class="gear" href="options.html" target="_blank" title="Réglages">⚙</a>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab is-on" data-tab="scan" role="tab">Scanner une page</button>
+    <button class="tab" data-tab="watch" role="tab">Surveillance</button>
+  </nav>
+
+  <section class="pane" data-pane="scan">
+    <label for="pageUrl">URL de la page vendeur</label>
+    <input type="url" id="pageUrl" placeholder="https://www.facebook.com/Yassautosfax">
+    <button id="btnScan" class="primary">🔍 Scanner les annonces</button>
+    <div id="scanStatus" class="status"></div>
+    <ul id="scanResults" class="results"></ul>
+    <button id="btnPublish" class="primary is-hidden">📤 Publier la sélection</button>
+    <div id="publishStatus" class="status"></div>
+  </section>
+
+  <section class="pane is-hidden" data-pane="watch">
+    <p class="muted small">Pages surveillées, vérification toutes les 12h.</p>
+    <ul id="watchList" class="watched"></ul>
+    <div class="row">
+      <input type="url" id="watchUrl" placeholder="URL page FB">
+      <input type="text" id="watchName" placeholder="Nom (ex. Ayadi)">
+    </div>
+    <button id="btnAddWatch" class="primary">➕ Ajouter</button>
+    <label class="check">
+      <input type="checkbox" id="autoPublish" checked>
+      <span>Publier automatiquement les nouveautés</span>
+    </label>
+    <button id="btnRunNow" class="ghost">🔄 Vérifier maintenant</button>
+    <div id="watchStatus" class="status"></div>
+  </section>
+
+  <footer class="foot">
+    <span id="tokenHint">Jeton non réglé. <a href="options.html" target="_blank">Réglages</a></span>
+  </footer>
+
+  <script src="popup.js" type="module"></script>
+</body>
+</html>
