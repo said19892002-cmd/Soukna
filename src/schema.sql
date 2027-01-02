@@ -450,3 +450,46 @@ CREATE TABLE IF NOT EXISTS admin_bookmarklet_tokens (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   last_used_at TIMESTAMPTZ
 );
+
+-- Extension Chrome (02/01/2027) : une extension Manifest V3 que le PDG
+-- installe sur son Chrome. Trois modes (clic sur un post FB, scan d'une page
+-- vendeur, surveillance automatique toutes les 12h). Comme le bookmarklet,
+-- l'authentification passe par un jeton dans le corps JSON : l'origine
+-- chrome-extension:// n'envoie pas les cookies swikna.com. Table distincte de
+-- admin_bookmarklet_tokens pour qu'une rotation d'un jeton ne tue pas l'autre.
+CREATE TABLE IF NOT EXISTS admin_extension_tokens (
+  id BIGSERIAL PRIMARY KEY,
+  admin_id BIGINT NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+  token TEXT NOT NULL UNIQUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  last_used_at TIMESTAMPTZ
+);
+
+-- Journal des actions de l'extension : chaque reprise créée et sa source.
+-- Sert à afficher un récap dans /admin/reprises/extension et à diagnostiquer
+-- quand l'extension se trompe.
+CREATE TABLE IF NOT EXISTS extension_events (
+  id BIGSERIAL PRIMARY KEY,
+  admin_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,                           -- 'repost'
+  fb_url TEXT NOT NULL DEFAULT '',
+  draft_id BIGINT REFERENCES repost_drafts(id) ON DELETE SET NULL,
+  photo_count INTEGER NOT NULL DEFAULT 0,
+  source TEXT NOT NULL DEFAULT 'button',        -- 'button' | 'scan' | 'watch'
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS extension_events_admin_idx ON extension_events(admin_id, created_at DESC);
+
+-- Rapports du cycle de surveillance (Mode 3), envoyés toutes les 12h.
+-- Contient la liste des pages vérifiées et ce qui a été publié.
+CREATE TABLE IF NOT EXISTS extension_watch_reports (
+  id BIGSERIAL PRIMARY KEY,
+  admin_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  report JSONB NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS extension_watch_reports_admin_idx ON extension_watch_reports(admin_id, created_at DESC);
+
+-- Index pour la déduplication côté serveur (Mode 2 et Mode 3) : on retrouve
+-- vite les brouillons d'un admin pour une URL FB donnée.
+CREATE INDEX IF NOT EXISTS repost_drafts_fb_link_idx ON repost_drafts(admin_id, fb_link) WHERE fb_link <> '';

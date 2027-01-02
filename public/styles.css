@@ -1010,3 +1010,6 @@ textarea.chatbox:focus { outline: none; border-color: var(--blue); box-shadow: 0
   .bu-team { grid-template-columns: 1fr; }
   .bu-cols { grid-template-columns: 1fr; }
 }
+
+/* Extension Chrome : jeton copiable sur /admin/reprises/extension */
+.adm-code { display: block; background: #0f172a; color: #f1f5f9; padding: 10px 14px; border-radius: 8px; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 13px; word-break: break-all; user-select: all; margin: 6px 0; }
