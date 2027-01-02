@@ -6,9 +6,14 @@
 //   - rate limit (60 req/h/jeton).
 // L'intégration base + sharp est couverte par api.test.js et reposts.test.js.
 
-import { test } from 'node:test';
+import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { perceptualHash, hammingDistance, blackVerdict, titleCardVerdict, filterPhotos, MAX_PHOTOS } from '../extension/photo-rules.js';
+
+// Importer extension.js crée un pool Postgres (via db.js) qui tient le process
+// en vie. On le ferme à la fin pour que node --test termine proprement en CI.
+let poolHandle = null;
+after(async () => { if (poolHandle) { try { await poolHandle.end(); } catch {} } });
 
 function mkImageData(width, height, fill) {
   // Construit un ImageData-like (RGBA) rempli avec la fonction fill(x, y) -> [r, g, b, a].
@@ -109,6 +114,8 @@ test('filterPhotos : respecte la limite max de 6 photos', () => {
 test('extension.js : module compile et exporte un router', async () => {
   process.env.DATABASE_URL = process.env.DATABASE_URL || 'postgres://nobody@127.0.0.1:1/x';
   const mod = await import('../src/extension.js');
+  const dbMod = await import('../src/db.js');
+  poolHandle = dbMod.pool;
   assert.ok(mod.extension, 'router extension absent');
   assert.equal(typeof mod.extension, 'function', 'router express attendu');
 });
